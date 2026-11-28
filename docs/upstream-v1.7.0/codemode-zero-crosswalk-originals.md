@@ -24,3 +24,9 @@ Test Files  2 passed (2)
 The split was 19 declaration cases and 156 sandbox executions. The sandbox executions include 48 portable inline behaviors repeated across its worker, inline and remote adapters, one Node source-parse control, and 11 worker-host/process controls. The assertion ledgers distinguish exact mappings, explicit native adaptations and unmatched Node/Worker boundaries; repeated backend identities are not counted as additional source assertions.
 
 No production change is justified by this original-only execution.
+
+## Reconciled crosswalk and focused validation
+
+`codemode-zero-crosswalk.jsonl` records every direct source assertion in both files. It contains 19 declaration cases and 54 sandbox source cases: 73 case records and 156 assertion sites overall. The mapped sites use named native Go test locators; the declaration budget calls and the two sandbox cases identified in `codemode-sandbox.md` are explicit `partial` adaptations. The Node `vm.Script`, worker-path, WASM, `--watch` and bridge-packet controls remain `unmatched` because they test nonportable host/Worker/process boundaries.
+
+The current native locators passed twice under the project environment with `CGO_ENABLED=0`, Go 1.27.3, `GOMAXPROCS=2`, `GOMEMLIMIT=650MiB`, `GOGC=60`, `GOFLAGS=-p=1` and the shared focused-verification lock. `go vet` and Staticcheck v0.8.2 passed for `./internal/quickjs ./durable`. Assertion validation accepted 3,579 locators against both the Oracle checkout and pinned Git bytes, and the regenerated v1.7.0 crosswalk check passed with 42 mapped and 5 adapted declaration sites plus 99 mapped, 3 adapted and 7 unmatched sandbox sites.
