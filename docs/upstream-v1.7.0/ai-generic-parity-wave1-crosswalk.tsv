@@ -1,0 +1,14 @@
+upstream_test_file	standard_cases	mapped_sites	partial_sites	unmatched_sites	helper_or_static_sites	boundary	native_paths
+packages/ai/test/cache-retention.test.ts	19	50	0	0	0	all portable payload assertions	goai.Stream OnPayload and captured HTTP wire
+packages/ai/test/clamp-max-tokens.test.ts	7	8	0	0	0	none	goai.ClampMaxTokensToContext
+packages/ai/test/classifier-images-live.test.ts	0	0	0	0	3	live TYPESAFE/CLOUDFLARE/OPENROUTER classification	public classifier fixtures only; semantic answer is credential-bound
+packages/ai/test/compat-env.test.ts	1	1	0	0	0	none	goai.RegisterApi and goai.Complete
+packages/ai/test/compat-schema.test.ts	2	10	0	0	2	two static expectTypeOf sites	goai.ModelSchema public generated schema
+packages/ai/test/constrained-sampling.test.ts	10	32	0	0	0	none	strict conversion, grammar replay and Responses stream fixtures
+packages/ai/test/context-overflow.test.ts	36	0	96	0	0	provider stop/error text requires live service; no credentials resolved	direct synthetic public goai.IsContextOverflow shapes
+packages/ai/test/cross-provider-handoff.test.ts	2	0	0	2	0	requires at least two authenticated providers	foreign transcript replay controls; no synthetic handoff completion claim
+packages/ai/test/empty.test.ts	0	0	0	0	17	helper assertions run only after live provider completion	portable empty/transcript controls; provider acceptance is credential-bound
+packages/ai/test/env-api-keys.test.ts	7	13	0	0	0	none	goai.FindEnvKeys and goai.GetEnvAPIKeyWithEnv
+packages/ai/test/image-tool-result.test.ts	0	0	0	0	17	model tool choice and semantic image reading require live providers	deterministic image/tool-result wire transforms
+packages/ai/test/images.test.ts	0	0	0	0	6	live OPENROUTER generation	public OpenRouter image request/output/abort/cost fixtures
+TOTAL	84	114	96	2	45	43 regular helper expectations plus 2 expectTypeOf sites	not a full live acceptance claim
