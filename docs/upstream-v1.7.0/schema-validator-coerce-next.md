@@ -12,7 +12,7 @@
 
 ## Native coverage disposition
 
-The standard assertion ledger records every direct assertion site in both sources. Existing native coverage was reused only where its schema, input, output and diagnostics implement the same public contract. The Go evidence runs through exported standalone or compiled schema compile, check, explain/validate, coerce and parse paths; the adjacent tool-validation controls are retained where they supply the same coercion matrix.
+The standard assertion ledger records every direct assertion site in both sources. Existing native coverage was reused only where its schema, input, output and diagnostics implement the same public contract. The Go evidence runs through exported standalone or compiled schema compile, check, explain/validate, coerce and parse paths; the adjacent tool-validation controls are retained where they supply the same coercion matrix. `TestSchemaCompiledRemainingMemberKeywords` adds the remaining exact declared/pattern/additional optional-null and tuple cases through `CompileJSONSchema.Parse` rather than treating tool-only coverage as complete.
 
 No production difference was demonstrated, so this packet does not change schema implementation. The existing compiled member-keyword test, recursive coercion controls, structured diagnostics, reference handling, bigint/undefined and bytes/format suites supplied the native anchors. JavaScript-only observations remain explicit: runtime `coerce`/`parse` member presence, disabling the `Function` constructor, detached function identity, frozen/shared object identity and direct cyclic object graphs are unmatched or partial rather than relabelled as Go parity. TypeBox symbol-backed identity is not projected as a JSON-schema assertion.
 
@@ -28,6 +28,6 @@ go test . -run 'Schema' -count=1
 go test ./tests -run '^(TestUpstreamValidation|TestSourceV160SchemaRecursive)' -count=1
 ```
 
-Focused crosswalk verification is run twice after the ledger is installed. Vet, Staticcheck v0.8.2, locator validation and crosswalk regeneration/checks are recorded in the lane outcome, not counted as original-runtime parity.
+After installing the ledger, the 46-unique-function native locator selection passed in both root and `tests` packages with `-shuffle=42 -count=2`. Locator validation covered 210 assertion sites across 88 source case records; the generated crosswalk records 165 mapped, 42 partial and three unmatched sites. Vet, Staticcheck v0.8.2 and a repeated crosswalk check are recorded in the lane outcome, not counted as original-runtime parity.
 
 This packet does not claim full Schema acceptance, profiling, provider acceptance, publication readiness, a JavaScript identity contract, or full handling of arbitrary cyclic host object graphs. No full acceptance, root-worktree validation, hosted CI or push is included.
