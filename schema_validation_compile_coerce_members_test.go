@@ -129,6 +129,94 @@ func TestSchemaCompiledMemberKeywordsStrictAndCoerced(t *testing.T) {
 	}
 }
 
+// coerce.test.ts:459–486, through only the exported compiled API. These are
+// the member/tuple cases adjacent to the four strict/coerced comparisons above.
+func TestSchemaCompiledRemainingMemberKeywords(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		schema json.RawMessage
+		input  json.RawMessage
+		want   string
+	}{
+		{
+			name:   "declared-optional-null",
+			schema: json.RawMessage(`{"type":"object","properties":{"entry":{"type":"object","properties":{"n":{"type":"integer","minimum":1}}}}}`),
+			input:  json.RawMessage(`{"entry":{"n":null}}`),
+			want:   `{"entry":{}}`,
+		},
+		{
+			name:   "additional-optional-null",
+			schema: json.RawMessage(`{"type":"object","additionalProperties":{"type":"object","properties":{"n":{"type":"integer","minimum":1}}}}`),
+			input:  json.RawMessage(`{"entry":{"n":null}}`),
+			want:   `{"entry":{}}`,
+		},
+		{
+			name:   "pattern-optional-null",
+			schema: json.RawMessage(`{"type":"object","patternProperties":{"^entry$":{"type":"object","properties":{"n":{"type":"integer","minimum":1}}}},"additionalProperties":false}`),
+			input:  json.RawMessage(`{"entry":{"n":null}}`),
+			want:   `{"entry":{}}`,
+		},
+		{
+			name:   "pattern-and-additional-null-remain-present",
+			schema: json.RawMessage(`{"type":"object","additionalProperties":{"type":["integer","null"]}}`),
+			input:  json.RawMessage(`{"n":null}`),
+			want:   `{"n":null}`,
+		},
+		{
+			name:   "array-optional-null-item",
+			schema: json.RawMessage(`{"type":"array","items":{"type":"object","properties":{"n":{"type":"integer"}}}}`),
+			input:  json.RawMessage(`[{"n":null}]`),
+			want:   `[{}]`,
+		},
+		{
+			name:   "tuple-optional-null-item",
+			schema: json.RawMessage(`{"type":"array","prefixItems":[{"type":"object","properties":{"n":{"type":"integer"}}}],"items":false}`),
+			input:  json.RawMessage(`[{"n":null}]`),
+			want:   `[{}]`,
+		},
+		{
+			name:   "tuple-item-primitive-coercion",
+			schema: json.RawMessage(`{"type":"array","prefixItems":[{"type":["integer","null"]},{"type":["boolean","null"]}]}`),
+			input:  json.RawMessage(`["5","true"]`),
+			want:   `[5,true]`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			compiled, err := goai.CompileJSONSchema(tc.schema, goai.JSONSchemaCompileOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var input any
+			if err := json.Unmarshal(tc.input, &input); err != nil {
+				t.Fatal(err)
+			}
+			before, err := json.Marshal(input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			value, issues, err := compiled.Parse(input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			encoded, err := json.Marshal(value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(encoded) != tc.want {
+				t.Fatalf("parsed = %s; want %s", encoded, tc.want)
+			}
+			assertSchemaMemberDiagnostics(t, issues, `[]`)
+			after, err := json.Marshal(input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(after) != string(before) {
+				t.Fatalf("parse mutated input: before %s, after %s", before, after)
+			}
+		})
+	}
+}
+
 func assertSchemaMemberDiagnostics(t *testing.T, got any, want string) {
 	t.Helper()
 	var encoded strings.Builder
