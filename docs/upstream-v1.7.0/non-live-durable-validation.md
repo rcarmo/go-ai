@@ -13,4 +13,4 @@ Environment: Go 1.27.3, `CGO_ENABLED=0`, `GOMAXPROCS=2`, `GOMEMLIMIT=650MiB`, `G
 
 Named unresolved examples include task recovery preparation/dispatch, synchronous document observer ownership, empty-batch rollback, deciding/final failure matrices, selected ancestor guards, codemode runtime identity fences, interrupted accounting, task/input receipt preservation, parked-scope aging, SQLite conformance, missing legacy `frames` fixtures, tool continuation ordering, and storage snapshot/adapter read preservation. These are ordinary SQLite/native failures, not live-provider exclusions.
 
-The run is evidence of remaining offline work, not a pass claim. A focused v1.7-ledger rerun follows and will distinguish represented pinned contracts from the broader stale/baseline matrix.
+The broad run is evidence of remaining offline work, not a pass claim. The exact v1.7.0 ledger rerun then passed twice, shuffled: `durable` in 453.420s, `durable/tools` in 5.383s, provider controls, and `internal/quickjs` in 34.553s. This validates represented pinned contracts despite unrelated broad-suite failures.
