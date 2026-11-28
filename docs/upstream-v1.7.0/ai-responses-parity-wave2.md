@@ -82,4 +82,6 @@ The scoped corrections are limited to those demonstrated contracts: public recov
 
 ## Focused validation state
 
-The first post-correction focused selection passed across eight Go packages. It used pure Go 1.27.3, `CGO_ENABLED=0`, `GOMEMLIMIT=650MiB`, `GOGC=60`, `GOMAXPROCS=2`, `GOFLAGS=-p=1` and `/work/port-lanes/.v170-focused-verify.lock`. This receipt is the implementation baseline for the packet; crosswalk, duplicate focused execution and static gates are recorded by the follow-up evidence commit.
+The post-correction focused selector passed twice across eight Go packages. It used pure Go 1.27.3, `CGO_ENABLED=0`, `GOMEMLIMIT=650MiB`, `GOGC=60`, `GOMAXPROCS=2`, `GOFLAGS=-p=1` and `/work/port-lanes/.v170-focused-verify.lock`. Both runs passed with no skips or failures.
+
+`make vet` and Staticcheck v0.8.2 passed for `./...`. The assertion validator matched all 7,417 current scoped sites against both pinned Oracle bytes and the pinned Git mirror; this packet contributes 90 case records and 216 assertion sites (197 mapped, 19 partial, zero unmatched). The crosswalk check passed for 255 of 324 inventory paths, and the final scoped diff/check review found no whitespace errors. This packet does not claim full acceptance, acceptance profiling, live-provider evidence or Node-preprocessor parity.
