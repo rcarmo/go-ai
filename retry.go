@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -30,6 +31,7 @@ type RetryConfig struct {
 	RequestTimeout    time.Duration                                      // full request timeout (default: 10m)
 	RetryableStatuses []int                                              // override retryable codes (default: [429,500,502,503,504])
 	OnRetry           func(attempt int, delay time.Duration, status int) // called before each retry
+	ProxyEnv          ProviderEnv                                        // provider-scoped proxy environment overrides
 }
 
 // DefaultRetryConfig returns production-ready defaults.
@@ -86,7 +88,7 @@ func (cfg *RetryConfig) NewHTTPClient() *http.Client {
 	if defaultTransport, ok := http.DefaultTransport.(*http.Transport); ok {
 		transport = defaultTransport.Clone()
 	}
-	transport.Proxy = proxyFromEnvironmentV0850
+	transport.Proxy = proxyFromProviderEnvironment(cfg.ProxyEnv)
 	transport.DialContext = (&net.Dialer{Timeout: cfg.ConnectTimeout}).DialContext
 	transport.TLSHandshakeTimeout = cfg.ConnectTimeout
 	transport.ResponseHeaderTimeout = cfg.ConnectTimeout
@@ -100,47 +102,103 @@ func (cfg *RetryConfig) NewHTTPClient() *http.Client {
 //
 // By default, requests do not retry unless RetryConfig is provided or legacy
 // MaxRetryDelayMs is set.
-func proxyFromEnvironmentV0850(req *http.Request) (*url.URL, error) {
-	if req != nil && req.URL != nil && noProxyMatchV0850(req.URL.Hostname()) {
-		return nil, nil
+const UnsupportedProxyProtocolMessage = "Unsupported proxy protocol. SOCKS and PAC proxy URLs are not supported; use an HTTP or HTTPS proxy URL."
+
+func proxyFromProviderEnvironment(env ProviderEnv) func(*http.Request) (*url.URL, error) {
+	return func(req *http.Request) (*url.URL, error) {
+		if req == nil || req.URL == nil || req.URL.Host == "" {
+			return nil, fmt.Errorf("nil proxy target request")
+		}
+		if !shouldProxyTarget(req.URL, env) {
+			return nil, nil
+		}
+		proxy := providerProxyEnv(strings.ToLower(req.URL.Scheme)+"_proxy", env)
+		if proxy == "" {
+			proxy = providerProxyEnv("all_proxy", env)
+		}
+		if proxy == "" {
+			return nil, nil
+		}
+		if !strings.Contains(proxy, "://") {
+			proxy = req.URL.Scheme + "://" + proxy
+		}
+		parsed, err := url.Parse(proxy)
+		if err != nil {
+			return nil, fmt.Errorf("Invalid proxy URL %q: %w", proxy, err)
+		}
+		if parsed.Scheme != "http" && parsed.Scheme != "https" {
+			return nil, fmt.Errorf("%s Got %s", UnsupportedProxyProtocolMessage, parsed.Scheme)
+		}
+		return parsed, nil
 	}
-	return http.ProxyFromEnvironment(req)
 }
 
-func noProxyMatchV0850(host string) bool {
-	host = normalizeNoProxyHost(host)
-	if host == "" {
+func shouldProxyTarget(target *url.URL, env ProviderEnv) bool {
+	noProxy := strings.ToLower(providerProxyEnv("no_proxy", env))
+	if noProxy == "*" {
 		return false
 	}
-	raw := os.Getenv("NO_PROXY")
-	if raw == "" {
-		raw = os.Getenv("no_proxy")
-	}
-	for _, entry := range strings.Split(raw, ",") {
-		entry = normalizeNoProxyHost(entry)
-		if entry == "" {
+	host := strings.Trim(strings.ToLower(target.Hostname()), "[]")
+	port := proxyTargetPort(target)
+	for _, raw := range strings.FieldsFunc(noProxy, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' || r == '\r' }) {
+		entryHost, entryPort := parseNoProxyEntry(raw)
+		if entryPort != 0 && entryPort != port {
 			continue
 		}
-		if entry == "*" || host == entry || strings.HasSuffix(host, "."+entry) {
-			return true
-		}
-		if strings.HasPrefix(entry, ".") && (host == strings.TrimPrefix(entry, ".") || strings.HasSuffix(host, entry)) {
-			return true
+		entryHost = strings.TrimLeft(entryHost, "*.")
+		entryHost = strings.Trim(entryHost, "[]")
+		if entryHost != "" && (host == entryHost || strings.HasSuffix(host, "."+entryHost)) {
+			return false
 		}
 	}
-	return false
+	return true
 }
 
-func normalizeNoProxyHost(host string) string {
-	host = strings.TrimSpace(strings.ToLower(host))
-	if host == "" {
-		return ""
+func parseNoProxyEntry(value string) (string, int) {
+	value = strings.ToLower(strings.TrimSpace(value))
+	if strings.HasPrefix(value, "[") {
+		if end := strings.IndexByte(value, ']'); end >= 0 {
+			host := value[1:end]
+			rest := value[end+1:]
+			if strings.HasPrefix(rest, ":") {
+				port, _ := strconv.Atoi(rest[1:])
+				return host, port
+			}
+			return host, 0
+		}
 	}
-	if h, _, err := net.SplitHostPort(host); err == nil {
-		host = h
+	if strings.Count(value, ":") > 1 {
+		return value, 0
 	}
-	host = strings.TrimPrefix(strings.TrimSuffix(host, "]"), "[")
-	return host
+	if colon := strings.LastIndexByte(value, ':'); colon >= 0 {
+		if port, err := strconv.Atoi(value[colon+1:]); err == nil {
+			return value[:colon], port
+		}
+	}
+	return value, 0
+}
+
+func proxyTargetPort(target *url.URL) int {
+	if port, err := strconv.Atoi(target.Port()); err == nil {
+		return port
+	}
+	return map[string]int{"ftp": 21, "gopher": 70, "http": 80, "https": 443, "ws": 80, "wss": 443}[target.Scheme]
+}
+
+func providerProxyEnv(name string, env ProviderEnv) string {
+	lower, upper := strings.ToLower(name), strings.ToUpper(name)
+	if env != nil {
+		if value := env[lower]; value != "" {
+			return value
+		}
+		if value := env[upper]; value != "" {
+			return value
+		}
+	}
+	if value := os.Getenv(lower); value != "" {
+		return value
+	}
+	return os.Getenv(upper)
 }
 
 func RetryConfigFromOptions(opts *StreamOptions) RetryConfig {
@@ -149,6 +207,7 @@ func RetryConfigFromOptions(opts *StreamOptions) RetryConfig {
 	}
 	if opts.RetryConfig != nil {
 		cfg := *opts.RetryConfig
+		cfg.ProxyEnv = opts.Env
 		if opts.MaxRetryDelayMs != nil && cfg.MaxRetryDelayMs == 0 {
 			cfg.MaxRetryDelayMs = *opts.MaxRetryDelayMs
 		}
@@ -156,10 +215,13 @@ func RetryConfigFromOptions(opts *StreamOptions) RetryConfig {
 	}
 	if opts.MaxRetryDelayMs != nil {
 		cfg := DefaultRetryConfig()
+		cfg.ProxyEnv = opts.Env
 		cfg.MaxRetryDelayMs = *opts.MaxRetryDelayMs
 		return cfg
 	}
-	return NoRetryConfig()
+	cfg := NoRetryConfig()
+	cfg.ProxyEnv = opts.Env
+	return cfg
 }
 
 // boundedRetryCap converts a positive millisecond cap without duration wrap.

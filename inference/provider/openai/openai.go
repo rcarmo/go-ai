@@ -182,10 +182,10 @@ func streamOpenAI(ctx context.Context, model *goai.Model, convCtx *goai.Context,
 		if err != nil {
 			if ctx.Err() != nil {
 				goai.GetLogger().Debug("request aborted", "provider", model.Provider, "model", model.ID)
-				send(&goai.ErrorEvent{Reason: goai.StopReasonAborted, Err: ctx.Err()})
+				send(openAITerminalError(model, goai.StopReasonAborted, ctx.Err()))
 			} else {
 				goai.GetLogger().Warn("network error", "provider", model.Provider, "model", model.ID, "error", err)
-				send(&goai.ErrorEvent{Reason: goai.StopReasonError, Err: openAIConnectionError(err)})
+				send(openAITerminalError(model, goai.StopReasonError, openAIConnectionError(err)))
 			}
 			return
 		}
@@ -196,10 +196,12 @@ func streamOpenAI(ctx context.Context, model *goai.Model, convCtx *goai.Context,
 		if resp.StatusCode != 200 {
 			goai.GetLogger().Warn("HTTP error response", "status", resp.StatusCode, "provider", model.Provider, "model", model.ID)
 			bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-			send(&goai.ErrorEvent{
-				Reason: goai.StopReasonError,
-				Err:    fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(bodyBytes)),
-			})
+			failure := fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(bodyBytes))
+			if req.Header.Get("cf-aig-authorization") != "" {
+				send(openAITerminalError(model, goai.StopReasonError, failure))
+			} else {
+				send(&goai.ErrorEvent{Reason: goai.StopReasonError, Err: failure})
+			}
 			return
 		}
 
@@ -207,6 +209,14 @@ func streamOpenAI(ctx context.Context, model *goai.Model, convCtx *goai.Context,
 	}()
 
 	return ch
+}
+
+func openAITerminalError(model *goai.Model, reason goai.StopReason, err error) *goai.ErrorEvent {
+	message := &goai.Message{
+		Role: goai.RoleAssistant, Api: model.Api, Provider: model.Provider, Model: model.ID,
+		Usage: &goai.Usage{}, StopReason: reason, ErrorMessage: err.Error(), Timestamp: time.Now().UnixMilli(),
+	}
+	return &goai.ErrorEvent{Reason: reason, Error: message, Err: err}
 }
 
 // --- Request building ---

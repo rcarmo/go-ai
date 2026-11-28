@@ -34,6 +34,35 @@ func TestHTTPProxySupportResolvesHTTPProxyURL(t *testing.T) {
 	}
 }
 
+// Source: pi v1.7.0 packages/ai/test/node-http-proxy.test.ts:77-97.
+// The public retry transport owns the same production boundary as provider requests.
+func TestHTTPProxySupportNoProxyWildcardsIPv6AndPortsV170(t *testing.T) {
+	env := map[string]string{
+		"HTTPS_PROXY": "http://proxy.example:8080",
+		"NO_PROXY":    "example.com, .wildcard.org, *.star.net, ::1, [2001:db8::1], 127.0.0.1:8080",
+	}
+	for _, target := range []string{
+		"https://example.com",
+		"https://api.example.com",
+		"https://wildcard.org",
+		"https://api.wildcard.org",
+		"https://star.net",
+		"https://api.star.net",
+		"https://[::1]:80",
+		"https://[2001:db8::1]",
+		"https://127.0.0.1:8080",
+	} {
+		if out := runProxyHelper(t, env, target); out != "<nil>" {
+			t.Errorf("target=%s proxy=%s, want direct", target, out)
+		}
+	}
+	for _, target := range []string{"https://notexample.com", "https://127.0.0.1:3000"} {
+		if out := runProxyHelper(t, env, target); out != "http://proxy.example:8080" {
+			t.Errorf("target=%s proxy=%s", target, out)
+		}
+	}
+}
+
 func runProxyHelper(t *testing.T, env map[string]string, target string) string {
 	t.Helper()
 	cmd := exec.Command(os.Args[0], "-test.run=TestHTTPProxySupportHelperProcess", "--", target)

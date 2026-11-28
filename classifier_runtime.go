@@ -158,7 +158,7 @@ func init() {
 		return classifySystemOne(systemOneTransport{api: ClassifierApiTypeSafeSystemOne, label: "System One API", url: func(model *ClassifierModel) string { return strings.TrimRight(model.BaseURL, "/") + "/systemone" }}, model, ctx, opts)
 	}})
 	RegisterClassifierApiProvider(&ClassifierApiProvider{Api: ClassifierApiCloudflareWorkersAI, Classify: func(model *ClassifierModel, ctx ClassifierContext, opts *ClassifierOptions) (*ClassifierResult, error) {
-		return classifySystemOne(systemOneTransport{api: ClassifierApiCloudflareWorkersAI, label: "Cloudflare Workers AI System One", url: func(model *ClassifierModel) string {
+		return classifySystemOne(systemOneTransport{api: ClassifierApiCloudflareWorkersAI, label: "Cloudflare Workers AI", url: func(model *ClassifierModel) string {
 			return strings.TrimRight(ResolveCloudflareBaseURL(&Model{Provider: Provider(model.Provider), BaseURL: model.BaseURL}, ProviderEnvFromClassifierOptions(opts)), "/") + "/run"
 		}}, model, ctx, opts)
 	}})
@@ -230,15 +230,27 @@ func classifySystemOne(transport systemOneTransport, model *ClassifierModel, cla
 		return classifierError(model, fmt.Errorf("%s returned an unexpected response", transport.label), false), nil
 	}
 	if transport.api == ClassifierApiCloudflareWorkersAI {
+		if decoded["success"] == false {
+			message := ""
+			if failures, ok := decoded["errors"].([]any); ok && len(failures) > 0 {
+				if first, ok := failures[0].(map[string]any); ok {
+					message, _ = first["message"].(string)
+				}
+			}
+			if message == "" {
+				return classifierError(model, fmt.Errorf("%s returned an unexpected response", transport.label), false), nil
+			}
+			return classifierError(model, fmt.Errorf("%s error: %s", transport.label, message), false), nil
+		}
 		result, ok := decoded["result"].(map[string]any)
-		if !ok || decoded["success"] == false {
+		if !ok {
 			return classifierError(model, fmt.Errorf("%s returned an unexpected response", transport.label), false), nil
 		}
 		if _, direct := result["answers"]; direct {
 			decoded = result
 		} else {
-			if result["state"] != "Completed" {
-				return classifierError(model, fmt.Errorf("%s returned an unexpected response", transport.label), false), nil
+			if state, _ := result["state"].(string); state != "Completed" {
+				return classifierError(model, fmt.Errorf("%s run did not complete (state: %s)", transport.label, state), false), nil
 			}
 			decoded, ok = result["result"].(map[string]any)
 			if !ok {
@@ -312,6 +324,7 @@ func classifierRetryConfig(opts *ClassifierOptions) RetryConfig {
 	// Upstream adds an attempt deadline only when the caller provides one.
 	cfg.RequestTimeout = 0
 	if opts != nil {
+		cfg.ProxyEnv = opts.Env
 		if opts.MaxRetries != 0 {
 			cfg.MaxRetries = opts.MaxRetries
 		}
