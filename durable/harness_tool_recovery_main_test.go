@@ -164,7 +164,7 @@ func mainFinishToolSubmission(t *testing.T, f *mainRecoveryHarness, id ID) {
 	}
 }
 
-// f9a26365 harness-deferred-progress.test.ts:302-339. Commands replace the
+// fb0fe823 harness-deferred-progress.test.ts:302-339. Commands replace the
 // source's 20ms output loop, without adding checkpoint/Details barriers.
 func TestMainToolProgressDoesNotResetCrashRestarts(t *testing.T) {
 	sqliteStore(t, func(t *testing.T, b sqliteFixture) {

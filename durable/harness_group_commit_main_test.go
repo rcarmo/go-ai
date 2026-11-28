@@ -56,7 +56,7 @@ func (h *groupCommitHeld) install(appendFrame func(byte, uint64, uint64, []byte)
 	}
 }
 
-// Actual f9a26365 harness-group-commit.test.ts case 123: "holds a live owner whose end races a
+// Actual fb0fe823 harness-group-commit.test.ts case 123: "holds a live owner whose end races a
 // creation below its ended tasks: live P, ended B and A, empty C". Tree P -> B -> A -> conversation
 // C. A and B end, then D is created in C and is in flight when P commits its end. P's decision reads
 // what the creation writes, so it must wait for that publication and hold while D is live.
@@ -250,7 +250,7 @@ func TestMainGroupCommitHoldsLiveOwnerRaceCreation(t *testing.T) {
 	}
 }
 
-// Actual f9a26365 harness-group-commit.test.ts case 159: "holds an owner whose end follows a
+// Actual fb0fe823 harness-group-commit.test.ts case 159: "holds an owner whose end follows a
 // creation below its child's pending end: live P, ending B, conversation C".
 // Admission order while the line is held: blocker entry, B's decision, D's creation in C, then P's
 // decision. In line order D's creation precedes P's decision, so P holds while D is live.
@@ -457,7 +457,7 @@ func TestMainGroupCommitOwnerEndFollowsCreationBelowPendingEnd(t *testing.T) {
 	}
 }
 
-// Actual f9a26365 harness-group-commit.test.ts case 197: "ends a child before its next phase when its
+// Actual fb0fe823 harness-group-commit.test.ts case 197: "ends a child before its next phase when its
 // owner's abort mark is unpublished at its step". The child's step reads the intent set, which the
 // unpublished mark changes, so phase two must never run. Same held-commit capability as the case-123
 // fixture (internal `appendFrame` hook); the sleep stands for the source's `flush()` turn.
@@ -625,7 +625,7 @@ func TestMainGroupCommitChildEndsBeforePhaseWhenMarkUnpublished(t *testing.T) {
 	}
 }
 
-// Actual f9a26365 harness-group-commit.test.ts cases 363, 404 and 446, in the shape native can
+// Actual fb0fe823 harness-group-commit.test.ts cases 363, 404 and 446, in the shape native can
 // express. The source has an end decision and a creation admitted after it in the same pending group
 // (two writers on one line). Native admits one writer on the line, so no second writer can be
 // admitted into the same pending group; the same two facts are measured with one writer that records

@@ -11,7 +11,7 @@ import (
 	goai "github.com/rcarmo/go-ai"
 )
 
-// Deterministic adaptation of f9a26365 harness-deferred-progress.test.ts:100-115.
+// Deterministic adaptation of fb0fe823 harness-deferred-progress.test.ts:100-115.
 // Twenty 32-character prefixes reproduce its 640-character answer and ~20
 // publication windows. The scripted provider waits for real watch delivery;
 // no publication or stored receipt is fabricated by the test.

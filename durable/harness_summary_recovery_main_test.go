@@ -10,7 +10,7 @@ import (
 	goai "github.com/rcarmo/go-ai"
 )
 
-// Translates f9a26365 harness-deferred-progress.test.ts:398-426. Existing
+// Translates fb0fe823 harness-deferred-progress.test.ts:398-426. Existing
 // compaction reopen coverage sleeps after a retry or reopens after completion;
 // this one loses the process while the summary provider is actively running.
 func TestMainHarnessSummarisationCrashResumesCheckpoint(t *testing.T) {

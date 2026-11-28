@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// f9a26365 harness-deferred-progress.test.ts:430-475: an actual third-party
+// fb0fe823 harness-deferred-progress.test.ts:430-475: an actual third-party
 // native task, not Harness.Commit, reads progress through public Runtime.Commit.
 // The Go document-ID and object-valued Entry.Value adapters are explicit below.
 func TestMainHarnessThirdPartyCommitStoresDerivedPartialAtomically(t *testing.T) {

@@ -255,7 +255,7 @@ func mainFinishRecovery(t *testing.T, f *mainRecoveryHarness, streams <-chan *ma
 	}
 }
 
-// f9a26365 harness-deferred-progress.test.ts:116-156, with controlled provider
+// fb0fe823 harness-deferred-progress.test.ts:116-156, with controlled provider
 // clocks and native failed-Session/reopen adapters instead of process killing.
 func TestMainHarnessRecoveryStoredPartialAndReplica(t *testing.T) {
 	sqliteStore(t, func(t *testing.T, b sqliteFixture) {

@@ -10,7 +10,7 @@ import (
 	goai "github.com/rcarmo/go-ai"
 )
 
-// Official f9a26365 harness-deferred-progress.test.ts:210-226. The provider is
+// Official fb0fe823 harness-deferred-progress.test.ts:210-226. The provider is
 // hand-stepped rather than wall-clock streamed; the last observed memory value
 // is quiescent before Close. Storage is reopened only after the host joins.
 func TestMainHarnessCleanCloseStoresHeldGeneration(t *testing.T) {

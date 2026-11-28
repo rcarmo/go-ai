@@ -21,7 +21,7 @@ import (
 	goai "github.com/rcarmo/go-ai"
 )
 
-// Actual f9a26365 harness-group-commit.test.ts case 226: "refuses the second of two opposite waits
+// Actual fb0fe823 harness-group-commit.test.ts case 226: "refuses the second of two opposite waits
 // admitted behind each other". Two conversation-owned tasks, each waiting on the other through a memo.
 // The source asserts the second admitted wait is refused with a wait-cycle error, the first is not
 // refused, and the first completes. Native has a waiting state with On/policy but no cycle check in the
