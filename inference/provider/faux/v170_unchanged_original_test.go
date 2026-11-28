@@ -167,8 +167,7 @@ func TestV170FauxUnchangedOriginalPublicPaths(t *testing.T) {
 			}
 		}
 
-		before := context.WithValue(t.Context(), struct{}{}, true)
-		cancelled, cancel := context.WithCancel(before)
+		cancelled, cancel := context.WithCancel(t.Context())
 		cancel()
 		reg.SetResponses([]faux.ResponseStep{faux.TextMessage("not started")})
 		var early *goai.ErrorEvent
