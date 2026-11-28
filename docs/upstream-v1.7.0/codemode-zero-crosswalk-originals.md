@@ -1,0 +1,26 @@
+# Codemode zero-crosswalk originals on pi v1.7.0
+
+This receipt pins the two unchanged Codemode files that still had zero rows in the v1.7.0 assertion crosswalk. The lane starts at native main `07097a65a427a597577dc914624dc6818da8bbdb`; its sole runtime target is upstream `fb0fe823539f6d04850f6e34748c01f01f212e1f`.
+
+## Byte-identical originals
+
+| Original | Git blob | SHA-256 |
+| --- | --- | --- |
+| `packages/codemode/test/declarations.test.ts` | `df981337b7a150f4b9a393ac652e7e257ddd24ca` | `fa84187ee4b2a01a2055060ac3725f240c452f7ad0a0b0b38071c67b35498bb5` |
+| `packages/codemode/test/sandbox.test.ts` | `d85c1e5d09c9ec89d54040eb39f21efe4ca6c512` | `a76f2e0f3688286fcb15de79a675cc05bae699117e5f740b12dd26dbb0090931` |
+
+For each file, the checked-out bytes matched both the Git blob selected by `git hash-object` and the pinned source stream from the exact upstream commit. Both files remained unchanged in the detached source checkout.
+
+## Original execution
+
+Under the shared `/work/port-lanes/.v170-focused-verify.lock`, Vitest 4.1.12 on Node 26.13.0 ran both byte-identical files without copying or editing them, with `NODE_OPTIONS=--max-old-space-size=650`:
+
+```text
+Test Files  2 passed (2)
+     Tests  175 passed (175)
+  Duration  18.95s
+```
+
+The split was 19 declaration cases and 156 sandbox executions. The sandbox executions include 48 portable inline behaviors repeated across its worker, inline and remote adapters, one Node source-parse control, and 11 worker-host/process controls. The assertion ledgers distinguish exact mappings, explicit native adaptations and unmatched Node/Worker boundaries; repeated backend identities are not counted as additional source assertions.
+
+No production change is justified by this original-only execution.
