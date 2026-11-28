@@ -665,7 +665,7 @@ type anthropicContentBlock struct {
 	IsError      *bool           `json:"is_error,omitempty"`
 	CacheControl *cacheControl   `json:"cache_control,omitempty"`
 	Thinking     string          `json:"thinking,omitempty"`
-	Signature    string          `json:"signature,omitempty"`
+	Signature    *string         `json:"signature,omitempty"`
 
 	// Image
 	Source *anthropicImageSource `json:"source,omitempty"`
@@ -896,12 +896,14 @@ func buildRequest(model *goai.Model, convCtx *goai.Context, opts *goai.StreamOpt
 					}
 					if c.ThinkingSignature == "" || strings.TrimSpace(c.ThinkingSignature) == "" {
 						if compat.allowEmptySignature {
-							blocks = append(blocks, anthropicContentBlock{Type: "thinking", Thinking: goai.SanitizeSurrogates(c.Thinking), Signature: ""})
+							empty := ""
+							blocks = append(blocks, anthropicContentBlock{Type: "thinking", Thinking: goai.SanitizeSurrogates(c.Thinking), Signature: &empty})
 						} else {
 							blocks = append(blocks, anthropicContentBlock{Type: "text", Text: goai.SanitizeSurrogates(c.Thinking)})
 						}
 					} else {
-						blocks = append(blocks, anthropicContentBlock{Type: "thinking", Thinking: goai.SanitizeSurrogates(c.Thinking), Signature: c.ThinkingSignature})
+						signature := c.ThinkingSignature
+						blocks = append(blocks, anthropicContentBlock{Type: "thinking", Thinking: goai.SanitizeSurrogates(c.Thinking), Signature: &signature})
 					}
 				case "text":
 					blocks = append(blocks, anthropicContentBlock{Type: "text", Text: c.Text})

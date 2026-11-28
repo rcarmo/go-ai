@@ -160,6 +160,7 @@ func ValidateToolArguments(tool *Tool, tc ToolCall) (any, error) {
 		return owned, nil
 	}
 	v := newToolSchemaValidator(schema, tool.Parameters)
+	v.coerceNativeTypes = true
 	v.enableDynamicReferences()
 	out := v.normalizeOptionalNulls(owned, schema)
 	if v.patternFailure != nil {

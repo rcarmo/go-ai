@@ -46,7 +46,13 @@ func (p *XAIProvider) Login(callbacks LoginCallbacks) (*Credentials, error) {
 		return nil, err
 	}
 	if callbacks.OnAuth != nil {
-		callbacks.OnAuth(AuthInfo{URL: device.VerificationURI, Instructions: fmt.Sprintf("Enter code: %s", device.UserCode)})
+		callbacks.OnAuth(AuthInfo{
+			URL:              device.VerificationURI,
+			Instructions:     fmt.Sprintf("Enter code: %s", device.UserCode),
+			UserCode:         device.UserCode,
+			IntervalSeconds:  device.Interval,
+			ExpiresInSeconds: device.ExpiresIn,
+		})
 	}
 	return p.pollForTokens(context.Background(), device)
 }
@@ -103,6 +109,12 @@ func (p *XAIProvider) requestDeviceCode(ctx context.Context) (*xaiDeviceCode, er
 		return nil, err
 	}
 	verification, err = validateXAIVerificationURI(verification)
+	if err != nil {
+		return nil, err
+	}
+	if complete, ok := respBody["verification_uri_complete"].(string); ok && complete != "" {
+		verification, err = validateXAIVerificationURI(complete)
+	}
 	if err != nil {
 		return nil, err
 	}

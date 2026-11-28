@@ -51,7 +51,7 @@ func contentBlocksText(blocks []ContentBlock, separator string) string {
 var uuidV7State = struct {
 	sync.Mutex
 	lastTimestamp       int64
-	sequence            uint32
+	sequence            uint64
 	sequenceInitialized bool
 	now                 func() int64
 	random              func([]byte) error
@@ -86,24 +86,23 @@ func UUIDv7(timestampMs ...int64) string {
 	}
 
 	uuidV7State.Lock()
-	if explicitTimestamp {
-		if !uuidV7State.sequenceInitialized {
-			uuidV7State.sequence = uint32(random[6])<<24 | uint32(random[7])<<16 | uint32(random[8])<<8 | uint32(random[9])
-			uuidV7State.sequenceInitialized = true
-		} else {
-			uuidV7State.sequence++
-			if uuidV7State.sequence == 0 {
-				uuidV7State.sequence = uint32(random[6])<<24 | uint32(random[7])<<16 | uint32(random[8])<<8 | uint32(random[9])
-			}
-		}
-	} else if timestamp > uuidV7State.lastTimestamp {
-		uuidV7State.sequence = uint32(random[6])<<24 | uint32(random[7])<<16 | uint32(random[8])<<8 | uint32(random[9])
+	const maxSequence = uint64(1<<41 - 1)
+	if !uuidV7State.sequenceInitialized {
+		uuidV7State.sequence = uint64(random[1])<<32 |
+			uint64(random[2])<<24 |
+			uint64(random[3])<<16 |
+			uint64(random[4])<<8 |
+			uint64(random[5])
 		uuidV7State.sequenceInitialized = true
-		uuidV7State.lastTimestamp = timestamp
 	} else {
+		if uuidV7State.sequence == maxSequence {
+			panic("UUIDv7 generator sequence exhausted")
+		}
 		uuidV7State.sequence++
-		if uuidV7State.sequence == 0 {
-			uuidV7State.lastTimestamp++
+	}
+	if !explicitTimestamp {
+		if timestamp > uuidV7State.lastTimestamp {
+			uuidV7State.lastTimestamp = timestamp
 		}
 	}
 	lastTimestamp := timestamp
@@ -120,12 +119,13 @@ func UUIDv7(timestampMs ...int64) string {
 	bytes[3] = byte(lastTimestamp >> 16)
 	bytes[4] = byte(lastTimestamp >> 8)
 	bytes[5] = byte(lastTimestamp)
-	bytes[6] = 0x70 | byte(sequence>>28)&0x0f
-	bytes[7] = byte(sequence >> 20)
-	bytes[8] = 0x80 | byte(sequence>>14)&0x3f
-	bytes[9] = byte(sequence >> 6)
-	bytes[10] = byte(sequence&0x3f)<<2 | (random[10] & 0x03)
-	copy(bytes[11:], random[11:])
+	bytes[6] = 0x70 | byte(sequence>>37)&0x0f
+	bytes[7] = byte(sequence >> 29)
+	bytes[8] = 0x80 | byte(sequence>>23)&0x3f
+	bytes[9] = byte(sequence >> 15)
+	bytes[10] = byte(sequence >> 7)
+	bytes[11] = byte(sequence&0x7f)<<1 | (random[11] & 0x01)
+	copy(bytes[12:], random[12:])
 	hexBytes := make([]byte, 32)
 	hex.Encode(hexBytes, bytes[:])
 	return string(hexBytes[0:8]) + "-" + string(hexBytes[8:12]) + "-" + string(hexBytes[12:16]) + "-" + string(hexBytes[16:20]) + "-" + string(hexBytes[20:32])

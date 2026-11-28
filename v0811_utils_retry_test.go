@@ -36,7 +36,7 @@ func TestUUIDv7UsesRFC9562LayoutAndPreservesMonotonicOrder(t *testing.T) {
 	first := UUIDv7()
 	second := UUIDv7()
 	third := UUIDv7()
-	if first != "01234567-89ab-7fff-bfff-f91122334455" || second != "01234567-89ab-7fff-bfff-fc0000000000" || third != "01234567-89ac-7000-8000-000000000000" {
+	if first != "01234567-89ab-7000-8000-000122334455" || second != "01234567-89ab-7000-8000-000200000000" || third != "01234567-89ab-7000-8000-000400000000" {
 		t.Fatalf("unexpected UUIDs: %s %s %s", first, second, third)
 	}
 	if !(first < second && second < third) {

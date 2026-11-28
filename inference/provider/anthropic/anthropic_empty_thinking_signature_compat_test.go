@@ -19,7 +19,8 @@ func TestAnthropicEmptyThinkingSignatureCompatConvertsEmptySignatureThinkingToTe
 func TestAnthropicEmptyThinkingSignatureCompatPreservesEmptySignatureWhenAllowed(t *testing.T) {
 	payload := buildRequest(makeEmptySignatureModel(boolPtrCompat(true)), makeEmptySignatureContext(" "), &goai.StreamOptions{})
 	assistant := firstAssistantContent(t, payload)
-	want := []anthropicContentBlock{{Type: "thinking", Thinking: "internal reasoning", Signature: ""}}
+	empty := ""
+	want := []anthropicContentBlock{{Type: "thinking", Thinking: "internal reasoning", Signature: &empty}}
 	if !reflect.DeepEqual(assistant, want) {
 		t.Fatalf("assistant content=%#v, want %#v", assistant, want)
 	}

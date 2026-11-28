@@ -91,7 +91,7 @@ func TestAnthropicOriginalCacheWriteBreakdownFromDelta(t *testing.T) {
 func TestAnthropicOriginalEmptyThinkingSignatureCatalogAndReplay(t *testing.T) {
 	payload := buildRequest(makeEmptySignatureModel(nil), makeEmptySignatureContext("signed-thinking"), &goai.StreamOptions{})
 	assistant := firstAssistantContent(t, payload)
-	if len(assistant) != 1 || assistant[0].Type != "thinking" || assistant[0].Signature != "signed-thinking" {
+	if len(assistant) != 1 || assistant[0].Type != "thinking" || assistant[0].Signature == nil || *assistant[0].Signature != "signed-thinking" {
 		t.Fatalf("signed empty-thinking content=%#v", assistant)
 	}
 	goai.RegisterBuiltinModels()

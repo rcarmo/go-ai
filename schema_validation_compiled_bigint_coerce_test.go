@@ -117,10 +117,10 @@ func TestSchemaPreparedBigIntCoercionPreservesWirePolicy(t *testing.T) {
 	assertV160PreparedBigIntMember(t, value, "value", "12n")
 	tool := goai.Tool{Name: "raw", Parameters: schema}
 	value, err = goai.ValidateToolArguments(&tool, goai.ToolCall{Name: tool.Name, Arguments: input})
-	if value != nil || err == nil {
-		t.Fatalf("tool validation = %#v, %v; want prior input-domain rejection", value, err)
+	if err != nil {
+		t.Fatalf("tool validation: %v", err)
 	}
-	assertV160DiagnosticLines(t, err, tool.Name, "  - value: expected bigint, got string")
+	assertV160PreparedBigIntMember(t, value, "value", big.NewInt(12))
 }
 
 func assertV160PreparedBigIntMember(t *testing.T, object any, key string, want any) {

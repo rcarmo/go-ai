@@ -33,6 +33,23 @@ func TestXAIOAuthDeviceFlowPendingSlowDownSuccess(t *testing.T) {
 	}
 }
 
+func TestSourceV170XAIOAuthPrefersCompleteVerificationURIAndPublishesDeviceFields(t *testing.T) {
+	server := newXAITestServer(t, []xaiTokenReply{{status: http.StatusOK, body: xaiTokenBody(map[string]interface{}{})}})
+	server.deviceOverrides = map[string]interface{}{
+		"verification_uri_complete": "https://accounts.x.ai/oauth2/device?user_code=ABCD-1234",
+	}
+	provider := newTestXAIProvider(server)
+	provider.pollWait = immediateRadiusPollWait
+	var auth AuthInfo
+	_, err := provider.Login(LoginCallbacks{OnAuth: func(info AuthInfo) { auth = info }})
+	if err != nil {
+		t.Fatalf("login: %v", err)
+	}
+	if auth.URL != "https://accounts.x.ai/oauth2/device?user_code=ABCD-1234" || auth.UserCode != "ABCD-1234" || auth.IntervalSeconds != 5 || auth.ExpiresInSeconds != 900 {
+		t.Fatalf("device auth fields=%#v", auth)
+	}
+}
+
 func TestXAIOAuthIntervalZeroUsesDefaultPollInterval(t *testing.T) {
 	server := newXAITestServer(t, []xaiTokenReply{{status: http.StatusOK, body: xaiTokenBody(map[string]interface{}{})}})
 	server.deviceOverrides = map[string]interface{}{"interval": 0}
@@ -45,6 +62,17 @@ func TestXAIOAuthIntervalZeroUsesDefaultPollInterval(t *testing.T) {
 	}
 	if len(intervals) != 1 || intervals[0] != 5*time.Second {
 		t.Fatalf("intervals=%v", intervals)
+	}
+}
+
+func TestSourceV170XAIOAuthRejectsNonHTTPSCompleteVerificationURI(t *testing.T) {
+	server := newXAITestServer(t, nil)
+	server.deviceOverrides = map[string]interface{}{
+		"verification_uri_complete": "http://accounts.x.ai/oauth2/device?user_code=ABCD-1234",
+	}
+	_, err := newTestXAIProvider(server).Login(LoginCallbacks{})
+	if err == nil || !strings.Contains(err.Error(), "untrusted verification URI") {
+		t.Fatalf("expected untrusted complete URI error, got %v", err)
 	}
 }
 

@@ -95,10 +95,10 @@ func TestSchemaPreparedUndefinedCoercionPolicy(t *testing.T) {
 		assertV160UndefinedMember(t, value, "undefined")
 		tool := goai.Tool{Name: "raw", Parameters: schema}
 		value, err = goai.ValidateToolArguments(&tool, goai.ToolCall{Name: tool.Name, Arguments: input})
-		if value != nil || err == nil {
-			t.Fatalf("tool validation = %#v, %v; want prior input-domain rejection", value, err)
+		if err != nil {
+			t.Fatalf("tool validation: %v", err)
 		}
-		assertV160DiagnosticLines(t, err, tool.Name, "  - value: expected undefined, got string")
+		assertV160UndefinedMember(t, value, goai.SchemaUndefined{})
 	})
 }
 

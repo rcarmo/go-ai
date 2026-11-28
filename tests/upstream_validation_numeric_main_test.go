@@ -3,6 +3,7 @@ package goai_test
 import (
 	"encoding/json"
 	"math"
+	"math/big"
 	"strings"
 	"testing"
 
@@ -20,11 +21,39 @@ func mainNumericOutcome(t *testing.T, schema, input string) string {
 		}
 		return "THROW " + lines[0]
 	}
-	encoded, err := json.Marshal(got)
+	encoded, err := json.Marshal(mainProbeWireValue(got))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return "ok " + string(encoded)
+}
+
+// Match the source probe's JSON.stringify replacer for TypeBox's native-only
+// values while keeping ValidateToolArguments on its public native path.
+func mainProbeWireValue(value any) any {
+	switch current := value.(type) {
+	case *big.Int:
+		return current.String() + "n"
+	case goai.SchemaUndefined:
+		return nil
+	case map[string]any:
+		out := make(map[string]any, len(current))
+		for key, child := range current {
+			if _, undefined := child.(goai.SchemaUndefined); undefined {
+				continue
+			}
+			out[key] = mainProbeWireValue(child)
+		}
+		return out
+	case []any:
+		out := make([]any, len(current))
+		for i, child := range current {
+			out[i] = mainProbeWireValue(child)
+		}
+		return out
+	default:
+		return value
+	}
 }
 
 func TestUpstreamMainValidationNumericBounds(t *testing.T) {

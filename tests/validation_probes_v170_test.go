@@ -9,13 +9,13 @@ import (
 	"testing"
 )
 
-// Captured from the unchanged official v1.5.0 validation-probes.test.ts at
-// f9a26365568127461c47a07a37dcb42c140a3ac5, executed with its pinned schema
+// Captured from the unchanged official v1.7.0 validation-probes.test.ts at
+// fb0fe823539f6d04850f6e34748c01f01f212e1f, executed with its pinned schema
 // implementation. Successful objects compare structurally, not by key order.
 // Non-JSON JS values, one unpaired-surrogate call and the second same-object
 // cache-mutation call are excluded: JSON calls cannot preserve those contracts.
-func TestV150ValidationProbeFixtures(t *testing.T) {
-	data, err := os.ReadFile("testdata/validation_probes_v150.json")
+func TestV170ValidationProbeFixtures(t *testing.T) {
+	data, err := os.ReadFile("testdata/validation_probes_v170.json")
 	if err != nil {
 		t.Fatal(err)
 	}
