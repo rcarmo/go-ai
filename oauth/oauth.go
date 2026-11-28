@@ -85,6 +85,12 @@ type ContextRefreshProvider interface {
 	RefreshTokenContext(ctx context.Context, creds *Credentials) (*Credentials, error)
 }
 
+// ContextLoginProvider is implemented by providers that need caller-owned
+// cancellation while acquiring and polling an interactive credential.
+type ContextLoginProvider interface {
+	LoginContext(context.Context, LoginCallbacks) (*Credentials, error)
+}
+
 // --- Registry ---
 
 var (

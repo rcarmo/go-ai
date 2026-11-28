@@ -104,6 +104,17 @@ func TestXAIOAuthTerminalDeviceErrors(t *testing.T) {
 	}
 }
 
+func TestSourceV170XAIOAuthCancelsPublicLoginBeforeFirstTokenPoll(t *testing.T) {
+	server := newXAITestServer(t, []xaiTokenReply{{status: http.StatusOK, body: xaiTokenBody(map[string]interface{}{})}})
+	provider := newTestXAIProvider(server)
+	ctx, cancel := context.WithCancel(t.Context())
+	provider.pollWait = func(context.Context, time.Duration) error { cancel(); return ctx.Err() }
+	_, err := provider.LoginContext(ctx, LoginCallbacks{})
+	if err == nil || !errors.Is(err, context.Canceled) || server.tokenRequests != 0 {
+		t.Fatalf("expected cancellation before token request, requests=%d err=%v", server.tokenRequests, err)
+	}
+}
+
 func TestXAIOAuthCancelsBeforeFirstTokenPoll(t *testing.T) {
 	server := newXAITestServer(t, []xaiTokenReply{{status: http.StatusOK, body: xaiTokenBody(map[string]interface{}{})}})
 	provider := newTestXAIProvider(server)

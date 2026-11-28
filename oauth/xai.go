@@ -41,7 +41,14 @@ func (p *XAIProvider) ID() string   { return string(goai.ProviderXAI) }
 func (p *XAIProvider) Name() string { return "xAI (Grok/X subscription)" }
 
 func (p *XAIProvider) Login(callbacks LoginCallbacks) (*Credentials, error) {
-	device, err := p.requestDeviceCode(context.Background())
+	return p.LoginContext(context.Background(), callbacks)
+}
+
+func (p *XAIProvider) LoginContext(ctx context.Context, callbacks LoginCallbacks) (*Credentials, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	device, err := p.requestDeviceCode(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -54,7 +61,7 @@ func (p *XAIProvider) Login(callbacks LoginCallbacks) (*Credentials, error) {
 			ExpiresInSeconds: device.ExpiresIn,
 		})
 	}
-	return p.pollForTokens(context.Background(), device)
+	return p.pollForTokens(ctx, device)
 }
 
 func (p *XAIProvider) RefreshToken(creds *Credentials) (*Credentials, error) {
