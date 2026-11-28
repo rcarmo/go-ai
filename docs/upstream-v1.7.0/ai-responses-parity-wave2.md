@@ -41,7 +41,7 @@ Live cases are explicit and inert by default. `PI_PARITY_WAVE2_LIVE=1` activates
 
 ## Validation and evidence
 
-Runtime commit `108dc50c47e82e584021c670b81dffccf8dec975` contains the two demonstrated Codex fixes, the public transport regressions and this original-run receipt; rollback is the exact base `95aade7f165b40dd1830c2bdc4515fc5138bcfe4`.
+Runtime commit `613c532dbf1bb83278d34f64b509ef9b7ba3a106` contains the two demonstrated Codex fixes, the public transport regressions and this original-run receipt; rollback is the exact base `95aade7f165b40dd1830c2bdc4515fc5138bcfe4`.
 
 Under the shared `/work/port-lanes/.v170-focused-verify.lock`, Go 1.27.3, `CGO_ENABLED=0`, `GOMEMLIMIT=650MiB`, `GOMAXPROCS=2`, `GOGC=60` and `GOFLAGS=-p=1`, the complete `TestOpenAIResponsesParityWave2` selector passed twice. The live gate was explicitly off, so the credential E2E cases were skipped without network requests. `make vet` and pinned Staticcheck v0.8.2 passed.
 
