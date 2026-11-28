@@ -1,325 +1,325 @@
-upstream_test_file	delta	corpus_state	scoped_cases	original_cases_with_receipt	mapped_sites	partial_sites	unmatched_sites	candidate_sites
-packages/ai/test/abort.test.ts	unchanged	present	0	0	0	0	0	0
-packages/ai/test/anthropic-auth-token.test.ts	unchanged	present	10	0	20	0	0	0
-packages/ai/test/anthropic-cache-write-1h-cost.test.ts	unchanged	present	3	0	9	0	0	0
-packages/ai/test/anthropic-eager-tool-input-compat.test.ts	unchanged	present	3	0	6	0	0	0
-packages/ai/test/anthropic-eager-tool-input-e2e.test.ts	unchanged	present	1	0	0	0	1	0
-packages/ai/test/anthropic-empty-thinking-signature-compat.test.ts	unchanged	present	5	0	7	0	0	0
-packages/ai/test/anthropic-error-tool-result-images.test.ts	unchanged	present	2	0	2	0	0	0
-packages/ai/test/anthropic-federation-sdk.test.ts	unchanged	present	2	0	6	0	0	0
-packages/ai/test/anthropic-federation.test.ts	unchanged	present	1	1	2	0	0	0
-packages/ai/test/anthropic-force-adaptive-thinking.test.ts	unchanged	present	1	1	2	0	0	0
-packages/ai/test/anthropic-long-cache-retention-e2e.test.ts	unchanged	present	1	1	0	1	0	0
-packages/ai/test/anthropic-message-threads.test.ts	unchanged	present	1	1	11	0	0	0
-packages/ai/test/anthropic-mid-conversation-effort.test.ts	unchanged	present	1	1	7	0	0	0
-packages/ai/test/anthropic-oauth.test.ts	unchanged	present	1	1	8	0	0	0
-packages/ai/test/anthropic-opus-4-8-smoke.test.ts	unchanged	present	1	1	2	3	4	0
-packages/ai/test/anthropic-sse-parsing.test.ts	unchanged	present	15	15	37	0	3	0
-packages/ai/test/anthropic-strict-tool-fallback.test.ts	unchanged	present	13	13	51	0	0	0
-packages/ai/test/anthropic-strict-tool-schema.test.ts	unchanged	present	4	4	10	0	0	0
-packages/ai/test/anthropic-temperature-compat.test.ts	unchanged	present	7	7	7	0	0	0
-packages/ai/test/anthropic-thinking-binding-e2e.test.ts	unchanged	present	1	1	0	0	6	0
-packages/ai/test/anthropic-thinking-disable.test.ts	unchanged	present	8	8	14	0	4	0
-packages/ai/test/anthropic-tool-name-normalization.test.ts	unchanged	present	4	4	8	0	0	0
-packages/ai/test/azure-models.test.ts	unchanged	present	1	1	4	0	0	0
-packages/ai/test/azure-openai-base-url.test.ts	unchanged	present	17	17	24	0	0	0
-packages/ai/test/azure-openai-completions.test.ts	unchanged	present	15	15	23	0	0	0
-packages/ai/test/azure-openai-responses-reasoning-replay.test.ts	unchanged	present	2	2	2	0	0	0
-packages/ai/test/azure-openai-tool-choice.test.ts	unchanged	present	2	2	4	0	0	0
-packages/ai/test/baseten-models.test.ts	unchanged	present	4	4	8	0	0	0
-packages/ai/test/bedrock-cache-write-1h-cost.test.ts	unchanged	present	1	1	3	0	0	0
-packages/ai/test/bedrock-convert-messages.test.ts	M	present	2	2	3	0	0	0
-packages/ai/test/bedrock-credentials.test.ts	unchanged	present	4	4	10	0	0	0
-packages/ai/test/bedrock-custom-headers.test.ts	unchanged	present	6	6	3	25	0	0
-packages/ai/test/bedrock-endpoint-resolution.test.ts	unchanged	present	9	9	8	15	0	0
-packages/ai/test/bedrock-error-metadata.test.ts	unchanged	present	9	9	13	3	0	0
-packages/ai/test/bedrock-models.test.ts	unchanged	present	3	3	3	0	7	0
-packages/ai/test/bedrock-proxy-credentials.test.ts	unchanged	present	1	1	2	0	0	0
-packages/ai/test/bedrock-raw-stop-reason.test.ts	unchanged	present	4	4	9	4	0	0
-packages/ai/test/bedrock-redacted-reasoning.test.ts	unchanged	present	6	6	16	0	0	0
-packages/ai/test/bedrock-response-headers.test.ts	unchanged	present	1	1	6	0	0	0
-packages/ai/test/bedrock-stream-state.test.ts	unchanged	present	2	2	4	2	0	0
-packages/ai/test/bedrock-strict-tool-fallback.test.ts	unchanged	present	7	7	22	0	0	0
-packages/ai/test/bedrock-thinking-payload.test.ts	M	present	5	5	5	0	0	0
-packages/ai/test/cache-retention.test.ts	unchanged	present	19	19	50	0	0	0
-packages/ai/test/clamp-max-tokens.test.ts	unchanged	present	7	7	8	0	0	0
-packages/ai/test/classifier-images-live.test.ts	unchanged	present	0	0	0	0	0	0
-packages/ai/test/classifier-models.test.ts	unchanged	present	12	12	53	0	0	0
-packages/ai/test/claude-model-generation.test.ts	unchanged	present	3	3	0	4	0	0
-packages/ai/test/cloudflare-ai-binding.test.ts	unchanged	present	3	3	12	0	0	0
-packages/ai/test/cloudflare-stream.test.ts	unchanged	present	2	2	2	0	0	0
-packages/ai/test/cloudflare-workers-ai-system-one.test.ts	unchanged	present	9	9	39	0	0	0
-packages/ai/test/compat-env.test.ts	unchanged	present	1	1	1	0	0	0
-packages/ai/test/compat-schema.test.ts	unchanged	present	2	2	10	0	0	0
-packages/ai/test/constrained-sampling.test.ts	unchanged	present	10	10	32	0	0	0
-packages/ai/test/context-estimate.test.ts	unchanged	present	3	3	5	0	0	0
-packages/ai/test/context-overflow.test.ts	unchanged	present	36	36	0	96	0	0
-packages/ai/test/cross-provider-handoff.test.ts	M	present	2	2	0	0	2	0
-packages/ai/test/empty.test.ts	M	present	0	0	0	0	0	0
-packages/ai/test/env-api-keys.test.ts	unchanged	present	7	7	13	0	0	0
-packages/ai/test/error-body.test.ts	unchanged	present	21	21	44	3	0	0
-packages/ai/test/event-stream.test.ts	unchanged	present	9	9	17	4	0	0
-packages/ai/test/faux-provider.test.ts	unchanged	present	24	24	100	1	0	0
-packages/ai/test/fetch-option.test.ts	unchanged	present	4	4	15	0	0	0
-packages/ai/test/fireworks-model-generation.test.ts	unchanged	present	4	4	0	13	0	0
-packages/ai/test/fireworks-models.test.ts	unchanged	present	19	19	52	0	0	0
-packages/ai/test/github-copilot-anthropic.test.ts	unchanged	present	4	4	23	3	0	0
-packages/ai/test/github-copilot-oauth.test.ts	unchanged	present	13	13	42	0	0	0
-packages/ai/test/github-copilot-request-size-overflow.test.ts	unchanged	present	1	1	7	0	0	0
-packages/ai/test/google-raw-stop-reason.test.ts	unchanged	present	7	7	19	2	0	0
-packages/ai/test/google-shared-convert-tools.test.ts	unchanged	present	14	14	38	0	0	0
-packages/ai/test/google-shared-gemini3-unsigned-tool-call.test.ts	unchanged	present	6	6	21	0	0	0
-packages/ai/test/google-shared-image-tool-result-routing.test.ts	unchanged	present	4	4	15	0	0	0
-packages/ai/test/google-shared-retry.test.ts	unchanged	present	4	4	8	0	0	0
-packages/ai/test/google-shared-signed-empty-blocks.test.ts	unchanged	present	4	4	8	0	0	0
-packages/ai/test/google-stop-reason-continuation.test.ts	unchanged	present	2	2	4	0	0	0
-packages/ai/test/google-stream-errors.test.ts	unchanged	present	1	1	6	0	0	0
-packages/ai/test/google-thinking-disable.test.ts	unchanged	present	0	0	0	0	0	0
-packages/ai/test/google-thinking-level-map.test.ts	unchanged	present	14	14	19	0	0	0
-packages/ai/test/google-thinking-signature.test.ts	unchanged	present	5	5	10	0	0	0
-packages/ai/test/google-vertex-api-key-resolution.test.ts	unchanged	present	9	9	23	0	0	0
-packages/ai/test/identity.test.ts	unchanged	present	11	11	35	0	0	0
-packages/ai/test/image-model-data.test.ts	M	present	1	0	1	0	0	0
-packages/ai/test/image-tool-result.test.ts	unchanged	present	0	0	0	0	0	0
-packages/ai/test/images-models.test.ts	unchanged	present	13	13	31	39	10	0
-packages/ai/test/images.test.ts	unchanged	present	0	0	0	0	0	0
-packages/ai/test/interleaved-thinking.test.ts	unchanged	present	0	0	0	0	0	0
-packages/ai/test/json-parse.test.ts	unchanged	present	8	8	12	0	0	0
-packages/ai/test/kimi-coding-oauth.test.ts	unchanged	present	4	4	23	0	0	0
-packages/ai/test/lax-message-content.test.ts	unchanged	present	1	1	2	0	0	0
-packages/ai/test/lazy-module-load.test.ts	unchanged	present	5	5	0	0	5	0
-packages/ai/test/llama-cpp-classify.test.ts	unchanged	present	16	16	56	0	0	0
-packages/ai/test/max-thinking.test.ts	unchanged	present	4	4	8	0	0	0
-packages/ai/test/message-types.test.ts	unchanged	present	1	1	0	8	0	0
-packages/ai/test/meta-oauth.test.ts	unchanged	present	4	4	14	0	0	0
-packages/ai/test/mistral-http-transport.test.ts	unchanged	present	11	11	51	0	0	0
-packages/ai/test/mistral-raw-stop-reason.test.ts	unchanged	present	3	3	11	0	0	0
-packages/ai/test/mistral-reasoning-mode.test.ts	unchanged	present	11	11	17	0	0	0
-packages/ai/test/mistral-tool-schema.test.ts	unchanged	present	2	2	9	3	0	0
-packages/ai/test/model-catalog-types.test.ts	unchanged	present	2	2	4	0	0	0
-packages/ai/test/model-cost-tiers.test.ts	unchanged	present	5	5	0	5	0	0
-packages/ai/test/model-data-validation.test.ts	unchanged	present	19	19	0	30	0	0
-packages/ai/test/model-types.test.ts	unchanged	present	4	4	20	0	0	0
-packages/ai/test/models-entry.test.ts	unchanged	present	1	1	0	2	0	0
-packages/ai/test/models-runtime.test.ts	M	present	1	1	4	0	0	0
-packages/ai/test/node-http-proxy.test.ts	unchanged	present	5	5	15	0	0	0
-packages/ai/test/oauth-auth.test.ts	unchanged	present	13	13	21	4	0	0
-packages/ai/test/oauth-callback-server.test.ts	unchanged	present	11	11	33	3	0	0
-packages/ai/test/oauth-device-code.test.ts	unchanged	present	4	4	15	0	0	0
-packages/ai/test/openai-chatgpt-oauth.test.ts	unchanged	present	6	6	17	3	0	0
-packages/ai/test/openai-codex-cache-affinity-e2e.test.ts	unchanged	present	1	1	0	0	3	0
-packages/ai/test/openai-codex-oauth.test.ts	unchanged	present	9	9	28	9	0	0
-packages/ai/test/openai-codex-stream.test.ts	unchanged	present	40	40	149	8	0	0
-packages/ai/test/openai-completions-cache-control-format.test.ts	unchanged	present	2	2	7	0	0	0
-packages/ai/test/openai-completions-empty-tools.test.ts	M	present	5	5	14	0	0	0
-packages/ai/test/openai-completions-non-null-assistant-content.test.ts	unchanged	present	4	4	9	0	0	0
-packages/ai/test/openai-completions-prompt-cache.test.ts	unchanged	present	22	22	60	0	0	0
-packages/ai/test/openai-completions-provider-stream-event.test.ts	unchanged	present	3	3	5	0	0	0
-packages/ai/test/openai-completions-raw-stop-reason.test.ts	unchanged	present	13	13	35	0	0	0
-packages/ai/test/openai-completions-reasoning-details.test.ts	unchanged	present	6	6	8	3	0	0
-packages/ai/test/openai-completions-reasoning-opaque.test.ts	A	present	7	7	16	0	0	0
-packages/ai/test/openai-completions-reasoning.test.ts	A	present	5	5	7	1	0	0
-packages/ai/test/openai-completions-response-model.test.ts	unchanged	present	3	3	8	0	0	0
-packages/ai/test/openai-completions-retry.test.ts	unchanged	present	3	3	0	10	0	0
-packages/ai/test/openai-completions-thinking-as-text.test.ts	unchanged	present	3	3	5	0	0	0
-packages/ai/test/openai-completions-thinking-token-budget.test.ts	unchanged	present	10	10	16	0	0	0
-packages/ai/test/openai-completions-tool-choice.test.ts	M	present	3	3	15	0	0	0
-packages/ai/test/openai-completions-tool-result-images.test.ts	unchanged	present	3	3	8	0	0	0
-packages/ai/test/openai-completions-vllm-priority.test.ts	unchanged	present	2	2	2	0	0	0
-packages/ai/test/openai-decisions.test.ts	unchanged	present	12	12	39	0	0	0
-packages/ai/test/openai-reasoning-replay-e2e.test.ts	unchanged	present	1	1	0	0	6	0
-packages/ai/test/openai-responses-cache-affinity-e2e.test.ts	unchanged	present	1	1	0	0	3	0
-packages/ai/test/openai-responses-chatgpt-sign-in.test.ts	unchanged	present	3	3	8	0	0	0
-packages/ai/test/openai-responses-compat.test.ts	unchanged	present	18	18	45	0	0	0
-packages/ai/test/openai-responses-empty-tool-result.test.ts	unchanged	present	1	1	3	0	0	0
-packages/ai/test/openai-responses-foreign-toolcall-id.test.ts	unchanged	present	1	1	5	0	0	0
-packages/ai/test/openai-responses-input-transformations.test.ts	unchanged	present	5	5	9	0	0	0
-packages/ai/test/openai-responses-message-id.test.ts	unchanged	present	1	1	2	0	0	0
-packages/ai/test/openai-responses-mid-convo-effort.test.ts	unchanged	present	4	4	15	0	0	0
-packages/ai/test/openai-responses-namespace.test.ts	unchanged	present	5	5	11	0	0	0
-packages/ai/test/openai-responses-partial-json-cleanup.test.ts	unchanged	present	2	2	9	0	0	0
-packages/ai/test/openai-responses-prompt-cache.test.ts	unchanged	present	4	4	4	0	0	0
-packages/ai/test/openai-responses-reasoning-replay-e2e.test.ts	unchanged	present	3	3	0	0	11	0
-packages/ai/test/openai-responses-terminal-event.test.ts	unchanged	present	12	12	30	0	0	0
-packages/ai/test/openai-responses-tool-call-replay.test.ts	unchanged	present	1	1	2	0	0	0
-packages/ai/test/openai-responses-tool-result-images.test.ts	unchanged	present	0	0	0	0	0	0
-packages/ai/test/openai-responses-usage-limit.test.ts	unchanged	present	2	2	4	0	0	0
-packages/ai/test/opencode-model-generation.test.ts	unchanged	present	2	2	0	5	0	0
-packages/ai/test/opencode-provider-headers.test.ts	unchanged	present	3	3	2	1	0	0
-packages/ai/test/openrouter-cache-write-repro.test.ts	unchanged	present	1	1	0	3	0	0
-packages/ai/test/openrouter-cost.test.ts	unchanged	present	5	5	11	0	0	0
-packages/ai/test/openrouter-images.test.ts	M	present	5	5	24	0	0	0
-packages/ai/test/openrouter-oauth.test.ts	unchanged	present	13	13	35	7	0	0
-packages/ai/test/openrouter-reasoning-options.test.ts	unchanged	present	7	7	7	0	0	0
-packages/ai/test/openrouter-user-models.test.ts	unchanged	present	2	2	4	3	0	0
-packages/ai/test/overflow.test.ts	unchanged	present	26	26	30	0	0	0
-packages/ai/test/pi-decision.test.ts	unchanged	present	5	5	25	0	0	0
-packages/ai/test/pi-image.test.ts	A	present	8	8	29	0	0	0
-packages/ai/test/pi-messages.test.ts	unchanged	present	11	11	47	0	0	0
-packages/ai/test/pre-generation-error.test.ts	unchanged	present	0	0	0	0	0	0
-packages/ai/test/provider-error-body-passthrough.test.ts	unchanged	present	1	1	4	0	0	0
-packages/ai/test/provider-error-body-regression.test.ts	unchanged	present	5	5	17	0	0	0
-packages/ai/test/provider-error-response.test.ts	unchanged	present	1	1	5	0	1	0
-packages/ai/test/provider-retry.test.ts	unchanged	present	11	11	27	0	0	0
-packages/ai/test/providers.test.ts	M	present	3	0	8	6	0	0
-packages/ai/test/qwen-token-plan-models.test.ts	M	present	2	2	2	0	0	0
-packages/ai/test/radius-oauth.test.ts	unchanged	present	6	6	28	0	0	0
-packages/ai/test/radius-provider.test.ts	M	present	2	2	9	0	0	0
-packages/ai/test/radius-thinking-replay-e2e.test.ts	unchanged	present	3	3	0	0	4	0
-packages/ai/test/reasoning-options.test.ts	unchanged	present	3	3	0	5	0	0
-packages/ai/test/responseid.test.ts	unchanged	present	0	0	0	0	0	0
-packages/ai/test/retry.test.ts	unchanged	present	38	38	69	0	0	0
-packages/ai/test/sampling-options.test.ts	unchanged	present	11	11	22	0	0	0
-packages/ai/test/sse.test.ts	unchanged	present	4	4	5	0	0	0
-packages/ai/test/stream.test.ts	M	present	3	3	0	0	11	0
-packages/ai/test/streaming-json.test.ts	unchanged	present	30	30	0	70	0	0
-packages/ai/test/streaming-tool-arguments.test.ts	unchanged	present	4	4	0	10	0	0
-packages/ai/test/strict-tool-limits.test.ts	unchanged	present	2	2	9	0	0	0
-packages/ai/test/supports-xhigh.test.ts	unchanged	present	30	30	72	0	0	0
-packages/ai/test/system-message-replay.test.ts	unchanged	present	9	9	21	3	0	0
-packages/ai/test/telemetry-options.test.ts	unchanged	present	3	3	0	6	0	0
-packages/ai/test/telemetry.test.ts	unchanged	present	15	15	41	8	0	0
-packages/ai/test/text.test.ts	unchanged	present	4	4	4	0	0	0
-packages/ai/test/together-models.test.ts	M	present	1	1	3	0	0	0
-packages/ai/test/tokens.test.ts	M	present	0	0	0	0	0	0
-packages/ai/test/tool-call-id-normalization.test.ts	unchanged	present	4	4	0	0	16	0
-packages/ai/test/tool-call-without-result.test.ts	M	present	0	0	0	0	0	0
-packages/ai/test/total-tokens.test.ts	M	present	2	2	0	0	2	0
-packages/ai/test/transcript-tool-changes.test.ts	unchanged	present	22	22	5	76	0	0
-packages/ai/test/transform-messages-copilot-openai-to-anthropic.test.ts	unchanged	present	3	3	4	0	0	0
-packages/ai/test/transform-messages-cross-model-thinking.test.ts	unchanged	present	2	2	2	0	0	0
-packages/ai/test/typesafe-system-one.test.ts	unchanged	present	16	16	71	5	0	0
-packages/ai/test/unicode-surrogate.test.ts	M	present	0	0	0	0	0	0
-packages/ai/test/uuid.test.ts	unchanged	present	4	4	8	1	0	0
-packages/ai/test/validation-probes.test.ts	unchanged	present	5	5	7	0	0	0
-packages/ai/test/validation.test.ts	unchanged	present	13	13	14	0	0	0
-packages/ai/test/xai-oauth.test.ts	unchanged	present	10	10	33	0	0	0
-packages/ai/test/xai-responses.test.ts	unchanged	present	11	11	26	0	0	0
-packages/ai/test/xhigh.test.ts	unchanged	present	3	3	0	7	0	0
-packages/ai/test/xiaomi-models.test.ts	unchanged	present	3	3	8	0	0	0
-packages/ai/test/xiaomi-token-plan-ams-anthropic-empty-signature-smoke.test.ts	unchanged	present	1	1	0	7	0	0
-packages/ai/test/zai-coding-plan-models.test.ts	unchanged	present	3	3	5	0	0	0
-packages/ai/test/zen.test.ts	unchanged	present	1	1	0	0	2	0
-packages/codemode/test/declarations.test.ts	unchanged	present	19	19	42	5	0	0
-packages/codemode/test/deterministic.test.ts	unchanged	present	3	3	11	3	0	0
-packages/codemode/test/portable.test.ts	unchanged	present	1	1	4	0	0	0
-packages/codemode/test/sandbox.test.ts	unchanged	present	54	54	99	3	7	0
-packages/codemode/test/source.test.ts	unchanged	present	5	5	11	0	0	0
-packages/codemode/test/worker-lifetime.test.ts	unchanged	present	3	3	6	3	0	0
-packages/durable/test-workers/storage.test.ts	unchanged	present	2	2	0	8	0	0
-packages/durable/test-workers/wake.test.ts	unchanged	present	3	3	0	13	0	0
-packages/durable/test/codemode-checkpoints.test.ts	unchanged	present	2	2	9	0	0	0
-packages/durable/test/codemode-describe.test.ts	unchanged	present	7	7	0	29	0	0
-packages/durable/test/codemode-imports.test.ts	unchanged	present	1	1	0	0	1	0
-packages/durable/test/codemode-models.test.ts	unchanged	present	7	7	0	18	0	0
-packages/durable/test/codemode.test.ts	unchanged	present	42	42	0	113	0	0
-packages/durable/test/conversation-transcript.test.ts	unchanged	present	16	16	0	54	0	0
-packages/durable/test/env-line-scan.test.ts	unchanged	present	2	2	7	2	0	0
-packages/durable/test/env-node-conformance.test.ts	unchanged	present	2	2	3	2	0	0
-packages/durable/test/env-node-list-race.test.ts	unchanged	present	1	1	2	0	0	0
-packages/durable/test/env-node-spill.test.ts	unchanged	present	1	1	3	1	0	0
-packages/durable/test/env-node.test.ts	unchanged	present	3	3	7	0	0	0
-packages/durable/test/env-truncate.test.ts	unchanged	present	3	3	12	0	0	0
-packages/durable/test/harness-after-run.test.ts	unchanged	present	29	29	0	109	0	0
-packages/durable/test/harness-blocked.test.ts	unchanged	present	11	11	19	11	0	0
-packages/durable/test/harness-callers.test.ts	unchanged	present	5	5	0	18	0	0
-packages/durable/test/harness-cancellation-barrier.test.ts	unchanged	present	4	4	8	0	0	0
-packages/durable/test/harness-compaction.test.ts	unchanged	present	102	102	0	344	0	0
-packages/durable/test/harness-context-range.test.ts	unchanged	present	1	1	0	5	0	0
-packages/durable/test/harness-context.test.ts	unchanged	present	22	22	0	92	0	0
-packages/durable/test/harness-continue.test.ts	unchanged	present	13	13	0	48	0	0
-packages/durable/test/harness-conversations.test.ts	unchanged	present	12	12	0	81	0	0
-packages/durable/test/harness-deferred-progress.test.ts	unchanged	present	11	11	36	0	0	0
-packages/durable/test/harness-failed-run-inbox.test.ts	unchanged	present	4	4	7	0	0	0
-packages/durable/test/harness-generation-recovery.test.ts	unchanged	present	9	9	23	17	0	0
-packages/durable/test/harness-generation.test.ts	unchanged	present	26	26	68	33	0	0
-packages/durable/test/harness-group-commit.test.ts	unchanged	present	17	17	14	22	0	0
-packages/durable/test/harness-hook-reads.test.ts	unchanged	present	2	2	4	0	0	0
-packages/durable/test/harness-hook-tasks.test.ts	unchanged	present	12	12	0	31	0	0
-packages/durable/test/harness-host-inputs.test.ts	unchanged	present	4	4	0	7	0	0
-packages/durable/test/harness-idle-scopes.test.ts	unchanged	present	17	17	0	38	0	0
-packages/durable/test/harness-inbox.test.ts	unchanged	present	37	37	0	127	0	0
-packages/durable/test/harness-input-entries.test.ts	unchanged	present	1	1	4	1	0	0
-packages/durable/test/harness-inspect.test.ts	unchanged	present	1	1	0	2	0	0
-packages/durable/test/harness-json.test.ts	unchanged	present	1	1	0	2	0	0
-packages/durable/test/harness-lifecycle.test.ts	unchanged	present	16	16	0	58	0	0
-packages/durable/test/harness-live-deltas.test.ts	unchanged	present	11	11	0	34	0	0
-packages/durable/test/harness-nested-tools-restart.test.ts	unchanged	present	11	11	0	50	0	0
-packages/durable/test/harness-nested-tools.test.ts	unchanged	present	35	35	0	121	0	0
-packages/durable/test/harness-observers.test.ts	unchanged	present	15	15	0	60	0	0
-packages/durable/test/harness-ownership.test.ts	unchanged	present	37	37	0	103	0	0
-packages/durable/test/harness-park-children.test.ts	unchanged	present	10	10	0	29	0	0
-packages/durable/test/harness-partial-changes.test.ts	unchanged	present	7	7	0	9	0	0
-packages/durable/test/harness-prompt.test.ts	unchanged	present	9	9	0	30	0	0
-packages/durable/test/harness-read-only.test.ts	unchanged	present	5	5	0	24	0	0
-packages/durable/test/harness-registry-reader.test.ts	unchanged	present	3	3	0	10	0	0
-packages/durable/test/harness-registry.test.ts	unchanged	present	10	10	0	43	0	0
-packages/durable/test/harness-reports.test.ts	unchanged	present	4	4	0	11	0	0
-packages/durable/test/harness-restart-failure.test.ts	unchanged	present	18	18	0	73	0	0
-packages/durable/test/harness-run-failure.test.ts	unchanged	present	5	5	0	17	0	0
-packages/durable/test/harness-scheduler-indexes.test.ts	unchanged	present	1	1	1	0	0	0
-packages/durable/test/harness-scheduler-retention.test.ts	unchanged	present	14	14	0	20	0	0
-packages/durable/test/harness-signals.test.ts	unchanged	present	21	21	0	54	0	0
-packages/durable/test/harness-sleep.test.ts	unchanged	present	13	13	0	39	0	0
-packages/durable/test/harness-storage-failure.test.ts	unchanged	present	24	24	8	67	0	0
-packages/durable/test/harness-structured-output.test.ts	unchanged	present	10	10	0	35	0	0
-packages/durable/test/harness-structured.test.ts	unchanged	present	56	56	0	195	0	0
-packages/durable/test/harness-submissions.test.ts	unchanged	present	12	12	0	48	0	0
-packages/durable/test/harness-submit-in-commit.test.ts	unchanged	present	24	24	0	73	0	0
-packages/durable/test/harness-task-graph.test.ts	unchanged	present	6	6	0	35	0	0
-packages/durable/test/harness-tasks-recovery.test.ts	unchanged	present	25	25	0	74	0	0
-packages/durable/test/harness-tasks.test.ts	unchanged	present	48	48	0	164	0	0
-packages/durable/test/harness-telemetry-options.test.ts	unchanged	present	1	1	0	3	0	0
-packages/durable/test/harness-telemetry.test.ts	unchanged	present	24	24	0	107	0	0
-packages/durable/test/harness-tool-gates.test.ts	unchanged	present	9	9	0	28	0	0
-packages/durable/test/harness-tool-hooks.test.ts	unchanged	present	18	18	0	78	0	0
-packages/durable/test/harness-tool-parks.test.ts	unchanged	present	18	18	0	69	0	0
-packages/durable/test/harness-tools-recovery.test.ts	unchanged	present	10	10	0	38	0	0
-packages/durable/test/harness-tools.test.ts	unchanged	present	42	42	0	132	0	0
-packages/durable/test/harness-turn-limit.test.ts	unchanged	present	11	11	34	1	0	0
-packages/durable/test/harness-view-run.test.ts	unchanged	present	1	1	1	2	0	0
-packages/durable/test/harness-view.test.ts	unchanged	present	1	1	5	1	0	0
-packages/durable/test/images-fit.test.ts	unchanged	present	11	11	27	0	0	0
-packages/durable/test/images-wasm-module.test.ts	unchanged	present	1	1	0	0	1	0
-packages/durable/test/indexeddb-storage.test.ts	unchanged	present	9	9	0	0	32	0
-packages/durable/test/jsonl-storage.test.ts	unchanged	present	29	29	0	0	112	0
-packages/durable/test/memory-storage.test.ts	unchanged	present	2	2	0	0	8	0
-packages/durable/test/provider-session-cache-e2e.test.ts	unchanged	present	1	1	0	0	7	0
-packages/durable/test/search.test.ts	unchanged	present	13	13	26	0	0	0
-packages/durable/test/session-adoption.test.ts	unchanged	present	1	1	0	1	0	0
-packages/durable/test/session-cached-storage.test.ts	unchanged	present	7	7	0	28	0	0
-packages/durable/test/session-checkpoints-migrations.test.ts	unchanged	present	20	20	109	0	0	0
-packages/durable/test/session-conversation-tails.test.ts	unchanged	present	1	1	0	4	0	0
-packages/durable/test/session-deferred-commits.test.ts	unchanged	present	1	1	0	10	0	0
-packages/durable/test/session-definitions.test.ts	unchanged	present	1	1	0	4	0	0
-packages/durable/test/session-document-retention.test.ts	unchanged	present	20	20	37	3	0	0
-packages/durable/test/session-documents.test.ts	unchanged	present	1	1	0	7	0	0
-packages/durable/test/session-forks.test.ts	unchanged	present	1	1	0	18	0	0
-packages/durable/test/session-group-commit.test.ts	unchanged	present	1	1	0	5	0	0
-packages/durable/test/session-observers.test.ts	unchanged	present	1	1	0	2	0	0
-packages/durable/test/session-tables.test.ts	unchanged	present	12	12	70	0	0	0
-packages/durable/test/session-watches.test.ts	unchanged	present	1	1	0	8	0	0
-packages/durable/test/spec-usage.test.ts	unchanged	present	1	1	0	0	1	0
-packages/durable/test/sqlite-cloudflare.test.ts	unchanged	present	4	4	0	14	0	0
-packages/durable/test/sqlite-commit.test.ts	unchanged	present	1	1	9	0	0	0
-packages/durable/test/sqlite-facade.test.ts	unchanged	present	1	1	0	9	0	0
-packages/durable/test/sqlite-migrations.test.ts	unchanged	present	1	1	6	0	0	0
-packages/durable/test/sqlite-storage.test.ts	unchanged	present	1	1	7	0	0	0
-packages/durable/test/storage-runtime-boundary.test.ts	unchanged	present	1	1	0	1	0	0
-packages/durable/test/store-storage-commit.test.ts	M	present	3	3	9	3	1	0
-packages/durable/test/store-storage.test.ts	M	present	1	1	2	0	3	0
-packages/durable/test/system-order-cache-e2e.test.ts	unchanged	present	1	1	0	0	2	0
-packages/durable/test/tool-args-typebox.test.ts	unchanged	present	1	1	0	3	0	0
-packages/durable/test/tool-search.test.ts	unchanged	present	1	1	1	0	0	0
-packages/durable/test/tools-images.test.ts	unchanged	present	2	2	3	0	2	0
-packages/durable/test/tools-read-differential.test.ts	unchanged	present	1	1	0	1	0	0
-packages/durable/test/tools.test.ts	unchanged	present	1	1	0	6	0	0
-packages/durable/test/types.test.ts	unchanged	present	1	1	0	0	2	0
-packages/schema/test/builders.test.ts	unchanged	present	9	9	16	18	0	0
-packages/schema/test/coerce-typebox.test.ts	unchanged	present	221	221	191	40	0	0
-packages/schema/test/coerce.test.ts	unchanged	present	48	48	80	18	3	0
-packages/schema/test/conformance.test.ts	unchanged	present	151	151	302	0	0	0
-packages/schema/test/equal.test.ts	unchanged	present	1	1	1	0	0	0
-packages/schema/test/shared.test.ts	unchanged	present	2	2	1	3	1	0
-packages/schema/test/typebox-static.test.ts	unchanged	present	7	7	0	27	0	0
-packages/schema/test/validator.test.ts	unchanged	present	40	40	85	24	0	0
+upstream_test_file	delta	corpus_state	scoped_cases	original_cases_with_receipt	mapped_sites	partial_sites	unmatched_sites	candidate_sites	file_representation
+packages/ai/test/abort.test.ts	unchanged	present	0	0	0	0	0	0	gap
+packages/ai/test/anthropic-auth-token.test.ts	unchanged	present	10	0	20	0	0	0	scoped_assertions
+packages/ai/test/anthropic-cache-write-1h-cost.test.ts	unchanged	present	3	0	9	0	0	0	scoped_assertions
+packages/ai/test/anthropic-eager-tool-input-compat.test.ts	unchanged	present	3	0	6	0	0	0	scoped_assertions
+packages/ai/test/anthropic-eager-tool-input-e2e.test.ts	unchanged	present	1	0	0	0	1	0	scoped_assertions
+packages/ai/test/anthropic-empty-thinking-signature-compat.test.ts	unchanged	present	5	0	7	0	0	0	scoped_assertions
+packages/ai/test/anthropic-error-tool-result-images.test.ts	unchanged	present	2	0	2	0	0	0	scoped_assertions
+packages/ai/test/anthropic-federation-sdk.test.ts	unchanged	present	2	0	6	0	0	0	scoped_assertions
+packages/ai/test/anthropic-federation.test.ts	unchanged	present	1	1	2	0	0	0	scoped_assertions
+packages/ai/test/anthropic-force-adaptive-thinking.test.ts	unchanged	present	1	1	2	0	0	0	scoped_assertions
+packages/ai/test/anthropic-long-cache-retention-e2e.test.ts	unchanged	present	1	1	0	1	0	0	scoped_assertions
+packages/ai/test/anthropic-message-threads.test.ts	unchanged	present	1	1	11	0	0	0	scoped_assertions
+packages/ai/test/anthropic-mid-conversation-effort.test.ts	unchanged	present	1	1	7	0	0	0	scoped_assertions
+packages/ai/test/anthropic-oauth.test.ts	unchanged	present	1	1	8	0	0	0	scoped_assertions
+packages/ai/test/anthropic-opus-4-8-smoke.test.ts	unchanged	present	1	1	2	3	4	0	scoped_assertions
+packages/ai/test/anthropic-sse-parsing.test.ts	unchanged	present	15	15	37	0	3	0	scoped_assertions
+packages/ai/test/anthropic-strict-tool-fallback.test.ts	unchanged	present	13	13	51	0	0	0	scoped_assertions
+packages/ai/test/anthropic-strict-tool-schema.test.ts	unchanged	present	4	4	10	0	0	0	scoped_assertions
+packages/ai/test/anthropic-temperature-compat.test.ts	unchanged	present	7	7	7	0	0	0	scoped_assertions
+packages/ai/test/anthropic-thinking-binding-e2e.test.ts	unchanged	present	1	1	0	0	6	0	scoped_assertions
+packages/ai/test/anthropic-thinking-disable.test.ts	unchanged	present	8	8	14	0	4	0	scoped_assertions
+packages/ai/test/anthropic-tool-name-normalization.test.ts	unchanged	present	4	4	8	0	0	0	scoped_assertions
+packages/ai/test/azure-models.test.ts	unchanged	present	1	1	4	0	0	0	scoped_assertions
+packages/ai/test/azure-openai-base-url.test.ts	unchanged	present	17	17	24	0	0	0	scoped_assertions
+packages/ai/test/azure-openai-completions.test.ts	unchanged	present	15	15	23	0	0	0	scoped_assertions
+packages/ai/test/azure-openai-responses-reasoning-replay.test.ts	unchanged	present	2	2	2	0	0	0	scoped_assertions
+packages/ai/test/azure-openai-tool-choice.test.ts	unchanged	present	2	2	4	0	0	0	scoped_assertions
+packages/ai/test/baseten-models.test.ts	unchanged	present	4	4	8	0	0	0	scoped_assertions
+packages/ai/test/bedrock-cache-write-1h-cost.test.ts	unchanged	present	1	1	3	0	0	0	scoped_assertions
+packages/ai/test/bedrock-convert-messages.test.ts	M	present	2	2	3	0	0	0	scoped_assertions
+packages/ai/test/bedrock-credentials.test.ts	unchanged	present	4	4	10	0	0	0	scoped_assertions
+packages/ai/test/bedrock-custom-headers.test.ts	unchanged	present	6	6	3	25	0	0	scoped_assertions
+packages/ai/test/bedrock-endpoint-resolution.test.ts	unchanged	present	9	9	8	15	0	0	scoped_assertions
+packages/ai/test/bedrock-error-metadata.test.ts	unchanged	present	9	9	13	3	0	0	scoped_assertions
+packages/ai/test/bedrock-models.test.ts	unchanged	present	3	3	3	0	7	0	scoped_assertions
+packages/ai/test/bedrock-proxy-credentials.test.ts	unchanged	present	1	1	2	0	0	0	scoped_assertions
+packages/ai/test/bedrock-raw-stop-reason.test.ts	unchanged	present	4	4	9	4	0	0	scoped_assertions
+packages/ai/test/bedrock-redacted-reasoning.test.ts	unchanged	present	6	6	16	0	0	0	scoped_assertions
+packages/ai/test/bedrock-response-headers.test.ts	unchanged	present	1	1	6	0	0	0	scoped_assertions
+packages/ai/test/bedrock-stream-state.test.ts	unchanged	present	2	2	4	2	0	0	scoped_assertions
+packages/ai/test/bedrock-strict-tool-fallback.test.ts	unchanged	present	7	7	22	0	0	0	scoped_assertions
+packages/ai/test/bedrock-thinking-payload.test.ts	M	present	5	5	5	0	0	0	scoped_assertions
+packages/ai/test/cache-retention.test.ts	unchanged	present	19	19	50	0	0	0	scoped_assertions
+packages/ai/test/clamp-max-tokens.test.ts	unchanged	present	7	7	8	0	0	0	scoped_assertions
+packages/ai/test/classifier-images-live.test.ts	unchanged	present	0	0	0	0	0	0	gap
+packages/ai/test/classifier-models.test.ts	unchanged	present	12	12	53	0	0	0	scoped_assertions
+packages/ai/test/claude-model-generation.test.ts	unchanged	present	3	3	0	4	0	0	scoped_assertions
+packages/ai/test/cloudflare-ai-binding.test.ts	unchanged	present	3	3	12	0	0	0	scoped_assertions
+packages/ai/test/cloudflare-stream.test.ts	unchanged	present	2	2	2	0	0	0	scoped_assertions
+packages/ai/test/cloudflare-workers-ai-system-one.test.ts	unchanged	present	9	9	39	0	0	0	scoped_assertions
+packages/ai/test/compat-env.test.ts	unchanged	present	1	1	1	0	0	0	scoped_assertions
+packages/ai/test/compat-schema.test.ts	unchanged	present	2	2	10	0	0	0	scoped_assertions
+packages/ai/test/constrained-sampling.test.ts	unchanged	present	10	10	32	0	0	0	scoped_assertions
+packages/ai/test/context-estimate.test.ts	unchanged	present	3	3	5	0	0	0	scoped_assertions
+packages/ai/test/context-overflow.test.ts	unchanged	present	36	36	0	96	0	0	scoped_assertions
+packages/ai/test/cross-provider-handoff.test.ts	M	present	2	2	0	0	2	0	scoped_assertions
+packages/ai/test/empty.test.ts	M	present	0	0	0	0	0	0	gap
+packages/ai/test/env-api-keys.test.ts	unchanged	present	7	7	13	0	0	0	scoped_assertions
+packages/ai/test/error-body.test.ts	unchanged	present	21	21	44	3	0	0	scoped_assertions
+packages/ai/test/event-stream.test.ts	unchanged	present	9	9	17	4	0	0	scoped_assertions
+packages/ai/test/faux-provider.test.ts	unchanged	present	24	24	100	1	0	0	scoped_assertions
+packages/ai/test/fetch-option.test.ts	unchanged	present	4	4	15	0	0	0	scoped_assertions
+packages/ai/test/fireworks-model-generation.test.ts	unchanged	present	4	4	0	13	0	0	scoped_assertions
+packages/ai/test/fireworks-models.test.ts	unchanged	present	19	19	52	0	0	0	scoped_assertions
+packages/ai/test/github-copilot-anthropic.test.ts	unchanged	present	4	4	23	3	0	0	scoped_assertions
+packages/ai/test/github-copilot-oauth.test.ts	unchanged	present	13	13	42	0	0	0	scoped_assertions
+packages/ai/test/github-copilot-request-size-overflow.test.ts	unchanged	present	1	1	7	0	0	0	scoped_assertions
+packages/ai/test/google-raw-stop-reason.test.ts	unchanged	present	7	7	19	2	0	0	scoped_assertions
+packages/ai/test/google-shared-convert-tools.test.ts	unchanged	present	14	14	38	0	0	0	scoped_assertions
+packages/ai/test/google-shared-gemini3-unsigned-tool-call.test.ts	unchanged	present	6	6	21	0	0	0	scoped_assertions
+packages/ai/test/google-shared-image-tool-result-routing.test.ts	unchanged	present	4	4	15	0	0	0	scoped_assertions
+packages/ai/test/google-shared-retry.test.ts	unchanged	present	4	4	8	0	0	0	scoped_assertions
+packages/ai/test/google-shared-signed-empty-blocks.test.ts	unchanged	present	4	4	8	0	0	0	scoped_assertions
+packages/ai/test/google-stop-reason-continuation.test.ts	unchanged	present	2	2	4	0	0	0	scoped_assertions
+packages/ai/test/google-stream-errors.test.ts	unchanged	present	1	1	6	0	0	0	scoped_assertions
+packages/ai/test/google-thinking-disable.test.ts	unchanged	present	0	0	0	0	0	0	supplemental
+packages/ai/test/google-thinking-level-map.test.ts	unchanged	present	14	14	19	0	0	0	scoped_assertions
+packages/ai/test/google-thinking-signature.test.ts	unchanged	present	5	5	10	0	0	0	scoped_assertions
+packages/ai/test/google-vertex-api-key-resolution.test.ts	unchanged	present	9	9	23	0	0	0	scoped_assertions
+packages/ai/test/identity.test.ts	unchanged	present	11	11	35	0	0	0	scoped_assertions
+packages/ai/test/image-model-data.test.ts	M	present	1	0	1	0	0	0	scoped_assertions
+packages/ai/test/image-tool-result.test.ts	unchanged	present	0	0	0	0	0	0	supplemental
+packages/ai/test/images-models.test.ts	unchanged	present	13	13	31	39	10	0	scoped_assertions
+packages/ai/test/images.test.ts	unchanged	present	0	0	0	0	0	0	supplemental
+packages/ai/test/interleaved-thinking.test.ts	unchanged	present	0	0	0	0	0	0	supplemental
+packages/ai/test/json-parse.test.ts	unchanged	present	8	8	12	0	0	0	scoped_assertions
+packages/ai/test/kimi-coding-oauth.test.ts	unchanged	present	4	4	23	0	0	0	scoped_assertions
+packages/ai/test/lax-message-content.test.ts	unchanged	present	1	1	2	0	0	0	scoped_assertions
+packages/ai/test/lazy-module-load.test.ts	unchanged	present	5	5	0	0	5	0	scoped_assertions
+packages/ai/test/llama-cpp-classify.test.ts	unchanged	present	16	16	56	0	0	0	scoped_assertions
+packages/ai/test/max-thinking.test.ts	unchanged	present	4	4	8	0	0	0	scoped_assertions
+packages/ai/test/message-types.test.ts	unchanged	present	1	1	0	8	0	0	scoped_assertions
+packages/ai/test/meta-oauth.test.ts	unchanged	present	4	4	14	0	0	0	scoped_assertions
+packages/ai/test/mistral-http-transport.test.ts	unchanged	present	11	11	51	0	0	0	scoped_assertions
+packages/ai/test/mistral-raw-stop-reason.test.ts	unchanged	present	3	3	11	0	0	0	scoped_assertions
+packages/ai/test/mistral-reasoning-mode.test.ts	unchanged	present	11	11	17	0	0	0	scoped_assertions
+packages/ai/test/mistral-tool-schema.test.ts	unchanged	present	2	2	9	3	0	0	scoped_assertions
+packages/ai/test/model-catalog-types.test.ts	unchanged	present	2	2	4	0	0	0	scoped_assertions
+packages/ai/test/model-cost-tiers.test.ts	unchanged	present	5	5	0	5	0	0	scoped_assertions
+packages/ai/test/model-data-validation.test.ts	unchanged	present	19	19	0	30	0	0	scoped_assertions
+packages/ai/test/model-types.test.ts	unchanged	present	4	4	20	0	0	0	scoped_assertions
+packages/ai/test/models-entry.test.ts	unchanged	present	1	1	0	2	0	0	scoped_assertions
+packages/ai/test/models-runtime.test.ts	M	present	1	1	4	0	0	0	scoped_assertions
+packages/ai/test/node-http-proxy.test.ts	unchanged	present	5	5	15	0	0	0	scoped_assertions
+packages/ai/test/oauth-auth.test.ts	unchanged	present	13	13	21	4	0	0	scoped_assertions
+packages/ai/test/oauth-callback-server.test.ts	unchanged	present	11	11	33	3	0	0	scoped_assertions
+packages/ai/test/oauth-device-code.test.ts	unchanged	present	4	4	15	0	0	0	scoped_assertions
+packages/ai/test/openai-chatgpt-oauth.test.ts	unchanged	present	6	6	17	3	0	0	scoped_assertions
+packages/ai/test/openai-codex-cache-affinity-e2e.test.ts	unchanged	present	1	1	0	0	3	0	scoped_assertions
+packages/ai/test/openai-codex-oauth.test.ts	unchanged	present	9	9	28	9	0	0	scoped_assertions
+packages/ai/test/openai-codex-stream.test.ts	unchanged	present	40	40	149	8	0	0	scoped_assertions
+packages/ai/test/openai-completions-cache-control-format.test.ts	unchanged	present	2	2	7	0	0	0	scoped_assertions
+packages/ai/test/openai-completions-empty-tools.test.ts	M	present	5	5	14	0	0	0	scoped_assertions
+packages/ai/test/openai-completions-non-null-assistant-content.test.ts	unchanged	present	4	4	9	0	0	0	scoped_assertions
+packages/ai/test/openai-completions-prompt-cache.test.ts	unchanged	present	22	22	60	0	0	0	scoped_assertions
+packages/ai/test/openai-completions-provider-stream-event.test.ts	unchanged	present	3	3	5	0	0	0	scoped_assertions
+packages/ai/test/openai-completions-raw-stop-reason.test.ts	unchanged	present	13	13	35	0	0	0	scoped_assertions
+packages/ai/test/openai-completions-reasoning-details.test.ts	unchanged	present	6	6	8	3	0	0	scoped_assertions
+packages/ai/test/openai-completions-reasoning-opaque.test.ts	A	present	7	7	16	0	0	0	scoped_assertions
+packages/ai/test/openai-completions-reasoning.test.ts	A	present	5	5	7	1	0	0	scoped_assertions
+packages/ai/test/openai-completions-response-model.test.ts	unchanged	present	3	3	8	0	0	0	scoped_assertions
+packages/ai/test/openai-completions-retry.test.ts	unchanged	present	3	3	0	10	0	0	scoped_assertions
+packages/ai/test/openai-completions-thinking-as-text.test.ts	unchanged	present	3	3	5	0	0	0	scoped_assertions
+packages/ai/test/openai-completions-thinking-token-budget.test.ts	unchanged	present	10	10	16	0	0	0	scoped_assertions
+packages/ai/test/openai-completions-tool-choice.test.ts	M	present	3	3	15	0	0	0	scoped_assertions
+packages/ai/test/openai-completions-tool-result-images.test.ts	unchanged	present	3	3	8	0	0	0	scoped_assertions
+packages/ai/test/openai-completions-vllm-priority.test.ts	unchanged	present	2	2	2	0	0	0	scoped_assertions
+packages/ai/test/openai-decisions.test.ts	unchanged	present	12	12	39	0	0	0	scoped_assertions
+packages/ai/test/openai-reasoning-replay-e2e.test.ts	unchanged	present	1	1	0	0	6	0	scoped_assertions
+packages/ai/test/openai-responses-cache-affinity-e2e.test.ts	unchanged	present	1	1	0	0	3	0	scoped_assertions
+packages/ai/test/openai-responses-chatgpt-sign-in.test.ts	unchanged	present	3	3	8	0	0	0	scoped_assertions
+packages/ai/test/openai-responses-compat.test.ts	unchanged	present	18	18	45	0	0	0	scoped_assertions
+packages/ai/test/openai-responses-empty-tool-result.test.ts	unchanged	present	1	1	3	0	0	0	scoped_assertions
+packages/ai/test/openai-responses-foreign-toolcall-id.test.ts	unchanged	present	1	1	5	0	0	0	scoped_assertions
+packages/ai/test/openai-responses-input-transformations.test.ts	unchanged	present	5	5	9	0	0	0	scoped_assertions
+packages/ai/test/openai-responses-message-id.test.ts	unchanged	present	1	1	2	0	0	0	scoped_assertions
+packages/ai/test/openai-responses-mid-convo-effort.test.ts	unchanged	present	4	4	15	0	0	0	scoped_assertions
+packages/ai/test/openai-responses-namespace.test.ts	unchanged	present	5	5	11	0	0	0	scoped_assertions
+packages/ai/test/openai-responses-partial-json-cleanup.test.ts	unchanged	present	2	2	9	0	0	0	scoped_assertions
+packages/ai/test/openai-responses-prompt-cache.test.ts	unchanged	present	4	4	4	0	0	0	scoped_assertions
+packages/ai/test/openai-responses-reasoning-replay-e2e.test.ts	unchanged	present	3	3	0	0	11	0	scoped_assertions
+packages/ai/test/openai-responses-terminal-event.test.ts	unchanged	present	12	12	30	0	0	0	scoped_assertions
+packages/ai/test/openai-responses-tool-call-replay.test.ts	unchanged	present	1	1	2	0	0	0	scoped_assertions
+packages/ai/test/openai-responses-tool-result-images.test.ts	unchanged	present	0	0	0	0	0	0	supplemental
+packages/ai/test/openai-responses-usage-limit.test.ts	unchanged	present	2	2	4	0	0	0	scoped_assertions
+packages/ai/test/opencode-model-generation.test.ts	unchanged	present	2	2	0	5	0	0	scoped_assertions
+packages/ai/test/opencode-provider-headers.test.ts	unchanged	present	3	3	2	1	0	0	scoped_assertions
+packages/ai/test/openrouter-cache-write-repro.test.ts	unchanged	present	1	1	0	3	0	0	scoped_assertions
+packages/ai/test/openrouter-cost.test.ts	unchanged	present	5	5	11	0	0	0	scoped_assertions
+packages/ai/test/openrouter-images.test.ts	M	present	5	5	24	0	0	0	scoped_assertions
+packages/ai/test/openrouter-oauth.test.ts	unchanged	present	13	13	35	7	0	0	scoped_assertions
+packages/ai/test/openrouter-reasoning-options.test.ts	unchanged	present	7	7	7	0	0	0	scoped_assertions
+packages/ai/test/openrouter-user-models.test.ts	unchanged	present	2	2	4	3	0	0	scoped_assertions
+packages/ai/test/overflow.test.ts	unchanged	present	26	26	30	0	0	0	scoped_assertions
+packages/ai/test/pi-decision.test.ts	unchanged	present	5	5	25	0	0	0	scoped_assertions
+packages/ai/test/pi-image.test.ts	A	present	8	8	29	0	0	0	scoped_assertions
+packages/ai/test/pi-messages.test.ts	unchanged	present	11	11	47	0	0	0	scoped_assertions
+packages/ai/test/pre-generation-error.test.ts	unchanged	present	0	0	0	0	0	0	supplemental
+packages/ai/test/provider-error-body-passthrough.test.ts	unchanged	present	1	1	4	0	0	0	scoped_assertions
+packages/ai/test/provider-error-body-regression.test.ts	unchanged	present	5	5	17	0	0	0	scoped_assertions
+packages/ai/test/provider-error-response.test.ts	unchanged	present	1	1	5	0	1	0	scoped_assertions
+packages/ai/test/provider-retry.test.ts	unchanged	present	11	11	27	0	0	0	scoped_assertions
+packages/ai/test/providers.test.ts	M	present	3	0	8	6	0	0	scoped_assertions
+packages/ai/test/qwen-token-plan-models.test.ts	M	present	2	2	2	0	0	0	scoped_assertions
+packages/ai/test/radius-oauth.test.ts	unchanged	present	6	6	28	0	0	0	scoped_assertions
+packages/ai/test/radius-provider.test.ts	M	present	2	2	9	0	0	0	scoped_assertions
+packages/ai/test/radius-thinking-replay-e2e.test.ts	unchanged	present	3	3	0	0	4	0	scoped_assertions
+packages/ai/test/reasoning-options.test.ts	unchanged	present	3	3	0	5	0	0	scoped_assertions
+packages/ai/test/responseid.test.ts	unchanged	present	0	0	0	0	0	0	gap
+packages/ai/test/retry.test.ts	unchanged	present	38	38	69	0	0	0	scoped_assertions
+packages/ai/test/sampling-options.test.ts	unchanged	present	11	11	22	0	0	0	scoped_assertions
+packages/ai/test/sse.test.ts	unchanged	present	4	4	5	0	0	0	scoped_assertions
+packages/ai/test/stream.test.ts	M	present	3	3	0	0	11	0	scoped_assertions
+packages/ai/test/streaming-json.test.ts	unchanged	present	30	30	0	70	0	0	scoped_assertions
+packages/ai/test/streaming-tool-arguments.test.ts	unchanged	present	4	4	0	10	0	0	scoped_assertions
+packages/ai/test/strict-tool-limits.test.ts	unchanged	present	2	2	9	0	0	0	scoped_assertions
+packages/ai/test/supports-xhigh.test.ts	unchanged	present	30	30	72	0	0	0	scoped_assertions
+packages/ai/test/system-message-replay.test.ts	unchanged	present	9	9	21	3	0	0	scoped_assertions
+packages/ai/test/telemetry-options.test.ts	unchanged	present	3	3	0	6	0	0	scoped_assertions
+packages/ai/test/telemetry.test.ts	unchanged	present	15	15	41	8	0	0	scoped_assertions
+packages/ai/test/text.test.ts	unchanged	present	4	4	4	0	0	0	scoped_assertions
+packages/ai/test/together-models.test.ts	M	present	1	1	3	0	0	0	scoped_assertions
+packages/ai/test/tokens.test.ts	M	present	0	0	0	0	0	0	gap
+packages/ai/test/tool-call-id-normalization.test.ts	unchanged	present	4	4	0	0	16	0	scoped_assertions
+packages/ai/test/tool-call-without-result.test.ts	M	present	0	0	0	0	0	0	supplemental
+packages/ai/test/total-tokens.test.ts	M	present	2	2	0	0	2	0	scoped_assertions
+packages/ai/test/transcript-tool-changes.test.ts	unchanged	present	22	22	5	76	0	0	scoped_assertions
+packages/ai/test/transform-messages-copilot-openai-to-anthropic.test.ts	unchanged	present	3	3	4	0	0	0	scoped_assertions
+packages/ai/test/transform-messages-cross-model-thinking.test.ts	unchanged	present	2	2	2	0	0	0	scoped_assertions
+packages/ai/test/typesafe-system-one.test.ts	unchanged	present	16	16	71	5	0	0	scoped_assertions
+packages/ai/test/unicode-surrogate.test.ts	M	present	0	0	0	0	0	0	supplemental
+packages/ai/test/uuid.test.ts	unchanged	present	4	4	8	1	0	0	scoped_assertions
+packages/ai/test/validation-probes.test.ts	unchanged	present	5	5	7	0	0	0	scoped_assertions
+packages/ai/test/validation.test.ts	unchanged	present	13	13	14	0	0	0	scoped_assertions
+packages/ai/test/xai-oauth.test.ts	unchanged	present	10	10	33	0	0	0	scoped_assertions
+packages/ai/test/xai-responses.test.ts	unchanged	present	11	11	26	0	0	0	scoped_assertions
+packages/ai/test/xhigh.test.ts	unchanged	present	3	3	0	7	0	0	scoped_assertions
+packages/ai/test/xiaomi-models.test.ts	unchanged	present	3	3	8	0	0	0	scoped_assertions
+packages/ai/test/xiaomi-token-plan-ams-anthropic-empty-signature-smoke.test.ts	unchanged	present	1	1	0	7	0	0	scoped_assertions
+packages/ai/test/zai-coding-plan-models.test.ts	unchanged	present	3	3	5	0	0	0	scoped_assertions
+packages/ai/test/zen.test.ts	unchanged	present	1	1	0	0	2	0	scoped_assertions
+packages/codemode/test/declarations.test.ts	unchanged	present	19	19	42	5	0	0	scoped_assertions
+packages/codemode/test/deterministic.test.ts	unchanged	present	3	3	11	3	0	0	scoped_assertions
+packages/codemode/test/portable.test.ts	unchanged	present	1	1	4	0	0	0	scoped_assertions
+packages/codemode/test/sandbox.test.ts	unchanged	present	54	54	99	3	7	0	scoped_assertions
+packages/codemode/test/source.test.ts	unchanged	present	5	5	11	0	0	0	scoped_assertions
+packages/codemode/test/worker-lifetime.test.ts	unchanged	present	3	3	6	3	0	0	scoped_assertions
+packages/durable/test-workers/storage.test.ts	unchanged	present	2	2	0	8	0	0	scoped_assertions
+packages/durable/test-workers/wake.test.ts	unchanged	present	3	3	0	13	0	0	scoped_assertions
+packages/durable/test/codemode-checkpoints.test.ts	unchanged	present	2	2	9	0	0	0	scoped_assertions
+packages/durable/test/codemode-describe.test.ts	unchanged	present	7	7	0	29	0	0	scoped_assertions
+packages/durable/test/codemode-imports.test.ts	unchanged	present	1	1	0	0	1	0	scoped_assertions
+packages/durable/test/codemode-models.test.ts	unchanged	present	7	7	0	18	0	0	scoped_assertions
+packages/durable/test/codemode.test.ts	unchanged	present	42	42	0	113	0	0	scoped_assertions
+packages/durable/test/conversation-transcript.test.ts	unchanged	present	16	16	0	54	0	0	scoped_assertions
+packages/durable/test/env-line-scan.test.ts	unchanged	present	2	2	7	2	0	0	scoped_assertions
+packages/durable/test/env-node-conformance.test.ts	unchanged	present	2	2	3	2	0	0	scoped_assertions
+packages/durable/test/env-node-list-race.test.ts	unchanged	present	1	1	2	0	0	0	scoped_assertions
+packages/durable/test/env-node-spill.test.ts	unchanged	present	1	1	3	1	0	0	scoped_assertions
+packages/durable/test/env-node.test.ts	unchanged	present	3	3	7	0	0	0	scoped_assertions
+packages/durable/test/env-truncate.test.ts	unchanged	present	3	3	12	0	0	0	scoped_assertions
+packages/durable/test/harness-after-run.test.ts	unchanged	present	29	29	0	109	0	0	scoped_assertions
+packages/durable/test/harness-blocked.test.ts	unchanged	present	11	11	19	11	0	0	scoped_assertions
+packages/durable/test/harness-callers.test.ts	unchanged	present	5	5	0	18	0	0	scoped_assertions
+packages/durable/test/harness-cancellation-barrier.test.ts	unchanged	present	4	4	8	0	0	0	scoped_assertions
+packages/durable/test/harness-compaction.test.ts	unchanged	present	102	102	0	344	0	0	scoped_assertions
+packages/durable/test/harness-context-range.test.ts	unchanged	present	1	1	0	5	0	0	scoped_assertions
+packages/durable/test/harness-context.test.ts	unchanged	present	22	22	0	92	0	0	scoped_assertions
+packages/durable/test/harness-continue.test.ts	unchanged	present	13	13	0	48	0	0	scoped_assertions
+packages/durable/test/harness-conversations.test.ts	unchanged	present	12	12	0	81	0	0	scoped_assertions
+packages/durable/test/harness-deferred-progress.test.ts	unchanged	present	11	11	36	0	0	0	scoped_assertions
+packages/durable/test/harness-failed-run-inbox.test.ts	unchanged	present	4	4	7	0	0	0	scoped_assertions
+packages/durable/test/harness-generation-recovery.test.ts	unchanged	present	9	9	23	17	0	0	scoped_assertions
+packages/durable/test/harness-generation.test.ts	unchanged	present	26	26	68	33	0	0	scoped_assertions
+packages/durable/test/harness-group-commit.test.ts	unchanged	present	17	17	14	22	0	0	scoped_assertions
+packages/durable/test/harness-hook-reads.test.ts	unchanged	present	2	2	4	0	0	0	scoped_assertions
+packages/durable/test/harness-hook-tasks.test.ts	unchanged	present	12	12	0	31	0	0	scoped_assertions
+packages/durable/test/harness-host-inputs.test.ts	unchanged	present	4	4	0	7	0	0	scoped_assertions
+packages/durable/test/harness-idle-scopes.test.ts	unchanged	present	17	17	0	38	0	0	scoped_assertions
+packages/durable/test/harness-inbox.test.ts	unchanged	present	37	37	0	127	0	0	scoped_assertions
+packages/durable/test/harness-input-entries.test.ts	unchanged	present	1	1	4	1	0	0	scoped_assertions
+packages/durable/test/harness-inspect.test.ts	unchanged	present	1	1	0	2	0	0	scoped_assertions
+packages/durable/test/harness-json.test.ts	unchanged	present	1	1	0	2	0	0	scoped_assertions
+packages/durable/test/harness-lifecycle.test.ts	unchanged	present	16	16	0	58	0	0	scoped_assertions
+packages/durable/test/harness-live-deltas.test.ts	unchanged	present	11	11	0	34	0	0	scoped_assertions
+packages/durable/test/harness-nested-tools-restart.test.ts	unchanged	present	11	11	0	50	0	0	scoped_assertions
+packages/durable/test/harness-nested-tools.test.ts	unchanged	present	35	35	0	121	0	0	scoped_assertions
+packages/durable/test/harness-observers.test.ts	unchanged	present	15	15	0	60	0	0	scoped_assertions
+packages/durable/test/harness-ownership.test.ts	unchanged	present	37	37	0	103	0	0	scoped_assertions
+packages/durable/test/harness-park-children.test.ts	unchanged	present	10	10	0	29	0	0	scoped_assertions
+packages/durable/test/harness-partial-changes.test.ts	unchanged	present	7	7	0	9	0	0	scoped_assertions
+packages/durable/test/harness-prompt.test.ts	unchanged	present	9	9	0	30	0	0	scoped_assertions
+packages/durable/test/harness-read-only.test.ts	unchanged	present	5	5	0	24	0	0	scoped_assertions
+packages/durable/test/harness-registry-reader.test.ts	unchanged	present	3	3	0	10	0	0	scoped_assertions
+packages/durable/test/harness-registry.test.ts	unchanged	present	10	10	0	43	0	0	scoped_assertions
+packages/durable/test/harness-reports.test.ts	unchanged	present	4	4	0	11	0	0	scoped_assertions
+packages/durable/test/harness-restart-failure.test.ts	unchanged	present	18	18	0	73	0	0	scoped_assertions
+packages/durable/test/harness-run-failure.test.ts	unchanged	present	5	5	0	17	0	0	scoped_assertions
+packages/durable/test/harness-scheduler-indexes.test.ts	unchanged	present	1	1	1	0	0	0	scoped_assertions
+packages/durable/test/harness-scheduler-retention.test.ts	unchanged	present	14	14	0	20	0	0	scoped_assertions
+packages/durable/test/harness-signals.test.ts	unchanged	present	21	21	0	54	0	0	scoped_assertions
+packages/durable/test/harness-sleep.test.ts	unchanged	present	13	13	0	39	0	0	scoped_assertions
+packages/durable/test/harness-storage-failure.test.ts	unchanged	present	24	24	8	67	0	0	scoped_assertions
+packages/durable/test/harness-structured-output.test.ts	unchanged	present	10	10	0	35	0	0	scoped_assertions
+packages/durable/test/harness-structured.test.ts	unchanged	present	56	56	0	195	0	0	scoped_assertions
+packages/durable/test/harness-submissions.test.ts	unchanged	present	12	12	0	48	0	0	scoped_assertions
+packages/durable/test/harness-submit-in-commit.test.ts	unchanged	present	24	24	0	73	0	0	scoped_assertions
+packages/durable/test/harness-task-graph.test.ts	unchanged	present	6	6	0	35	0	0	scoped_assertions
+packages/durable/test/harness-tasks-recovery.test.ts	unchanged	present	25	25	0	74	0	0	scoped_assertions
+packages/durable/test/harness-tasks.test.ts	unchanged	present	48	48	0	164	0	0	scoped_assertions
+packages/durable/test/harness-telemetry-options.test.ts	unchanged	present	1	1	0	3	0	0	scoped_assertions
+packages/durable/test/harness-telemetry.test.ts	unchanged	present	24	24	0	107	0	0	scoped_assertions
+packages/durable/test/harness-tool-gates.test.ts	unchanged	present	9	9	0	28	0	0	scoped_assertions
+packages/durable/test/harness-tool-hooks.test.ts	unchanged	present	18	18	0	78	0	0	scoped_assertions
+packages/durable/test/harness-tool-parks.test.ts	unchanged	present	18	18	0	69	0	0	scoped_assertions
+packages/durable/test/harness-tools-recovery.test.ts	unchanged	present	10	10	0	38	0	0	scoped_assertions
+packages/durable/test/harness-tools.test.ts	unchanged	present	42	42	0	132	0	0	scoped_assertions
+packages/durable/test/harness-turn-limit.test.ts	unchanged	present	11	11	34	1	0	0	scoped_assertions
+packages/durable/test/harness-view-run.test.ts	unchanged	present	1	1	1	2	0	0	scoped_assertions
+packages/durable/test/harness-view.test.ts	unchanged	present	1	1	5	1	0	0	scoped_assertions
+packages/durable/test/images-fit.test.ts	unchanged	present	11	11	27	0	0	0	scoped_assertions
+packages/durable/test/images-wasm-module.test.ts	unchanged	present	1	1	0	0	1	0	scoped_assertions
+packages/durable/test/indexeddb-storage.test.ts	unchanged	present	9	9	0	0	32	0	scoped_assertions
+packages/durable/test/jsonl-storage.test.ts	unchanged	present	29	29	0	0	112	0	scoped_assertions
+packages/durable/test/memory-storage.test.ts	unchanged	present	2	2	0	0	8	0	scoped_assertions
+packages/durable/test/provider-session-cache-e2e.test.ts	unchanged	present	1	1	0	0	7	0	scoped_assertions
+packages/durable/test/search.test.ts	unchanged	present	13	13	26	0	0	0	scoped_assertions
+packages/durable/test/session-adoption.test.ts	unchanged	present	1	1	0	1	0	0	scoped_assertions
+packages/durable/test/session-cached-storage.test.ts	unchanged	present	7	7	0	28	0	0	scoped_assertions
+packages/durable/test/session-checkpoints-migrations.test.ts	unchanged	present	20	20	109	0	0	0	scoped_assertions
+packages/durable/test/session-conversation-tails.test.ts	unchanged	present	1	1	0	4	0	0	scoped_assertions
+packages/durable/test/session-deferred-commits.test.ts	unchanged	present	1	1	0	10	0	0	scoped_assertions
+packages/durable/test/session-definitions.test.ts	unchanged	present	1	1	0	4	0	0	scoped_assertions
+packages/durable/test/session-document-retention.test.ts	unchanged	present	20	20	37	3	0	0	scoped_assertions
+packages/durable/test/session-documents.test.ts	unchanged	present	1	1	0	7	0	0	scoped_assertions
+packages/durable/test/session-forks.test.ts	unchanged	present	1	1	0	18	0	0	scoped_assertions
+packages/durable/test/session-group-commit.test.ts	unchanged	present	1	1	0	5	0	0	scoped_assertions
+packages/durable/test/session-observers.test.ts	unchanged	present	1	1	0	2	0	0	scoped_assertions
+packages/durable/test/session-tables.test.ts	unchanged	present	12	12	70	0	0	0	scoped_assertions
+packages/durable/test/session-watches.test.ts	unchanged	present	1	1	0	8	0	0	scoped_assertions
+packages/durable/test/spec-usage.test.ts	unchanged	present	1	1	0	0	1	0	scoped_assertions
+packages/durable/test/sqlite-cloudflare.test.ts	unchanged	present	4	4	0	14	0	0	scoped_assertions
+packages/durable/test/sqlite-commit.test.ts	unchanged	present	1	1	9	0	0	0	scoped_assertions
+packages/durable/test/sqlite-facade.test.ts	unchanged	present	1	1	0	9	0	0	scoped_assertions
+packages/durable/test/sqlite-migrations.test.ts	unchanged	present	1	1	6	0	0	0	scoped_assertions
+packages/durable/test/sqlite-storage.test.ts	unchanged	present	1	1	7	0	0	0	scoped_assertions
+packages/durable/test/storage-runtime-boundary.test.ts	unchanged	present	1	1	0	1	0	0	scoped_assertions
+packages/durable/test/store-storage-commit.test.ts	M	present	3	3	9	3	1	0	scoped_assertions
+packages/durable/test/store-storage.test.ts	M	present	1	1	2	0	3	0	scoped_assertions
+packages/durable/test/system-order-cache-e2e.test.ts	unchanged	present	1	1	0	0	2	0	scoped_assertions
+packages/durable/test/tool-args-typebox.test.ts	unchanged	present	1	1	0	3	0	0	scoped_assertions
+packages/durable/test/tool-search.test.ts	unchanged	present	1	1	1	0	0	0	scoped_assertions
+packages/durable/test/tools-images.test.ts	unchanged	present	2	2	3	0	2	0	scoped_assertions
+packages/durable/test/tools-read-differential.test.ts	unchanged	present	1	1	0	1	0	0	scoped_assertions
+packages/durable/test/tools.test.ts	unchanged	present	1	1	0	6	0	0	scoped_assertions
+packages/durable/test/types.test.ts	unchanged	present	1	1	0	0	2	0	scoped_assertions
+packages/schema/test/builders.test.ts	unchanged	present	9	9	16	18	0	0	scoped_assertions
+packages/schema/test/coerce-typebox.test.ts	unchanged	present	221	221	191	40	0	0	scoped_assertions
+packages/schema/test/coerce.test.ts	unchanged	present	48	48	80	18	3	0	scoped_assertions
+packages/schema/test/conformance.test.ts	unchanged	present	151	151	302	0	0	0	scoped_assertions
+packages/schema/test/equal.test.ts	unchanged	present	1	1	1	0	0	0	scoped_assertions
+packages/schema/test/shared.test.ts	unchanged	present	2	2	1	3	1	0	scoped_assertions
+packages/schema/test/typebox-static.test.ts	unchanged	present	7	7	0	27	0	0	scoped_assertions
+packages/schema/test/validator.test.ts	unchanged	present	40	40	85	24	0	0	scoped_assertions

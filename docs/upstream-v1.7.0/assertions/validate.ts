@@ -23,7 +23,10 @@ type Assertion = {
 	status: "mapped" | "partial" | "candidate" | "unmatched";
 	native?: { test: string; anchor: string }; note?: string;
 };
-type Probe = { kind: "gap" | "supplemental"; id: string; note: string; native?: string; related?: string };
+type Probe = {
+	kind: "gap" | "supplemental"; id: string; note: string; native?: string; related?: string;
+	file?: string; directAssertions?: number; cause?: string; boundary?: string;
+};
 type Row = Manifest | Case | FixtureCase | Assertion | Probe;
 
 const pin = "fb0fe823539f6d04850f6e34748c01f01f212e1f";
@@ -57,6 +60,11 @@ function requireReachable(commit: string, label: string) {
 
 let total = 0;
 const globalIds = new Set<string>();
+const inventory = new Set(readFileSync(join(import.meta.dir, "..", "test-inventory.tsv"), "utf8")
+	.trimEnd().split("\n").slice(1).map(line => line.split("\t")[0]));
+const representedPaths = new Set<string>();
+const directlyScopedPaths = new Set<string>();
+const fileRepresentations = new Map<string, string>();
 const maps = readdirSync(import.meta.dir).filter(name => name.endsWith(".jsonl")).sort();
 requireCheck(maps.length > 0, "no assertion ledgers");
 for (const name of maps) {
@@ -93,6 +101,8 @@ for (const name of maps) {
 		requireCheck("id" in row && typeof row.id === "string" && !globalIds.has(row.id), `${name}: duplicate or missing ID`);
 		globalIds.add(row.id);
 		if (row.kind === "case") {
+			representedPaths.add(row.file);
+			directlyScopedPaths.add(row.file);
 			const lines = sources.get(row.file);
 			requireCheck(lines && Number.isInteger(row.first) && Number.isInteger(row.last) && row.first >= 1 && row.first < row.last && row.last <= lines.length, `${row.id}: invalid source span`);
 			const declaration = row.nameLine ?? row.first;
@@ -111,6 +121,8 @@ for (const name of maps) {
 			}
 			cases.set(row.id, { test: row, lines: expected });
 		} else if (row.kind === "fixture-case") {
+			representedPaths.add(row.runner);
+			directlyScopedPaths.add(row.runner);
 			const source = sources.get(row.file);
 			const runner = sources.get(row.runner);
 			requireCheck(source && row.runner === conformanceRunner && runner, `${row.id}: unresolved fixture or conformance runner`);
@@ -143,9 +155,24 @@ for (const name of maps) {
 			requireCheck((row.kind === "gap" || row.kind === "supplemental") && row.note, `${row.id}: invalid row`);
 			if (row.native) requireCheck(nativeBodies.has(row.native), `${row.id}: unknown native probe`);
 			if (row.related) requireCheck(cases.has(row.related), `${row.id}: unknown related case`);
+			if (row.file !== undefined) {
+				requireCheck(inventory.has(row.file) && Object.hasOwn(manifest.files, row.file), `${row.id}: file is outside the pinned inventory`);
+				requireCheck(row.directAssertions === 0 && typeof row.cause === "string" && row.cause.length > 0,
+					`${row.id}: file row must state its zero-direct cause`);
+				requireCheck(typeof row.boundary === "string" && row.boundary.length > 0,
+					`${row.id}: file row must name the helper/live/JavaScript boundary`);
+				requireCheck(!fileRepresentations.has(row.file), `${row.id}: duplicate file-level representation for ${row.file}`);
+				fileRepresentations.set(row.file, row.kind);
+				representedPaths.add(row.file);
+			}
 		}
 	}
 	for (const [id, entry] of cases) requireCheck(entry.lines.size === 0, `${id}: unrecorded assertion sites ${[...entry.lines]}`);
 	console.log(`${name}: ${cases.size} case records, ${Object.values(status).reduce((sum, count) => sum + count, 0)} assertion sites`, status);
 }
-console.log(`Validated ${total} scoped assertion locators${mirror ? " against pinned git bytes" : " against Oracle files"}. No tests executed.`);
+const unrepresented = [...inventory].filter(file => !representedPaths.has(file));
+requireCheck(unrepresented.length === 0, `unrepresented inventory paths: ${unrepresented.join(", ")}`);
+for (const file of fileRepresentations.keys()) {
+	requireCheck(!directlyScopedPaths.has(file), `${file}: file-level zero-direct row also has scoped assertions`);
+}
+console.log(`Validated ${total} scoped assertion locators across ${directlyScopedPaths.size} directly scoped paths; ${representedPaths.size} of ${inventory.size} inventoried paths explicitly represented, including ${fileRepresentations.size} zero-direct file rows${mirror ? " against pinned git bytes" : " against Oracle files"}. No tests executed.`);

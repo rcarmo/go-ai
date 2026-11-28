@@ -8,6 +8,7 @@ const here = import.meta.dir;
 const files = readFileSync(join(here, "test-inventory.tsv"), "utf8").trimEnd().split("\n").slice(1).map(line => line.split("\t"));
 const knownPaths = new Set(files.map(([file]) => file));
 const counts = new Map<string, number[]>();
+const fileRows = new Map<string, string>();
 const cases = new Map<string, { path: string; vector: string }>();
 const seen = new Set<string>();
 const index = ["mapped", "partial", "unmatched", "candidate"];
@@ -33,13 +34,20 @@ for (const name of readdirSync(ledgers).filter(file => file.endsWith(".jsonl")).
 			const status = index.indexOf(row.status);
 			assert(status >= 0, `${row.id}: unknown status`);
 			counts.get(known.path)![2 + status]++;
+		} else if ((row.kind === "gap" || row.kind === "supplemental") && row.file) {
+			assert(knownPaths.has(row.file), `${row.id}: file is outside the inventory`);
+			assert(!fileRows.has(row.file), `${row.file}: duplicate file-level representation`);
+			fileRows.set(row.file, row.kind);
 		}
 	}
 }
-const rows = [["upstream_test_file", "delta", "corpus_state", "scoped_cases", "original_cases_with_receipt", "mapped_sites", "partial_sites", "unmatched_sites", "candidate_sites"]];
-for (const file of files) rows.push([...file, ...(counts.get(file[0]) ?? [0, 0, 0, 0, 0, 0]).map(String)]);
+const represented = new Set([...counts.keys(), ...fileRows.keys()]);
+for (const file of fileRows.keys()) assert(!counts.has(file), `${file}: zero-direct file row also has scoped cases`);
+assert(represented.size === files.length, `unrepresented inventory paths: ${files.map(([file]) => file).filter(file => !represented.has(file)).join(", ")}`);
+const rows = [["upstream_test_file", "delta", "corpus_state", "scoped_cases", "original_cases_with_receipt", "mapped_sites", "partial_sites", "unmatched_sites", "candidate_sites", "file_representation"]];
+for (const file of files) rows.push([...file, ...(counts.get(file[0]) ?? [0, 0, 0, 0, 0, 0]).map(String), counts.has(file[0]) ? "scoped_assertions" : fileRows.get(file[0])!]);
 const output = rows.map(row => row.join("\t")).join("\n") + "\n";
 const path = join(here, "test-crosswalk.tsv");
 if (mode === "--write") writeFileSync(path, output);
 else assert(readFileSync(path, "utf8") === output, "test-crosswalk.tsv is stale; regenerate with --write");
-console.log(`${seen.size} scoped assertion sites across ${counts.size} of ${files.length} inventoried paths. No tests executed.`);
+console.log(`${seen.size} scoped assertion sites across ${counts.size} directly scoped paths; ${represented.size} of ${files.length} inventoried paths explicitly represented, including ${fileRows.size} zero-direct file rows. No tests executed.`);
