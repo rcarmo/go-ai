@@ -124,6 +124,7 @@ func proxyFromProviderEnvironment(env ProviderEnv) func(*http.Request) (*url.URL
 		}
 		parsed, err := url.Parse(proxy)
 		if err != nil {
+			//lint:ignore ST1005 Preserve the pinned upstream diagnostic.
 			return nil, fmt.Errorf("Invalid proxy URL %q: %w", proxy, err)
 		}
 		if parsed.Scheme != "http" && parsed.Scheme != "https" {

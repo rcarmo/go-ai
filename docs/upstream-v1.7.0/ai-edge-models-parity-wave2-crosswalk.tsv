@@ -1,0 +1,19 @@
+upstream_test_file	standard_cases	mapped_sites	partial_sites	unmatched_sites	helper_or_live_sites	boundary	native_paths
+packages/ai/test/abort.test.ts	0	0	0	0	9	43 live provider assertions; credentials absent	OpenAI public Stream/Complete local cancellation and existing provider abort controls
+packages/ai/test/classifier-images-live.test.ts	0	0	0	0	3	TypeSafe, Cloudflare and OpenRouter image model classification requires live credentials	catalog-only and local Cloudflare classifier/image fixtures; no semantic live-classification claim
+packages/ai/test/claude-model-generation.test.ts	3	0	4	0	0	JavaScript catalog generation is not a native production path	published Claude records and supported-thinking-level public catalog controls
+packages/ai/test/cloudflare-ai-binding.test.ts	3	12	0	0	0	none	CreateCloudflareAIBindingFetch and goai.Stream production header/suppression boundary
+packages/ai/test/cloudflare-stream.test.ts	2	2	0	0	0	none	ResolveCloudflareBaseURL and public OpenAI Responses/Completions dispatch
+packages/ai/test/cloudflare-workers-ai-system-one.test.ts	9	39	0	0	0	none	classifier catalog, Classify, local /ai/run HTTP boundary, usage, images and envelope errors
+packages/ai/test/empty.test.ts	0	0	0	0	17	provider acceptance is live and credential-gated	local OpenAI empty-string/whitespace/transcript public transport controls
+packages/ai/test/fireworks-model-generation.test.ts	4	0	13	0	0	JavaScript catalog generation is not a native production path	published Fireworks records, thinking levels, adaptive compat and public Anthropic payload controls
+packages/ai/test/fireworks-models.test.ts	19	52	0	0	0	none	published models, goai.Stream payload capture and Anthropic Messages loopback HTTP
+packages/ai/test/google-thinking-disable.test.ts	0	0	0	0	6	all six helper assertions require live provider completion	goai.Stream public OnPayload controls for Gemini 2.5/3/3.1 thinking-off wire fields
+packages/ai/test/image-tool-result.test.ts	0	0	0	0	17	model tool choice and visual understanding require live providers	deterministic mixed image/text transcript transform and OpenAI public wire request
+packages/ai/test/images.test.ts	0	0	0	0	6	live OpenRouter image generation/image input	images.GenerateImages local OpenRouter text and image input/output fixture
+packages/ai/test/interleaved-thinking.test.ts	0	0	0	0	7	second-turn reasoning quality requires live Anthropic/Bedrock	deterministic Anthropic public two-turn SSE thinking/tool-result replay
+packages/ai/test/llama-cpp-classify.test.ts	16	56	0	0	0	none	Classify public dispatch, loopback llama endpoints, hooks, retry, validation and token probabilities
+packages/ai/test/mistral-http-transport.test.ts	11	51	0	0	0	none	Mistral public HTTP/SSE production transport, payload/response/event hooks, cancellation and timeout
+packages/ai/test/mistral-reasoning-mode.test.ts	11	17	0	0	0	none	goai.Stream public Mistral payload capture and published model thinking maps
+packages/ai/test/node-http-proxy.test.ts	5	15	0	0	0	none	production retry transport Proxy function and scoped goai.Stream loopback proxy
+TOTAL	83	244	17	0	71	live boundaries are explicit; no synthetic live completion claim	261 deterministic assertion sites plus 71 helper/live sites
