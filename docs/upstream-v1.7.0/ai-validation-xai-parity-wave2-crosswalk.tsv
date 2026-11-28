@@ -1,0 +1,12 @@
+upstream_test_file	standard_cases	mapped_sites	partial_sites	unmatched_sites	helper_or_dynamic_sites	boundary	native_paths
+packages/ai/test/uuid.test.ts	4	8	1	0	0	fractional/NaN/infinity timestamps cannot enter the int64 API	UUIDv7 public clock/random/monotonic output and integral 48-bit bounds
+packages/ai/test/validation-probes.test.ts	5	7	0	0	166	generated vectors collapse to 166 public validation fixtures; JS BigInt/undefined output uses the source replacer protocol	ValidateToolArguments public coercion and diagnostic path
+packages/ai/test/validation.test.ts	13	14	0	0	0	Function-constructor sabotage is JavaScript-only; native path is code-generation-free	ValidateToolArguments copy, coercion, nullable, malformed JSON and diagnostics
+packages/ai/test/xai-oauth.test.ts	10	33	0	0	1	no live user authorization; denial helper is deferred rather than a direct locator	deterministic XAIProvider HTTP, polling, context cancellation, refresh and failure paths
+packages/ai/test/xai-responses.test.ts	11	26	0	0	0	none	public catalog, goai.Stream, captured Responses and Completions wire transports
+packages/ai/test/xhigh.test.ts	3	0	7	0	0	semantic completion and provider rejection require OPENAI_API_KEY	catalog support and clamping controls; no live xhigh claim
+packages/ai/test/xiaomi-models.test.ts	3	8	0	0	0	none	generated catalog and Xiaomi OpenAI payload through goai.Stream
+packages/ai/test/xiaomi-token-plan-ams-anthropic-empty-signature-smoke.test.ts	1	0	7	0	0	provider-generated signature requires XIAOMI_TOKEN_PLAN_AMS_API_KEY	public Anthropic replay serialization with explicit empty signature
+packages/ai/test/zai-coding-plan-models.test.ts	3	5	0	0	0	none	generated ZAI/China Coding Plan catalog metadata
+packages/ai/test/zen.test.ts	1	0	0	2	109 generated cases	all generated completions require OPENCODE_API_KEY	no live Zen parity claim
+TOTAL	54	101	15	2	276	live credential and JS-only boundaries are explicit	7,319 total scoped locators; 118 belong to this packet

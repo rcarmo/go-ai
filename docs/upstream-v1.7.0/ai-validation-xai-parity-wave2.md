@@ -19,6 +19,8 @@ This bounded packet owns only the ten `packages/ai/test/` originals below. Work 
 
 Vitest 4.1.12 on Node 26.13.0 ran all ten files unchanged with provider-key variables explicitly absent: **228 passed, 118 skipped, 0 failed** across **7 passed and 3 skipped files**. The skipped files are `xhigh.test.ts`, `xiaomi-token-plan-ams-anthropic-empty-signature-smoke.test.ts`, and `zen.test.ts`. No live OAuth, OpenAI, Xiaomi or OpenCode request was attempted.
 
+The standard [packet crosswalk](ai-validation-xai-parity-wave2-crosswalk.tsv) and [assertion ledger](assertions/ai-validation-xai-wave2.jsonl) record 54 cases and 118 direct assertion locators. They distinguish mapped, partial and credential-bound behavior rather than treating the original-file run count as native coverage.
+
 ## Baseline and demonstrated gaps
 
 The unchanged native implementation already covered the Responses routing, catalog metadata, Xiaomi and ZAI controls, malformed-argument diagnostics, and most validation behavior. Four source assertions reproduced concrete gaps:
