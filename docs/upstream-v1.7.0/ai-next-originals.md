@@ -20,7 +20,7 @@ The initial public native controls established the following implementation fail
 - `Classify` looked up the API provider before rejecting image input, so a text-only model with an unregistered classifier API did not return the pinned validation message.
 - Retry classification missed the pinned temporary provider/gateway, rate-increase, queue-admission, request-completion and 525 SSL-handshake wording.
 
-The production fixes are limited to those demonstrated contracts in runtime commit `d13dc6a4` (plus its later evidence/docs descendants): public classifier validation precedes transport lookup; faux registration now follows the pinned queue, cancellation, token chunk, terminal, factory and unregister semantics; and assistant retry adds only the demonstrated wording. Baseten and request-local fetch originals already passed unchanged native controls, so they received no production change.
+The production fixes are limited to those demonstrated contracts in runtime commit `97b15aeb` (plus its later evidence/docs descendants): public classifier validation precedes transport lookup; faux registration now follows the pinned queue, cancellation, token chunk, terminal, factory and unregister semantics; and assistant retry adds only the demonstrated wording. Baseten and request-local fetch originals already passed unchanged native controls, so they received no production change.
 
 The bounded native selectors use the public `goai`, classifier transport, faux registration and request-transport paths in:
 
@@ -56,7 +56,7 @@ flock -w 300 /tmp/go-ai/v170-focused-verify.lock \
 
 The exact assertion manifest is `docs/upstream-v1.7.0/assertions/ai-next-originals.jsonl`; the existing v1.7 validator checks its source byte fingerprints, locators and native anchors. It contains the five selected source fingerprints, 82 case records and 246 direct assertion sites (245 mapped, one language-adaptation partial), plus two supplemental records for helper-delegated fetch cases that the validator's direct-`expect` locator grammar cannot represent as case records. The crosswalk covers all 80 directly locatable cases and assertions, and the supplemental public controls preserve the two delegated custom-fetch assertions.
 
-Final bounded validation at runtime commit `d13dc6a4` with later receipt-only commits passed under Go 1.27.3, `CGO_ENABLED=0`, `GOMEMLIMIT=650MiB`, `GOMAXPROCS=2`, `GOFLAGS=-p=1` and the shared focused lock:
+Final bounded validation at runtime commit `97b15aeb` with later receipt-only commits passed under Go 1.27.3, `CGO_ENABLED=0`, `GOMEMLIMIT=650MiB`, `GOMAXPROCS=2`, `GOFLAGS=-p=1` and the shared focused lock:
 
 - the focused selector passed across `inference/provider/openai`, `inference/provider/faux`, `tests` and `oauth` with `-count=2`;
 - `go vet` passed for those four packages;
