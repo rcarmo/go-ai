@@ -662,7 +662,7 @@ func applyAnthropicCacheControl(msgs []chatMessage, marker *cacheControl) {
 		break
 	}
 	for i := len(msgs) - 1; i >= 0; i-- {
-		if msgs[i].Role != "user" {
+		if msgs[i].Role != "user" && msgs[i].Role != "tool" {
 			continue
 		}
 		switch content := msgs[i].Content.(type) {
@@ -753,6 +753,22 @@ func resolveChatTemplateKwargValue(model *goai.Model, opts *goai.StreamOptions, 
 
 func convertMessages(model *goai.Model, convCtx *goai.Context, compat *goai.OpenAICompletionsCompat, toolSets ...[]goai.Tool) []chatMessage {
 	var msgs []chatMessage
+	var lastRole goai.Role
+	var pendingToolImages []contentPart
+	flushToolImages := func() {
+		if len(pendingToolImages) == 0 {
+			return
+		}
+		if compat.RequiresAssistantAfterToolResult != nil && *compat.RequiresAssistantAfterToolResult {
+			msgs = append(msgs, chatMessage{Role: "assistant", Content: "I have processed the tool results."})
+		}
+		msgs = append(msgs, chatMessage{
+			Role:    "user",
+			Content: append([]contentPart{{Type: "text", Text: "Tool result image:"}}, pendingToolImages...),
+		})
+		pendingToolImages = nil
+		lastRole = goai.RoleUser
+	}
 
 	// System prompt — use developer role for reasoning models if supported
 	if convCtx.SystemPrompt != "" {
@@ -767,10 +783,12 @@ func convertMessages(model *goai.Model, convCtx *goai.Context, compat *goai.Open
 	}
 
 	transformed := goai.TransformMessages(convCtx.Messages, model)
-	var lastRole goai.Role
 
 	for i := 0; i < len(transformed); i++ {
 		m := transformed[i]
+		if m.Role != goai.RoleToolResult {
+			flushToolImages()
+		}
 
 		// Insert synthetic assistant message after tool results if required
 		if compat.RequiresAssistantAfterToolResult != nil && *compat.RequiresAssistantAfterToolResult &&
@@ -969,15 +987,7 @@ func convertMessages(model *goai.Model, convCtx *goai.Context, compat *goai.Open
 					})
 				}
 			}
-			if len(imageBlocks) > 0 {
-				if compat.RequiresAssistantAfterToolResult != nil && *compat.RequiresAssistantAfterToolResult {
-					msgs = append(msgs, chatMessage{Role: "assistant", Content: "I have processed the tool results."})
-				}
-				msgs = append(msgs, chatMessage{
-					Role:    "user",
-					Content: append([]contentPart{{Type: "text", Text: "Tool result image:"}}, imageBlocks...),
-				})
-			}
+			pendingToolImages = append(pendingToolImages, imageBlocks...)
 			if len(deferredToolNames) > 0 {
 				if deferredTools := toolsByName(convCtx.Tools, deferredToolNames); len(deferredTools) > 0 {
 					msgs = append(msgs, chatMessage{Role: "system", Tools: convertToolDefs(deferredTools, *compat, nil), OmitContent: true})
@@ -987,6 +997,7 @@ func convertMessages(model *goai.Model, convCtx *goai.Context, compat *goai.Open
 
 		lastRole = m.Role
 	}
+	flushToolImages()
 
 	return msgs
 }

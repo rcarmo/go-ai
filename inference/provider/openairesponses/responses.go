@@ -182,10 +182,13 @@ func streamResponses(ctx context.Context, model *goai.Model, convCtx *goai.Conte
 		if resp.StatusCode != 200 {
 			goai.GetLogger().Warn("HTTP error response", "status", resp.StatusCode, "provider", model.Provider, "model", model.ID)
 			bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-			send(&goai.ErrorEvent{
-				Reason: goai.StopReasonError,
-				Err:    fmt.Errorf("HTTP %d: %s", resp.StatusCode, addChatGPTUsageGuidance(string(bodyBytes))),
-			})
+			message := fmt.Sprintf("%s API error (%d): %s", model.Provider, resp.StatusCode, addChatGPTUsageGuidance(string(bodyBytes)))
+			failure := &goai.Message{
+				Role: goai.RoleAssistant, Api: model.Api, Provider: model.Provider, Model: model.ID,
+				Content: []goai.ContentBlock{}, Usage: &goai.Usage{}, StopReason: goai.StopReasonError,
+				ErrorMessage: message, ErrorMessagePresent: true, Timestamp: time.Now().UnixMilli(),
+			}
+			send(&goai.ErrorEvent{Reason: goai.StopReasonError, Error: failure, Err: fmt.Errorf("%s", message)})
 			return
 		}
 

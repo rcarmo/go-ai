@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -27,8 +28,19 @@ func TestGitHubCopilotAnthropicAppliesAdaptiveThinkingEffortOverrides(t *testing
 	if got := opus47.ThinkingLevelMap[goai.ModelThinkingLevel(goai.ThinkingMax)]; got == nil || *got != "max" {
 		t.Fatalf("opus47 max=%v, want max", got)
 	}
-	if !goai.SupportsXhigh(opus47) {
-		t.Fatal("opus47 should support xhigh")
+	if !goai.SupportsXhigh(opus47) || opus47.Api != goai.ApiAnthropicMessages || opus47.ContextWindow != 1_000_000 {
+		t.Fatal("opus47 API, context window or xhigh support differs")
+	}
+	if !slicesContainsModelLevel(goai.GetSupportedThinkingLevels(opus47), goai.ModelThinkingLevel(goai.ThinkingMax)) {
+		t.Fatal("opus47 should support max")
+	}
+
+	opus55 := goai.GetModel(goai.ProviderGitHubCopilot, "claude-opus-5.5")
+	if opus55 == nil || opus55.Api != goai.ApiAnthropicMessages || opus55.ContextWindow != 1_000_000 {
+		t.Fatal("missing claude-opus-5.5 catalog contract")
+	}
+	if got, want := goai.GetSupportedThinkingLevels(opus55), []goai.ModelThinkingLevel{goai.ModelThinkingLevel(goai.ThinkingLow), goai.ModelThinkingLevel(goai.ThinkingMedium), goai.ModelThinkingLevel(goai.ThinkingHigh), goai.ModelThinkingLevel(goai.ThinkingXHigh), goai.ModelThinkingLevel(goai.ThinkingMax)}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("opus55 levels=%v, want %v", got, want)
 	}
 
 	sonnet46 := goai.GetModel(goai.ProviderGitHubCopilot, "claude-sonnet-4.6")
@@ -44,6 +56,23 @@ func TestGitHubCopilotAnthropicAppliesAdaptiveThinkingEffortOverrides(t *testing
 	if goai.SupportsXhigh(sonnet46) {
 		t.Fatal("sonnet46 should not support xhigh")
 	}
+	if !slicesContainsModelLevel(goai.GetSupportedThinkingLevels(sonnet46), goai.ModelThinkingLevel(goai.ThinkingMax)) {
+		t.Fatal("sonnet46 should support max")
+	}
+
+	sonnet55 := goai.GetModel(goai.ProviderGitHubCopilot, "claude-sonnet-5.5")
+	if sonnet55 == nil || slicesContainsModelLevel(goai.GetSupportedThinkingLevels(sonnet55), goai.ModelThinkingLevel(goai.ThinkingOff)) {
+		t.Fatal("sonnet55 should not offer thinking off")
+	}
+}
+
+func slicesContainsModelLevel(levels []goai.ModelThinkingLevel, want goai.ModelThinkingLevel) bool {
+	for _, level := range levels {
+		if level == want {
+			return true
+		}
+	}
+	return false
 }
 
 func TestGitHubCopilotAnthropicUsesBearerAuthCopilotHeadersAndValidPayload(t *testing.T) {
@@ -111,7 +140,7 @@ func captureGitHubCopilotAnthropicRequest(t *testing.T, _ bool) capturedAnthropi
 	model.BaseURL = server.URL
 	ctx := &goai.Context{SystemPrompt: "You are a helpful assistant.", Messages: []goai.Message{goai.UserMessage("Hello")}}
 	opts := &goai.StreamOptions{APIKey: "tid_copilot_session_test_token"}
-	for ev := range streamAnthropic(context.Background(), &model, ctx, opts) {
+	for ev := range goai.Stream(context.Background(), &model, ctx, opts) {
 		if e, ok := ev.(*goai.ErrorEvent); ok {
 			t.Fatalf("unexpected error: %v", e.Err)
 		}
