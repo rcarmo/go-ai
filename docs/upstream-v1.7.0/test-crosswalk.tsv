@@ -26,7 +26,7 @@ packages/ai/test/azure-openai-base-url.test.ts	unchanged	present	17	17	24	0	0	0
 packages/ai/test/azure-openai-completions.test.ts	unchanged	present	15	15	23	0	0	0
 packages/ai/test/azure-openai-responses-reasoning-replay.test.ts	unchanged	present	2	2	2	0	0	0
 packages/ai/test/azure-openai-tool-choice.test.ts	unchanged	present	2	2	4	0	0	0
-packages/ai/test/baseten-models.test.ts	unchanged	present	0	0	0	0	0	0
+packages/ai/test/baseten-models.test.ts	unchanged	present	4	4	8	0	0	0
 packages/ai/test/bedrock-cache-write-1h-cost.test.ts	unchanged	present	0	0	0	0	0	0
 packages/ai/test/bedrock-convert-messages.test.ts	M	present	2	2	3	0	0	0
 packages/ai/test/bedrock-credentials.test.ts	unchanged	present	0	0	0	0	0	0
@@ -44,7 +44,7 @@ packages/ai/test/bedrock-thinking-payload.test.ts	M	present	5	5	5	0	0	0
 packages/ai/test/cache-retention.test.ts	unchanged	present	0	0	0	0	0	0
 packages/ai/test/clamp-max-tokens.test.ts	unchanged	present	0	0	0	0	0	0
 packages/ai/test/classifier-images-live.test.ts	unchanged	present	0	0	0	0	0	0
-packages/ai/test/classifier-models.test.ts	unchanged	present	0	0	0	0	0	0
+packages/ai/test/classifier-models.test.ts	unchanged	present	12	12	53	0	0	0
 packages/ai/test/claude-model-generation.test.ts	unchanged	present	0	0	0	0	0	0
 packages/ai/test/cloudflare-ai-binding.test.ts	unchanged	present	0	0	0	0	0	0
 packages/ai/test/cloudflare-stream.test.ts	unchanged	present	0	0	0	0	0	0
@@ -59,8 +59,8 @@ packages/ai/test/empty.test.ts	M	present	0	0	0	0	0	0
 packages/ai/test/env-api-keys.test.ts	unchanged	present	0	0	0	0	0	0
 packages/ai/test/error-body.test.ts	unchanged	present	21	21	44	3	0	0
 packages/ai/test/event-stream.test.ts	unchanged	present	9	9	17	4	0	0
-packages/ai/test/faux-provider.test.ts	unchanged	present	0	0	0	0	0	0
-packages/ai/test/fetch-option.test.ts	unchanged	present	0	0	0	0	0	0
+packages/ai/test/faux-provider.test.ts	unchanged	present	24	24	100	1	0	0
+packages/ai/test/fetch-option.test.ts	unchanged	present	4	4	15	0	0	0
 packages/ai/test/fireworks-model-generation.test.ts	unchanged	present	0	0	0	0	0	0
 packages/ai/test/fireworks-models.test.ts	unchanged	present	0	0	0	0	0	0
 packages/ai/test/github-copilot-anthropic.test.ts	unchanged	present	0	0	0	0	0	0
@@ -168,7 +168,7 @@ packages/ai/test/radius-provider.test.ts	M	present	2	2	9	0	0	0
 packages/ai/test/radius-thinking-replay-e2e.test.ts	unchanged	present	0	0	0	0	0	0
 packages/ai/test/reasoning-options.test.ts	unchanged	present	0	0	0	0	0	0
 packages/ai/test/responseid.test.ts	unchanged	present	0	0	0	0	0	0
-packages/ai/test/retry.test.ts	unchanged	present	0	0	0	0	0	0
+packages/ai/test/retry.test.ts	unchanged	present	38	38	69	0	0	0
 packages/ai/test/sampling-options.test.ts	unchanged	present	0	0	0	0	0	0
 packages/ai/test/sse.test.ts	unchanged	present	0	0	0	0	0	0
 packages/ai/test/stream.test.ts	M	present	0	0	0	0	0	0
