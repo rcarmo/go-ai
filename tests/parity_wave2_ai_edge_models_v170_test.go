@@ -15,6 +15,7 @@ import (
 
 	goai "github.com/rcarmo/go-ai"
 	_ "github.com/rcarmo/go-ai/inference/provider/google"
+	_ "github.com/rcarmo/go-ai/inference/provider/mistral"
 	_ "github.com/rcarmo/go-ai/inference/provider/openai"
 )
 
@@ -302,6 +303,80 @@ func TestParityWave2ProxyScopedPublicBoundaryV170(t *testing.T) {
 	}
 }
 
+func TestParityWave2MistralReasoningPublicPayloadsV170(t *testing.T) {
+	none := parityString("none")
+	high := parityString("high")
+	for _, tc := range []struct {
+		name, id, effort, prompt, cache string
+		reasoning                       bool
+		mapping                         map[goai.ModelThinkingLevel]*string
+		level                           *goai.ThinkingLevel
+		retention                       goai.CacheRetention
+	}{
+		{name: "magistral", id: "magistral-medium-latest", reasoning: true, level: parityThinking(goai.ThinkingMedium), prompt: "reasoning"},
+		{name: "magistral-off", id: "magistral-medium-latest", reasoning: true},
+		{name: "mapped-high", id: "mistral-medium-latest", reasoning: true, mapping: map[goai.ModelThinkingLevel]*string{"off": none, "low": nil, "high": high}, level: parityThinking(goai.ThinkingLow), effort: "high"},
+		{name: "mapped-off", id: "mistral-medium-latest", reasoning: true, mapping: map[goai.ModelThinkingLevel]*string{"off": none, "high": high}, effort: "none"},
+		{name: "glm-max", id: "zai-glm-5-2", reasoning: true, mapping: map[goai.ModelThinkingLevel]*string{"off": none, "max": parityString("max")}, level: parityThinking(goai.ThinkingMax), effort: "max"},
+		{name: "glm-medium-clamp", id: "zai-glm-5-3", reasoning: true, mapping: map[goai.ModelThinkingLevel]*string{"low": parityString("low"), "high": high, "max": parityString("max")}, level: parityThinking(goai.ThinkingMedium), effort: "high"},
+		{name: "non-reasoning", id: "mistral-medium-2505", reasoning: false, level: parityThinking(goai.ThinkingMedium)},
+		{name: "cache", id: "mistral-large-latest", cache: "session-123"},
+		{name: "cache-disabled", id: "mistral-large-latest", retention: goai.CacheRetentionNone},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			model := &goai.Model{ID: tc.id, Api: goai.ApiMistralConversations, Provider: goai.ProviderMistral, Reasoning: tc.reasoning, ThinkingLevelMap: tc.mapping}
+			options := &goai.StreamOptions{APIKey: "fake-key", Reasoning: tc.level, CacheRetention: tc.retention}
+			if tc.cache != "" || tc.name == "cache-disabled" {
+				options.SessionID = "session-123"
+			}
+			captured := parityCapturePayload(t, model, options)
+			if parityMapString(captured, "reasoning_effort") != tc.effort || parityMapString(captured, "prompt_mode") != tc.prompt || parityMapString(captured, "prompt_cache_key") != tc.cache {
+				t.Fatalf("payload=%#v want effort=%q prompt=%q cache=%q", captured, tc.effort, tc.prompt, tc.cache)
+			}
+		})
+	}
+}
+
+func TestParityWave2FireworksPublicEffortAndToolImagePayloadsV170(t *testing.T) {
+	goai.RegisterBuiltinModels()
+	for _, tc := range []struct {
+		id    string
+		level goai.ModelThinkingLevel
+	}{
+		{"accounts/fireworks/models/deepseek-v4p1-flash", "low"},
+		{"accounts/fireworks/models/qwen3p8-max", "xhigh"},
+		{"accounts/fireworks/models/qwen3p8-2p4t-a95b", "medium"},
+	} {
+		reasoning := goai.ThinkingLevel(tc.level)
+		payload := parityCapturePayload(t, goai.GetModel(goai.ProviderFireworks, tc.id), &goai.StreamOptions{APIKey: "test-fireworks-key", Reasoning: &reasoning})
+		thinking, _ := payload["thinking"].(map[string]any)
+		output, _ := payload["output_config"].(map[string]any)
+		if thinking["type"] != "adaptive" || output["effort"] != string(tc.level) {
+			t.Fatalf("%s payload=%#v", tc.id, payload)
+		}
+	}
+
+	model := parityCompletionsModel("https://openai.example.invalid/v1")
+	model.Input = []string{"text", "image"}
+	var wire map[string]any
+	assistant := goai.Message{Role: goai.RoleAssistant, Api: model.Api, Provider: model.Provider, Model: model.ID, StopReason: goai.StopReasonToolUse, Content: []goai.ContentBlock{{Type: "toolCall", ID: "call-1", Name: "get_circle", Arguments: map[string]any{}}}, Usage: &goai.Usage{}}
+	toolResult := goai.Message{Role: goai.RoleToolResult, ToolCallID: "call-1", ToolName: "get_circle", Content: []goai.ContentBlock{{Type: "text", Text: "diameter 100 pixels"}, {Type: "image", Data: "aW1n", MimeType: "image/png"}}}
+	transport := parityRoundTripper(func(req *http.Request) (*http.Response, error) {
+		if err := json.NewDecoder(req.Body).Decode(&wire); err != nil {
+			return nil, err
+		}
+		return paritySSE(http.StatusOK, ""), nil
+	})
+	message := parityComplete(t, model, &goai.Context{Messages: []goai.Message{goai.UserMessage("describe"), assistant, toolResult}}, &goai.StreamOptions{APIKey: "test", HTTPTransport: transport})
+	if message.StopReason != goai.StopReasonStop {
+		t.Fatal(message)
+	}
+	encoded, _ := json.Marshal(wire["messages"])
+	if !strings.Contains(string(encoded), `data:image/png;base64,aW1n`) || !strings.Contains(string(encoded), "diameter 100 pixels") {
+		t.Fatalf("tool image wire=%s", encoded)
+	}
+}
+
 func TestParityWave2GoogleThinkingOffPublicPayloadsV170(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
@@ -438,6 +513,41 @@ func parityJevOutput() string {
 func parityString(value string) *string { return &value }
 
 func parityInt(value int) *int { return &value }
+
+func parityThinking(value goai.ThinkingLevel) *goai.ThinkingLevel { return &value }
+
+func parityMapString(value map[string]any, key string) string {
+	text, _ := value[key].(string)
+	return text
+}
+
+func parityCapturePayload(t *testing.T, model *goai.Model, options *goai.StreamOptions) map[string]any {
+	t.Helper()
+	if options == nil {
+		options = &goai.StreamOptions{}
+	}
+	stop := errors.New("payload captured")
+	var captured map[string]any
+	options.OnPayload = func(payload any, _ *goai.Model) (any, error) {
+		raw, err := json.Marshal(payload)
+		if err != nil {
+			return nil, err
+		}
+		if err = json.Unmarshal(raw, &captured); err != nil {
+			return nil, err
+		}
+		return nil, stop
+	}
+	for event := range goai.Stream(t.Context(), model, &goai.Context{Messages: []goai.Message{goai.UserMessage("test")}}, options) {
+		if failure, ok := event.(*goai.ErrorEvent); ok && !errors.Is(failure.Err, stop) {
+			t.Fatalf("payload hook failed: %v", failure.Err)
+		}
+	}
+	if captured == nil {
+		t.Fatal("payload hook was not reached")
+	}
+	return captured
+}
 
 func parityCompletionsModel(baseURL string) *goai.Model {
 	return &goai.Model{ID: "test-model", Name: "Test Model", Api: goai.ApiOpenAICompletions, Provider: goai.ProviderOpenAI, BaseURL: baseURL, Reasoning: false, Input: []string{"text"}, ContextWindow: 10000, MaxTokens: 1000}
