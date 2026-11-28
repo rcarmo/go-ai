@@ -20,6 +20,11 @@ func (s *failingSnapshot120) Snapshot(ctx context.Context) (Snapshot, error) {
 	}
 	return s.SQLiteStorage.Snapshot(ctx)
 }
+
+// TestSession120FatalReadLatchedAndClosed translates the public read-failure
+// boundary from fb0fe823 harness-storage-failure.test.ts:120-130. A decorator's
+// Snapshot override is authoritative even when it embeds the concrete SQLite
+// backend; the original read keeps its error and later calls receive SessionFailed.
 func TestSession120FatalReadLatchedAndClosed(t *testing.T) {
 	store, e := newTestSQLite(t)
 	if e != nil {
