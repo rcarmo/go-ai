@@ -304,8 +304,8 @@ func TestParityWave2ProxyScopedPublicBoundaryV170(t *testing.T) {
 }
 
 func TestParityWave2MistralReasoningPublicPayloadsV170(t *testing.T) {
-	none := parityString("none")
-	high := parityString("high")
+	none := edgeParityString("none")
+	high := edgeParityString("high")
 	for _, tc := range []struct {
 		name, id, effort, prompt, cache string
 		reasoning                       bool
@@ -317,8 +317,8 @@ func TestParityWave2MistralReasoningPublicPayloadsV170(t *testing.T) {
 		{name: "magistral-off", id: "magistral-medium-latest", reasoning: true},
 		{name: "mapped-high", id: "mistral-medium-latest", reasoning: true, mapping: map[goai.ModelThinkingLevel]*string{"off": none, "low": nil, "high": high}, level: parityThinking(goai.ThinkingLow), effort: "high"},
 		{name: "mapped-off", id: "mistral-medium-latest", reasoning: true, mapping: map[goai.ModelThinkingLevel]*string{"off": none, "high": high}, effort: "none"},
-		{name: "glm-max", id: "zai-glm-5-2", reasoning: true, mapping: map[goai.ModelThinkingLevel]*string{"off": none, "max": parityString("max")}, level: parityThinking(goai.ThinkingMax), effort: "max"},
-		{name: "glm-medium-clamp", id: "zai-glm-5-3", reasoning: true, mapping: map[goai.ModelThinkingLevel]*string{"low": parityString("low"), "high": high, "max": parityString("max")}, level: parityThinking(goai.ThinkingMedium), effort: "high"},
+		{name: "glm-max", id: "zai-glm-5-2", reasoning: true, mapping: map[goai.ModelThinkingLevel]*string{"off": none, "max": edgeParityString("max")}, level: parityThinking(goai.ThinkingMax), effort: "max"},
+		{name: "glm-medium-clamp", id: "zai-glm-5-3", reasoning: true, mapping: map[goai.ModelThinkingLevel]*string{"low": edgeParityString("low"), "high": high, "max": edgeParityString("max")}, level: parityThinking(goai.ThinkingMedium), effort: "high"},
 		{name: "non-reasoning", id: "mistral-medium-2505", reasoning: false, level: parityThinking(goai.ThinkingMedium)},
 		{name: "cache", id: "mistral-large-latest", cache: "session-123"},
 		{name: "cache-disabled", id: "mistral-large-latest", retention: goai.CacheRetentionNone},
@@ -392,12 +392,12 @@ func TestParityWave2GoogleThinkingOffPublicPayloadsV170(t *testing.T) {
 		},
 		{
 			name:     "gemini-3-flash",
-			model:    &goai.Model{ID: "gemini-3-flash-preview", Provider: goai.ProviderGoogle, Api: goai.ApiGoogleGenerativeAI, Reasoning: true, ThinkingLevelMap: map[goai.ModelThinkingLevel]*string{"off": nil, "minimal": parityString("minimal")}},
+			model:    &goai.Model{ID: "gemini-3-flash-preview", Provider: goai.ProviderGoogle, Api: goai.ApiGoogleGenerativeAI, Reasoning: true, ThinkingLevelMap: map[goai.ModelThinkingLevel]*string{"off": nil, "minimal": edgeParityString("minimal")}},
 			wantMode: "MINIMAL",
 		},
 		{
 			name:     "gemini-3.1-pro",
-			model:    &goai.Model{ID: "gemini-3.1-pro-preview", Provider: goai.ProviderGoogle, Api: goai.ApiGoogleGenerativeAI, Reasoning: true, ThinkingLevelMap: map[goai.ModelThinkingLevel]*string{"off": nil, "minimal": nil, "low": parityString("low")}},
+			model:    &goai.Model{ID: "gemini-3.1-pro-preview", Provider: goai.ProviderGoogle, Api: goai.ApiGoogleGenerativeAI, Reasoning: true, ThinkingLevelMap: map[goai.ModelThinkingLevel]*string{"off": nil, "minimal": nil, "low": edgeParityString("low")}},
 			max:      parityInt(512),
 			wantMode: "LOW",
 		},
@@ -510,7 +510,7 @@ func parityJevOutput() string {
 	return `{"model":"jev-1.13.0","answers":{"is_urgent":{"type":"noul","noul":0.95},"department":{"type":"choice","choice":"billing","confidence":0.8,"probabilities":{"billing":0.87,"technical":0.13}}},"usage":{"input_tokens":426,"output_tokens":73}}`
 }
 
-func parityString(value string) *string { return &value }
+func edgeParityString(value string) *string { return &value }
 
 func parityInt(value int) *int { return &value }
 
