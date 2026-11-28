@@ -39,6 +39,10 @@ Temporarily restoring the base `codex.go` reproduced both failures. Restoring th
 
 Live cases are explicit and inert by default. `PI_PARITY_WAVE2_LIVE=1` activates them; OpenAI cases then require `OPENAI_API_KEY`, Anthropic handoff requires `ANTHROPIC_API_KEY`, and Codex cases require `PI_OPENAI_CODEX_TOKEN`. The native harness exercises direct Responses and both Codex SSE/WebSocket public modes. Without the gate, credential tests are skipped and do not make network calls.
 
-## Validation
+## Validation and evidence
 
-Development runs use Go 1.27.3, `CGO_ENABLED=0`, `GOMEMLIMIT=650MiB`, `GOMAXPROCS=2`, `GOGC=60`, `GOFLAGS=-p=1`, and the shared `/work/port-lanes/.v170-focused-verify.lock`. Final focused, vet, Staticcheck and validator receipts are added with the packet evidence commit.
+Runtime commit `108dc50c47e82e584021c670b81dffccf8dec975` contains the two demonstrated Codex fixes, the public transport regressions and this original-run receipt; rollback is the exact base `95aade7f165b40dd1830c2bdc4515fc5138bcfe4`.
+
+Under the shared `/work/port-lanes/.v170-focused-verify.lock`, Go 1.27.3, `CGO_ENABLED=0`, `GOMEMLIMIT=650MiB`, `GOMAXPROCS=2`, `GOGC=60` and `GOFLAGS=-p=1`, the complete `TestOpenAIResponsesParityWave2` selector passed twice. The live gate was explicitly off, so the credential E2E cases were skipped without network requests. `make vet` and pinned Staticcheck v0.8.2 passed.
+
+The assertion ledger validates 49 cases and 131 direct assertion sites for these 13 originals: 111 mapped to native public-transport paths, 20 credential-gated sites unmatched, plus two helper-gap notes. The exact oracle and pinned Git mirror validator checked 7,332 scoped sites overall. `test-crosswalk.ts --check` passed for 255 of 324 inventoried paths, and `git diff --check` passed. This packet did not run full acceptance, profiling, hosted CI, or publication gates.
