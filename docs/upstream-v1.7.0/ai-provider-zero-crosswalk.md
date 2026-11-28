@@ -34,3 +34,16 @@ Before editing, the unchanged Anthropic and Bedrock packages passed with the req
 Existing production-path tests cover Anthropic strict fallback, credential signing precedence, proxy preservation, custom-header reservation, endpoint selection and the Bedrock retry boundary. The newly translated Bedrock session control first failed because a later request re-enabled preferred strict tools and emitted another fallback diagnostic. That demonstrated a native difference. The smallest runtime fix remembers only rejected session IDs behind the public session cleanup registry, disables preferred strict tools on later requests for that session, and leaves sessionless, different-session and required-tool behavior unchanged. Cleanup restores the next request to strict mode; the public control now passes.
 
 The detailed JSONL ledger records source assertion locators, native anchors, JavaScript-only middleware/identity limits, and each credential-gated/live-only skip. This is a bounded parity packet, not full release acceptance.
+
+## Focused verification
+
+The tested runtime commit is `df01143b23a225e449d7f2fd8e30b29b8bb8a4f6`; the remaining crosswalk/receipt edits are non-runtime. Under the shared `/tmp/go-ai/v170-focused-verify.lock` with `CGO_ENABLED=0`, Go 1.27.3, `GOMEMLIMIT=650MiB`, `GOMAXPROCS=2` and `GOFLAGS=-p=1`:
+
+- `go test ./inference/provider/anthropic ./inference/provider/bedrock -count=2`: pass (`1.111s`, `8.111s`);
+- `go vet ./inference/provider/anthropic ./inference/provider/bedrock`: pass;
+- Staticcheck v0.8.2 for the two provider packages: pass;
+- the assertion validator accepted 4,300 pinned locators against both Oracle bytes and Git bytes, including this lane's 62 cases and 182 sites (130 mapped, 42 partial, 10 unmatched);
+- `test-crosswalk.ts --check`: pass, with 4,300 sites across 168 of 324 paths;
+- `git diff --check`: pass.
+
+The ten unmatched direct locators are the signed Fable live-binding case (six) and the thinking-disable live E2E case (four). The abort matrix has no direct `expect()` locator inside its 43 live cases because assertions live in shared helpers, so it is an explicit live-only gap rather than a weakened source case. No hidden skip, live request or acceptance claim is made.

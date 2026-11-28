@@ -95,6 +95,12 @@ func TestParityWave1BedrockStrictSessionPublicV170(t *testing.T) {
 	if err := goai.CleanupSessionResources(""); err != nil {
 		t.Fatal(err)
 	}
+	complete("")
+	complete("")
+	if want := [][]any{{true, true}, {nil, true}, {true, true}, {nil, true}}; fmt.Sprint(flags) != fmt.Sprint(want) {
+		t.Fatalf("sessionless strict flags = %v, want %v", flags, want)
+	}
+	flags = nil
 	first := complete("rejected")
 	second := complete("rejected")
 	complete("other")
