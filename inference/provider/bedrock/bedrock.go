@@ -55,7 +55,15 @@ func streamBedrock(ctx context.Context, model *goai.Model, convCtx *goai.Context
 
 		goai.GetLogger().Debug("stream start", "api", "bedrock-converse-stream", "provider", model.Provider, "model", model.ID)
 
-		tools := convCtx.Tools
+		strictSessionID := ""
+		if opts != nil {
+			strictSessionID = opts.SessionID
+		}
+		requestContext := convCtx
+		if hasBedrockStrictToolLimitRejection(strictSessionID) {
+			requestContext = withoutPreferredBedrockStrictTools(convCtx, model)
+		}
+		tools := requestContext.Tools
 		if opts != nil && opts.ToolChoice == goai.ToolChoiceNone {
 			tools = nil
 		}
@@ -167,7 +175,7 @@ func streamBedrock(ctx context.Context, model *goai.Model, convCtx *goai.Context
 		client := bedrockruntime.NewFromConfig(awsCfg, clientOpts...)
 
 		// Build request
-		input := buildConverseInput(model, convCtx, opts)
+		input := buildConverseInput(model, requestContext, opts)
 		payload, err := goai.InvokeOnPayload(opts, input, model)
 		if err != nil {
 			send(&goai.ErrorEvent{Reason: goai.StopReasonError, Err: err})
@@ -181,9 +189,10 @@ func streamBedrock(ctx context.Context, model *goai.Model, convCtx *goai.Context
 		var fallbackDiagnostics []goai.AssistantMessageDiagnostic
 		resp, err := client.ConverseStream(ctx, input)
 		if err != nil && ctx.Err() == nil && hasPreferredStrict && bedrockStrictLimit(err) {
+			rememberBedrockStrictToolLimitRejection(strictSessionID)
 			fallbackDiagnostics = append(fallbackDiagnostics, goai.AssistantMessageDiagnostic{Type: "bedrock_strict_tools_fallback", Timestamp: time.Now().UnixMilli(), Error: goai.DiagnosticError{Message: err.Error()}, Details: map[string]any{"reason": "strict_tool_limits_exceeded"}})
 			retryInput := *input
-			retryInput.ToolConfig = buildBedrockToolConfig(model, convCtx.Tools, true, opts)
+			retryInput.ToolConfig = buildBedrockToolConfig(model, requestContext.Tools, true, opts)
 			payload, hookErr := goai.InvokeOnPayload(opts, &retryInput, model)
 			if hookErr != nil {
 				msg := bedrockErrorMessage(model, hookErr)

@@ -35,6 +35,88 @@ func TestParityWave1BedrockCacheWriteOneHourPublicV170(t *testing.T) {
 	}
 }
 
+func TestParityWave1BedrockStrictSessionPublicV170(t *testing.T) {
+	var flags [][]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		var payload struct {
+			ToolConfig struct {
+				Tools []struct {
+					ToolSpec struct {
+						Name   string `json:"name"`
+						Strict *bool  `json:"strict"`
+					} `json:"toolSpec"`
+				} `json:"tools"`
+			} `json:"toolConfig"`
+		}
+		if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
+			t.Error(err)
+			return
+		}
+		trace := make([]any, len(payload.ToolConfig.Tools))
+		for index, tool := range payload.ToolConfig.Tools {
+			if tool.ToolSpec.Strict != nil {
+				trace[index] = *tool.ToolSpec.Strict
+			}
+		}
+		flags = append(flags, trace)
+		if payload.ToolConfig.Tools[0].ToolSpec.Strict != nil && *payload.ToolConfig.Tools[0].ToolSpec.Strict {
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("X-Amzn-Errortype", "ValidationException")
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"message":"Schemas contains too many parameters with union types (20 parameters with type arrays or anyOf)."}`))
+			return
+		}
+		w.Header().Set("Content-Type", "application/vnd.amazon.eventstream")
+		encoder := eventstream.NewEncoder()
+		for _, frame := range []parityWave1BedrockFrame{{name: "messageStart", payload: `{"role":"assistant"}`}, {name: "messageStop", payload: `{"stopReason":"end_turn"}`}} {
+			var headers eventstream.Headers
+			headers.Set(":message-type", eventstream.StringValue("event"))
+			headers.Set(":event-type", eventstream.StringValue(frame.name))
+			headers.Set(":content-type", eventstream.StringValue("application/json"))
+			if err := encoder.Encode(w, eventstream.Message{Headers: headers, Payload: []byte(frame.payload)}); err != nil {
+				t.Error(err)
+			}
+		}
+	}))
+	defer server.Close()
+	model := &goai.Model{ID: "test-model", Provider: goai.ProviderAmazonBedrock, Api: goai.ApiBedrockConverseStream, BaseURL: server.URL, BedrockCompat: &goai.BedrockCompat{SupportsStrictMode: boolPointer(true)}}
+	tools := []goai.Tool{
+		mainStrictTool("preferred", "prefer"),
+		mainStrictTool("required", "require"),
+	}
+	input := &goai.Context{Messages: []goai.Message{goai.UserMessage("Hello")}, Tools: tools}
+	complete := func(session string) *goai.Message {
+		message, err := goai.Complete(t.Context(), model, input, &goai.StreamOptions{Region: "us-east-1", SessionID: session, Env: goai.ProviderEnv{"AWS_BEDROCK_SKIP_AUTH": "1", "AWS_EC2_METADATA_DISABLED": "true"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return message
+	}
+	if err := goai.CleanupSessionResources(""); err != nil {
+		t.Fatal(err)
+	}
+	first := complete("rejected")
+	second := complete("rejected")
+	complete("other")
+	if len(first.Diagnostics) == 0 || first.Diagnostics[0].Type != "bedrock_strict_tools_fallback" {
+		t.Fatalf("first diagnostics = %#v", first.Diagnostics)
+	}
+	if len(second.Diagnostics) != 0 {
+		t.Fatalf("remembered diagnostics = %#v", second.Diagnostics)
+	}
+	want := [][]any{{true, true}, {nil, true}, {nil, true}, {true, true}, {nil, true}}
+	if fmt.Sprint(flags) != fmt.Sprint(want) {
+		t.Fatalf("strict flags = %v, want %v", flags, want)
+	}
+	if err := goai.CleanupSessionResources("rejected"); err != nil {
+		t.Fatal(err)
+	}
+	complete("rejected")
+	if got := fmt.Sprint(flags[len(flags)-2:]); got != fmt.Sprint([][]any{{true, true}, {nil, true}}) {
+		t.Fatalf("strict flags after cleanup = %s", got)
+	}
+}
+
 func TestParityWave1BedrockStreamStatePublicV170(t *testing.T) {
 	text, want := bedrockStreamArguments(5_000)
 	frames := []parityWave1BedrockFrame{
@@ -89,6 +171,8 @@ func TestParityWave1BedrockStreamStatePublicV170(t *testing.T) {
 	}
 	parityWave1AssertBedrockNoState(t, final.Content)
 }
+
+func boolPointer(value bool) *bool { return &value }
 
 type parityWave1BedrockFrame struct {
 	name    string

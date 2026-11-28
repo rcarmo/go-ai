@@ -1,12 +1,78 @@
 package bedrock
 
 import (
+	"container/list"
 	"errors"
+	"sync"
+
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/bedrockruntime/types"
 	goai "github.com/rcarmo/go-ai"
 	"github.com/rcarmo/go-ai/internal/stricttools"
 )
+
+const maxBedrockStrictToolLimitSessions = 10_000
+
+var bedrockStrictToolLimitSessions = struct {
+	sync.Mutex
+	entries map[string]*list.Element
+	oldest  list.List
+}{entries: map[string]*list.Element{}}
+
+func init() {
+	goai.RegisterSessionResourceCleanup(func(sessionID string) error {
+		s := &bedrockStrictToolLimitSessions
+		s.Lock()
+		defer s.Unlock()
+		if sessionID == "" {
+			clear(s.entries)
+			s.oldest.Init()
+		} else if entry := s.entries[sessionID]; entry != nil {
+			s.oldest.Remove(entry)
+			delete(s.entries, sessionID)
+		}
+		return nil
+	})
+}
+
+func hasBedrockStrictToolLimitRejection(sessionID string) bool {
+	if sessionID == "" {
+		return false
+	}
+	s := &bedrockStrictToolLimitSessions
+	s.Lock()
+	defer s.Unlock()
+	return s.entries[sessionID] != nil
+}
+
+func rememberBedrockStrictToolLimitRejection(sessionID string) {
+	if sessionID == "" {
+		return
+	}
+	s := &bedrockStrictToolLimitSessions
+	s.Lock()
+	defer s.Unlock()
+	if s.entries[sessionID] != nil {
+		return
+	}
+	s.entries[sessionID] = s.oldest.PushBack(sessionID)
+	if len(s.entries) > maxBedrockStrictToolLimitSessions {
+		evicted := s.oldest.Remove(s.oldest.Front()).(string)
+		delete(s.entries, evicted)
+	}
+}
+
+func withoutPreferredBedrockStrictTools(input *goai.Context, model *goai.Model) *goai.Context {
+	owned := *input
+	owned.Tools = append([]goai.Tool(nil), input.Tools...)
+	for index, tool := range owned.Tools {
+		if bedrockPreferredStrict(tool, bedrockStrictSupported(model)) {
+			tool.ConstrainedSampling = nil
+			owned.Tools[index] = tool
+		}
+	}
+	return &owned
+}
 
 func bedrockStrictSupported(model *goai.Model) bool {
 	return model != nil && model.BedrockCompat != nil && model.BedrockCompat.SupportsStrictMode != nil && *model.BedrockCompat.SupportsStrictMode
