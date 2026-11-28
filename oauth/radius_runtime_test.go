@@ -117,9 +117,9 @@ func newMutableRadiusGateway(t *testing.T) *mutableRadiusGateway {
 	mux.HandleFunc("/v1/oauth", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(t, w, map[string]interface{}{"issuer": gateway.URL, "authorizationEndpoint": gateway.URL + "/authorize", "tokenEndpoint": gateway.URL + "/token", "deviceAuthorizationEndpoint": gateway.URL + "/device", "verificationEndpoint": gateway.URL + "/verify", "clientId": "radius-client", "scope": "openid offline_access radius", "deviceCodeGrantType": radiusDeviceGrant})
 	})
-	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/v1/oauth/token", func(w http.ResponseWriter, r *http.Request) {
 		body, _ := url.ParseQuery(readBody(t, r))
-		if body.Get("grant_type") != "refresh_token" || body.Get("refresh_token") == "" {
+		if body.Get("grant_type") != "refresh_token" || body.Get("client_id") != "pi-gateway" || body.Get("refresh_token") == "" {
 			t.Fatalf("unexpected token form: %#v", body)
 		}
 		writeJSON(t, w, map[string]interface{}{"access_token": "access-1", "refresh_token": "refresh-1", "expires_in": 3600, "scope": "radius"})

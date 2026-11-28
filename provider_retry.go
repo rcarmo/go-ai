@@ -40,6 +40,13 @@ func (e *ProviderRequestError) Unwrap() error {
 	return e.Cause
 }
 
+// ProviderResponse is the observable HTTP failure shape supplied to retry
+// observers. Header names and values follow the wire-facing lowercase form.
+type ProviderResponse struct {
+	Status  int
+	Headers map[string]string
+}
+
 type ProviderRetryOptions struct {
 	MaxRetries      int
 	MaxRetryDelay   time.Duration
@@ -47,6 +54,9 @@ type ProviderRetryOptions struct {
 	// NoRetryStatuses excludes these provider statuses even when a server
 	// explicitly requests a retry.
 	NoRetryStatuses []int
+	// OnErrorResponse observes every failed HTTP attempt before retry/final
+	// classification. Returning an error stops the request with that error.
+	OnErrorResponse func(ProviderResponse) error
 }
 
 func DoProviderRequestWithRetry(ctx context.Context, client *http.Client, req *http.Request, cfg RetryConfig) (*http.Response, error) {
@@ -236,6 +246,12 @@ func retryProviderRequest[T any](ctx context.Context, request func() (T, error),
 			return zero, providerAbortError()
 		}
 		perr, ok := err.(*ProviderRequestError)
+		if ok && perr.Status != 0 && options.OnErrorResponse != nil {
+			if observerErr := options.OnErrorResponse(providerResponse(perr)); observerErr != nil {
+				var zero T
+				return zero, observerErr
+			}
+		}
 		if remaining <= 0 || !ok || !isRetryableProviderRequestError(perr) {
 			return value, err
 		}
@@ -277,6 +293,14 @@ func isRetryableProviderStatus(code int, headers http.Header, cfg RetryConfig) b
 		return false
 	}
 	return headers.Get("x-should-retry") == "true" || code == 408 || code == 409 || code == 429 || code >= 500
+}
+
+func providerResponse(err *ProviderRequestError) ProviderResponse {
+	headers := make(map[string]string, len(err.Headers))
+	for name, values := range err.Headers {
+		headers[strings.ToLower(name)] = strings.Join(values, ", ")
+	}
+	return ProviderResponse{Status: err.Status, Headers: headers}
 }
 
 func isRetryableProviderRequestError(err *ProviderRequestError) bool {

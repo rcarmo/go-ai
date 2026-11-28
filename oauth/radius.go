@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -18,9 +19,14 @@ import (
 )
 
 const (
-	DefaultRadiusGateway = "https://radius.pi.dev"
-	radiusExpirySkew     = time.Minute
-	radiusDeviceGrant    = "urn:ietf:params:oauth:grant-type:device_code"
+	DefaultRadiusGateway        = "https://radius.pi.dev"
+	radiusExpirySkew            = time.Minute
+	radiusDeviceGrant           = "urn:ietf:params:oauth:grant-type:device_code"
+	radiusBrowserLoginMethod    = "browser"
+	radiusDeviceCodeLoginMethod = "device-code"
+	radiusBrowserCallbackHost   = "127.0.0.1"
+	radiusBrowserCallbackPort   = 1456
+	radiusBrowserCallbackPath   = "/oauth/callback"
 )
 
 // RadiusProvider implements OAuth for Radius pi-messages gateways.
@@ -29,6 +35,7 @@ type RadiusProvider struct {
 	name     string
 	gateway  string
 	client   *http.Client
+	listen   func(string, string) (net.Listener, error)
 	pollWait func(context.Context, time.Duration) error
 	mu       sync.RWMutex
 	creds    *Credentials
@@ -133,17 +140,34 @@ func (p *RadiusProvider) ID() string   { return p.id }
 func (p *RadiusProvider) Name() string { return p.name }
 
 func (p *RadiusProvider) Login(callbacks LoginCallbacks) (*Credentials, error) {
-	oauthCfg := p.directOAuthConfig()
-	creds, err := p.loginWithDeviceCode(context.Background(), oauthCfg, callbacks)
-	if err != nil {
-		if discovered, loadErr := p.loadOAuthConfig(context.Background()); loadErr == nil {
-			creds, err = p.loginWithDeviceCode(context.Background(), discovered, callbacks)
+	method := radiusDeviceCodeLoginMethod
+	if callbacks.OnSelect != nil {
+		selected, err := callbacks.OnSelect(SelectPrompt{
+			Message: "Sign in to " + p.name + ":",
+			Options: []SelectOption{
+				{Value: radiusBrowserLoginMethod, Label: "Sign in with browser (recommended)"},
+				{Value: radiusDeviceCodeLoginMethod, Label: "Sign in with device code (when signing in from another device)"},
+			},
+			Default: radiusBrowserLoginMethod,
+		})
+		if err != nil {
+			return nil, err
+		}
+		if selected != "" {
+			method = selected
 		}
 	}
-	if err != nil {
-		return nil, err
+	switch method {
+	case radiusDeviceCodeLoginMethod:
+		return p.loginWithDeviceCode(context.Background(), p.directOAuthConfig(), callbacks)
+	case radiusBrowserLoginMethod:
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		defer cancel()
+		return p.loginWithBrowser(ctx, callbacks)
+	default:
+		//lint:ignore ST1005 The pinned OAuth diagnostic is capitalized.
+		return nil, fmt.Errorf("Unknown %s sign-in method: %s", p.name, method)
 	}
-	return p.attachGatewayConfig(context.Background(), creds, nil)
 }
 
 func (p *RadiusProvider) RefreshToken(creds *Credentials) (*Credentials, error) {
@@ -155,25 +179,11 @@ func (p *RadiusProvider) RefreshTokenContext(ctx context.Context, creds *Credent
 		return nil, fmt.Errorf("radius OAuth refresh token is missing")
 	}
 	oauthCfg := p.directOAuthConfig()
-	refreshed, err := p.requestToken(ctx, oauthCfg, url.Values{
+	return p.requestToken(ctx, oauthCfg, url.Values{
 		"grant_type":    {"refresh_token"},
 		"client_id":     {oauthCfg.ClientID},
 		"refresh_token": {creds.Refresh},
 	})
-	if err != nil {
-		if discovered, loadErr := p.loadOAuthConfig(ctx); loadErr == nil {
-			oauthCfg = discovered
-			refreshed, err = p.requestToken(ctx, oauthCfg, url.Values{
-				"grant_type":    {"refresh_token"},
-				"client_id":     {oauthCfg.ClientID},
-				"refresh_token": {creds.Refresh},
-			})
-		}
-	}
-	if err != nil {
-		return nil, err
-	}
-	return p.attachGatewayConfig(ctx, refreshed, creds)
 }
 
 func (p *RadiusProvider) GetAPIKey(creds *Credentials) string {
@@ -323,6 +333,87 @@ func (p *RadiusProvider) directOAuthConfig() *radiusOAuthConfig {
 	return &radiusOAuthConfig{Issuer: p.gateway, TokenEndpoint: p.gateway + "/v1/oauth/token", DeviceAuthorizationEndpoint: p.gateway + "/v1/oauth/device", VerificationEndpoint: p.gateway + "/v1/oauth", ClientID: "pi-gateway", Scope: "gateway offline_access", DeviceCodeGrantType: radiusDeviceGrant}
 }
 
+func (p *RadiusProvider) loadBrowserOAuthConfig(ctx context.Context) (string, error) {
+	var discovery struct {
+		AuthorizationEndpoint string `json:"authorizationEndpoint"`
+	}
+	if err := p.getJSON(ctx, p.gateway+"/v1/oauth", p.name+" OAuth config", "", &discovery); err != nil {
+		return "", err
+	}
+	if !trustedHTTPURL(discovery.AuthorizationEndpoint) {
+		//lint:ignore ST1005 The pinned OAuth diagnostic is capitalized.
+		return "", fmt.Errorf("Invalid Radius OAuth config from %s", p.gateway)
+	}
+	return discovery.AuthorizationEndpoint, nil
+}
+
+func (p *RadiusProvider) loginWithBrowser(ctx context.Context, callbacks LoginCallbacks) (*Credentials, error) {
+	authorizationEndpoint, err := p.loadBrowserOAuthConfig(ctx)
+	if err != nil {
+		return nil, err
+	}
+	verifier, challenge, err := GeneratePKCE()
+	if err != nil {
+		return nil, err
+	}
+	state, err := openAIChatGPTRandomValue()
+	if err != nil {
+		return nil, err
+	}
+	var credentials *Credentials
+	callback, err := startOAuthCallbackServer(ctx, oauthCallbackOptions{
+		ProviderName:          p.name,
+		Host:                  radiusBrowserCallbackHost,
+		Port:                  radiusBrowserCallbackPort,
+		Path:                  radiusBrowserCallbackPath,
+		State:                 state,
+		Listen:                p.listen,
+		ExposeCompletionError: true,
+		Complete: func(callbackCtx context.Context, callbackURL *url.URL) error {
+			credentials, err = p.requestToken(callbackCtx, p.directOAuthConfig(), url.Values{
+				"grant_type":    {"authorization_code"},
+				"client_id":     {"pi-gateway"},
+				"redirect_uri":  {"http://127.0.0.1:1456/oauth/callback"},
+				"code":          {callbackURL.Query().Get("code")},
+				"code_verifier": {verifier},
+			})
+			return err
+		},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("callback server: %w", err)
+	}
+	defer callback.Close()
+	authorizeURL, err := url.Parse(authorizationEndpoint)
+	if err != nil {
+		return nil, err
+	}
+	authorizeURL.RawQuery = url.Values{
+		"response_type":         {"code"},
+		"client_id":             {"pi-gateway"},
+		"redirect_uri":          {callback.RedirectURI},
+		"scope":                 {"gateway offline_access"},
+		"code_challenge":        {challenge},
+		"code_challenge_method": {"S256"},
+		"handoff":               {"url"},
+		"state":                 {state},
+	}.Encode()
+	if callbacks.OnProgress != nil {
+		callbacks.OnProgress("Listening for OAuth callback on " + callback.RedirectURI)
+	}
+	if callbacks.OnAuth != nil {
+		callbacks.OnAuth(AuthInfo{URL: authorizeURL.String(), Instructions: "Continue in your browser."})
+	}
+	if _, err = callback.Wait(); err != nil {
+		return nil, err
+	}
+	if credentials == nil {
+		//lint:ignore ST1005 The pinned OAuth diagnostic includes terminal punctuation.
+		return nil, fmt.Errorf("OAuth callback did not complete.")
+	}
+	return credentials, nil
+}
+
 func (p *RadiusProvider) loadOAuthConfig(ctx context.Context) (*radiusOAuthConfig, error) {
 	var cfg radiusOAuthConfig
 	if err := p.getJSON(ctx, p.gateway+"/v1/oauth", "Radius OAuth config", "", &cfg); err != nil {
@@ -366,11 +457,6 @@ func (p *RadiusProvider) credentialOwnerFingerprint(creds *Credentials) string {
 
 func (p *RadiusProvider) ownsCredentialCatalog(entry *goai.ModelsStoreEntry, owner string) bool {
 	return entry != nil && owner != "" && entry.OwnerFingerprint == owner
-}
-
-func (p *RadiusProvider) loadGatewayConfig(ctx context.Context, apiKey string) (*RadiusGatewayConfig, error) {
-	cfg, _, err := p.loadGatewayConfigWithValidators(ctx, apiKey, nil)
-	return cfg, err
 }
 
 func (p *RadiusProvider) loadGatewayConfigWithValidators(ctx context.Context, apiKey string, cached *goai.ModelsStoreEntry) (*RadiusGatewayConfig, *http.Response, error) {
@@ -480,7 +566,13 @@ func (p *RadiusProvider) loginWithDeviceCode(ctx context.Context, oauthCfg *radi
 		verification = oauthCfg.VerificationEndpoint
 	}
 	if callbacks.OnAuth != nil {
-		callbacks.OnAuth(AuthInfo{URL: verification, Instructions: fmt.Sprintf("Enter code: %s", device.UserCode)})
+		callbacks.OnAuth(AuthInfo{
+			URL:              verification,
+			Instructions:     fmt.Sprintf("Enter code: %s", device.UserCode),
+			UserCode:         device.UserCode,
+			IntervalSeconds:  device.Interval,
+			ExpiresInSeconds: device.ExpiresIn,
+		})
 	}
 	return p.pollDeviceToken(ctx, oauthCfg, device)
 }
@@ -507,8 +599,16 @@ func (p *RadiusProvider) requestDeviceAuthorization(ctx context.Context, oauthCf
 	if err := json.NewDecoder(resp.Body).Decode(&device); err != nil {
 		return nil, err
 	}
-	if device.DeviceCode == "" || device.UserCode == "" || device.ExpiresIn == 0 {
+	if device.DeviceCode == "" || device.UserCode == "" || device.ExpiresIn == 0 || device.VerificationURI == "" {
 		return nil, fmt.Errorf("radius OAuth device authorization response is missing required fields")
+	}
+	if !trustedHTTPURL(device.VerificationURI) {
+		//lint:ignore ST1005 The pinned OAuth diagnostic is capitalized.
+		return nil, fmt.Errorf("Untrusted verification_uri in Radius OAuth device authorization response")
+	}
+	if device.VerificationURIComplete != "" && !trustedHTTPURL(device.VerificationURIComplete) {
+		//lint:ignore ST1005 The pinned OAuth diagnostic is capitalized.
+		return nil, fmt.Errorf("Untrusted verification_uri in Radius OAuth device authorization response")
 	}
 	return &device, nil
 }
@@ -547,21 +647,6 @@ func (p *RadiusProvider) pollDeviceToken(ctx context.Context, oauthCfg *radiusOA
 		}
 	}
 	return nil, fmt.Errorf("device flow timed out")
-}
-
-func (p *RadiusProvider) attachGatewayConfig(ctx context.Context, creds *Credentials, previous *Credentials) (*Credentials, error) {
-	cfg, err := p.loadGatewayConfig(ctx, creds.Access)
-	if err != nil {
-		if previousCfg, ok := radiusCredentialConfig(previous); ok {
-			creds.Extra = cloneExtra(creds.Extra)
-			creds.Extra["gatewayConfig"] = previousCfg
-			return creds, nil
-		}
-		return nil, err
-	}
-	creds.Extra = cloneExtra(creds.Extra)
-	creds.Extra["gatewayConfig"] = cfg
-	return creds, nil
 }
 
 func waitRadiusPollInterval(ctx context.Context, interval time.Duration) error {

@@ -21,7 +21,10 @@ type oauthCallbackOptions struct {
 	// Complete runs once after validation, before rendering success. Providers
 	// can use it to exchange the code; failure returns HTTP 502.
 	Complete func(context.Context, *url.URL) error
-	Listen   func(network, address string) (net.Listener, error)
+	// ExposeCompletionError is reserved for providers whose upstream callback
+	// contract displays the OAuth failure detail to the browser.
+	ExposeCompletionError bool
+	Listen                func(network, address string) (net.Listener, error)
 }
 
 type oauthCallbackServer struct {
@@ -187,8 +190,11 @@ func startOAuthCallbackServer(ctx context.Context, opts oauthCallbackOptions) (*
 			completionErr = opts.Complete(r.Context(), &copyURL)
 		}
 		if completionErr != nil {
-			// Never echo endpoint errors or authorization credentials into HTML.
-			_ = writeOAuthCallbackResponse(w, http.StatusBadGateway, "text/html; charset=utf-8", oauthCallbackFailureHTML(providerName, "token exchange failed; provider details were not exposed."))
+			message := "token exchange failed; provider details were not exposed."
+			if opts.ExposeCompletionError {
+				message = completionErr.Error()
+			}
+			_ = writeOAuthCallbackResponse(w, http.StatusBadGateway, "text/html; charset=utf-8", oauthCallbackFailureHTML(providerName, message))
 			finishErr(completionErr)
 			return
 		}

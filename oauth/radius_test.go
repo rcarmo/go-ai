@@ -31,7 +31,7 @@ func TestRadiusOAuthDiscoversDeviceAuthorizationAndReportsAuthURL(t *testing.T) 
 	}
 }
 
-func TestRadiusOAuthRefreshLoadsGatewayConfigAndReplacesPiMessagesModels(t *testing.T) {
+func TestRadiusOAuthRefreshReturnsCredentialsWithoutCatalogLoading(t *testing.T) {
 	server := newRadiusTestServer(t, radiusServerOptions{})
 	provider := NewRadiusProvider(RadiusProviderOptions{Gateway: server.URL, Client: server.Client()})
 	creds, err := provider.RefreshToken(&Credentials{Refresh: "old-refresh"})
@@ -44,31 +44,20 @@ func TestRadiusOAuthRefreshLoadsGatewayConfigAndReplacesPiMessagesModels(t *test
 	if got := provider.GetAPIKey(creds); got != "access-1" {
 		t.Fatalf("api key=%q", got)
 	}
-
-	models := provider.ModifyModels([]*goai.Model{{ID: "custom", Provider: "radius", Api: goai.ApiPiMessages}}, creds)
-	if len(models) != 2 {
-		t.Fatalf("expected account catalog replacing custom baseline, got %#v", models)
-	}
-	model := findModel(models, "radius-small")
-	if model == nil || model.Api != goai.ApiPiMessages || model.Provider != "radius" || model.BaseURL != server.URL+"/v1" || !model.Reasoning || model.ContextWindow != 128000 || model.Cost.Input != 1.25 {
-		t.Fatalf("unexpected injected model: %#v", model)
-	}
-	if dup := provider.ModifyModels(models, creds); len(dup) != len(models) {
-		t.Fatalf("expected no duplicate Radius models, got %d -> %d", len(models), len(dup))
+	if _, ok := radiusCredentialConfig(creds); ok {
+		t.Fatalf("OAuth refresh unexpectedly owned the model catalog: %#v", creds.Extra)
 	}
 }
 
-func TestRadiusOAuthRefreshRetainsPreviousConfigOnTransientConfigFailure(t *testing.T) {
+func TestRadiusOAuthRefreshIsIndependentOfCatalogFailure(t *testing.T) {
 	server := newRadiusTestServer(t, radiusServerOptions{configStatus: http.StatusBadGateway})
 	provider := NewRadiusProvider(RadiusProviderOptions{Gateway: server.URL, Client: server.Client()})
-	previous := &Credentials{Refresh: "old-refresh", Extra: map[string]interface{}{"gatewayConfig": RadiusGatewayConfig{BaseURL: "https://cached.example/v1", Models: []RadiusGatewayModel{{ID: "cached", Name: "Cached", Reasoning: false, Input: []string{"text"}, Cost: goai.ModelCost{Input: 1}, ContextWindow: 10, MaxTokens: 5}}}}}
-	creds, err := provider.RefreshToken(previous)
+	creds, err := provider.RefreshToken(&Credentials{Refresh: "old-refresh"})
 	if err != nil {
-		t.Fatalf("refresh should retain previous config: %v", err)
+		t.Fatalf("token refresh should not load catalog: %v", err)
 	}
-	models := provider.ModifyModels(nil, creds)
-	if len(models) != 1 || models[0].ID != "cached" || models[0].BaseURL != "https://cached.example/v1" {
-		t.Fatalf("expected cached model, got %#v", models)
+	if creds.Access != "access-1" {
+		t.Fatalf("unexpected credentials: %#v", creds)
 	}
 }
 
@@ -114,18 +103,24 @@ func newRadiusTestServer(t *testing.T, opts radiusServerOptions) *httptest.Serve
 		}
 		writeJSON(t, w, map[string]interface{}{"device_code": "device-1", "user_code": "USER-1", "verification_uri": server.URL + "/verify", "verification_uri_complete": server.URL + "/verify?user_code=USER-1", "expires_in": 600, "interval": 5})
 	})
-	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
+	tokenHandler := func(w http.ResponseWriter, r *http.Request) {
 		if opts.tokenStatus != 0 {
 			w.WriteHeader(opts.tokenStatus)
 			writeJSON(t, w, map[string]string{"error": opts.tokenError, "error_description": opts.tokenDescription})
 			return
 		}
 		body, _ := url.ParseQuery(readBody(t, r))
-		if body.Get("client_id") != "radius-client" || body.Get("grant_type") != "refresh_token" || body.Get("refresh_token") == "" {
+		clientID := "pi-gateway"
+		if r.URL.Path == "/token" {
+			clientID = "radius-client"
+		}
+		if body.Get("client_id") != clientID || body.Get("grant_type") != "refresh_token" || body.Get("refresh_token") == "" {
 			t.Fatalf("unexpected token form: %#v", body)
 		}
 		writeJSON(t, w, map[string]interface{}{"access_token": "access-1", "refresh_token": "refresh-1", "expires_in": 3600, "scope": "radius"})
-	})
+	}
+	mux.HandleFunc("/token", tokenHandler)
+	mux.HandleFunc("/v1/oauth/token", tokenHandler)
 	mux.HandleFunc("/v1/config", func(w http.ResponseWriter, r *http.Request) {
 		if got := r.Header.Get("Authorization"); got != "Bearer access-1" {
 			t.Fatalf("authorization=%q", got)
@@ -157,15 +152,6 @@ func readBody(t *testing.T, r *http.Request) string {
 		t.Fatalf("read body: %v", err)
 	}
 	return string(b)
-}
-
-func findModel(models []*goai.Model, id string) *goai.Model {
-	for _, model := range models {
-		if model.ID == id {
-			return model
-		}
-	}
-	return nil
 }
 
 func TestRadiusOAuthLoginWithDeviceCodePollsToSuccess(t *testing.T) {

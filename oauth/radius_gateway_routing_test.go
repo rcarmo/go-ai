@@ -32,7 +32,7 @@ func TestRadiusOAuthUsesGatewayEndpointsDirectly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if creds.Access != "access" || len(urls) != 2 || urls[0] != "/v1/oauth/token" || urls[1] != "/v1/config" {
+	if creds.Access != "access" || len(urls) != 1 || urls[0] != "/v1/oauth/token" {
 		t.Fatalf("creds=%#v urls=%#v", creds, urls)
 	}
 }
