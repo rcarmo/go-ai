@@ -37,7 +37,7 @@ The detailed JSONL ledger records source assertion locators, native anchors, Jav
 
 ## Focused verification
 
-The tested runtime commit is `df01143b23a225e449d7f2fd8e30b29b8bb8a4f6`; the remaining crosswalk/receipt edits are non-runtime. Under the shared `/tmp/go-ai/v170-focused-verify.lock` with `CGO_ENABLED=0`, Go 1.27.3, `GOMEMLIMIT=650MiB`, `GOMAXPROCS=2` and `GOFLAGS=-p=1`:
+The tested runtime commit is `753776622748f092cd62fe4749620f6db5ecc513`; the remaining crosswalk/receipt edits are non-runtime. Under the shared `/tmp/go-ai/v170-focused-verify.lock` with `CGO_ENABLED=0`, Go 1.27.3, `GOMEMLIMIT=650MiB`, `GOMAXPROCS=2` and `GOFLAGS=-p=1`:
 
 - `go test ./inference/provider/anthropic ./inference/provider/bedrock -count=2`: pass (`1.111s`, `8.111s`);
 - `go vet ./inference/provider/anthropic ./inference/provider/bedrock`: pass;
