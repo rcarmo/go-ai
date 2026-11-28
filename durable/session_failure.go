@@ -219,7 +219,7 @@ type sessionStorage struct {
 // Snapshot callers hold the Session line. Native projections remain detached;
 // adapters retain their complete data/error contract through the original call.
 func (g *sessionStorage) Snapshot(ctx context.Context) (Snapshot, error) {
-	if directSQLiteTaskSnapshot(g.s.store) {
+	if g.s.hasNativeReadImage() && directSQLiteTaskSnapshot(g.s.store) {
 		image, err := g.s.taskSnapshot(ctx)
 		if err != nil {
 			return Snapshot{}, err
