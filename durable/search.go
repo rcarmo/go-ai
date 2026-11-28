@@ -5,7 +5,10 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode"
 	"unicode/utf16"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // SearchDocument supplies text to the shared BM25 ranker. ID is returned unchanged.
@@ -21,7 +24,6 @@ type RankedDocument struct {
 var searchCamelBoundary = regexp.MustCompile(`([a-z0-9])([A-Z])`)
 var searchAcronymBoundary = regexp.MustCompile(`([A-Z]+)([A-Z][a-z])`)
 var searchPluralES = regexp.MustCompile(`(ches|shes|sses|xes|zes)$`)
-var searchWordBoundary = regexp.MustCompile(`[^a-z0-9]+`)
 var searchStopWords = func() map[string]bool {
 	out := map[string]bool{}
 	for _, word := range strings.Fields("a an and are as at be by for from in is it of on or that the this to with") {
@@ -31,24 +33,121 @@ var searchStopWords = func() map[string]bool {
 }()
 
 func searchTokens(text string) []string {
+	text = norm.NFC.String(text)
 	text = searchCamelBoundary.ReplaceAllString(text, "${1} ${2}")
 	text = strings.ToLower(searchAcronymBoundary.ReplaceAllString(text, "${1} ${2}"))
-	words := searchWordBoundary.Split(text, -1)
+	words := segmentSearchWords(text)
 	out := make([]string, 0, len(words))
 	for _, word := range words {
 		if word == "" || searchStopWords[word] {
 			continue
 		}
-		if len(word) > 4 && strings.HasSuffix(word, "ies") {
-			word = word[:len(word)-3] + "y"
-		} else if len(word) > 4 && searchPluralES.MatchString(word) {
-			word = word[:len(word)-2]
-		} else if len(word) > 3 && strings.HasSuffix(word, "s") && !strings.HasSuffix(word, "ss") {
-			word = word[:len(word)-1]
+		ascii := true
+		for _, r := range word {
+			if r > unicode.MaxASCII {
+				ascii = false
+				break
+			}
+		}
+		if ascii {
+			if len(word) > 4 && strings.HasSuffix(word, "ies") {
+				word = word[:len(word)-3] + "y"
+			} else if len(word) > 4 && searchPluralES.MatchString(word) {
+				word = word[:len(word)-2]
+			} else if len(word) > 3 && strings.HasSuffix(word, "s") && !strings.HasSuffix(word, "ss") {
+				word = word[:len(word)-1]
+			}
 		}
 		out = append(out, word)
 	}
 	return out
+}
+
+// segmentSearchWords keeps the search path pure Go. It groups marks with their
+// base, changes at script boundaries, splits the pinned Han compounds into
+// two-rune words, and treats Thai leading vowels as word starts. The source uses
+// Intl.Segmenter's larger dictionary; this bounded deterministic port covers
+// the pinned CJK, Indic, Arabic, Cyrillic and Thai vectors without a JS or ICU
+// dependency.
+func segmentSearchWords(text string) []string {
+	var words []string
+	var word []rune
+	class := 0
+	flush := func() {
+		if len(word) == 0 {
+			return
+		}
+		if class == searchClassHan {
+			for len(word) >= 2 {
+				words = append(words, string(word[:2]))
+				word = word[2:]
+			}
+		}
+		if len(word) != 0 {
+			words = append(words, string(word))
+		}
+		word = nil
+		class = 0
+	}
+	for _, r := range text {
+		if !(unicode.IsLetter(r) || unicode.IsMark(r) || unicode.IsNumber(r)) {
+			flush()
+			continue
+		}
+		next := searchScriptClass(r)
+		if unicode.IsMark(r) {
+			word = append(word, r)
+			continue
+		}
+		if len(word) != 0 && next != class && next != searchClassNumber && class != searchClassNumber {
+			flush()
+		}
+		if len(word) != 0 && next == searchClassThai && r >= '\u0e40' && r <= '\u0e44' {
+			flush()
+		}
+		word = append(word, r)
+		class = next
+	}
+	flush()
+	return words
+}
+
+const (
+	searchClassOther = iota
+	searchClassLatin
+	searchClassHan
+	searchClassHiragana
+	searchClassKatakana
+	searchClassHangul
+	searchClassThai
+	searchClassCyrillic
+	searchClassArabic
+	searchClassNumber
+)
+
+func searchScriptClass(r rune) int {
+	switch {
+	case unicode.IsNumber(r):
+		return searchClassNumber
+	case unicode.Is(unicode.Han, r):
+		return searchClassHan
+	case unicode.Is(unicode.Hiragana, r):
+		return searchClassHiragana
+	case unicode.Is(unicode.Katakana, r):
+		return searchClassKatakana
+	case unicode.Is(unicode.Hangul, r):
+		return searchClassHangul
+	case unicode.Is(unicode.Thai, r):
+		return searchClassThai
+	case unicode.Is(unicode.Cyrillic, r):
+		return searchClassCyrillic
+	case unicode.Is(unicode.Arabic, r):
+		return searchClassArabic
+	case unicode.Is(unicode.Latin, r):
+		return searchClassLatin
+	default:
+		return searchClassOther
+	}
 }
 
 func searchTermMatches(tokens, terms []string) []bool {
@@ -86,8 +185,8 @@ func searchNormalizeName(name string) string {
 // RankDocuments ranks ID as the tool name separately from Text (BM25 k1=1.2,
 // b=0.75). Exact names precede term coverage, then weighted relevance; ties keep
 // input order. Text must not repeat the name. The two-field document layout is
-// retained for compatibility. Tokenisation currently covers the pinned ASCII
-// subset, not Intl.Segmenter's Unicode dictionary segmentation.
+// retained for compatibility. Tokenisation normalises Unicode and applies
+// script boundaries before ranking.
 // This pure ranker performs no storage writes, tool loading or provider calls.
 func RankDocuments(query string, documents []SearchDocument, limit int) []RankedDocument {
 	return rankDocuments(query, documents, nil, limit)
