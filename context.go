@@ -25,6 +25,7 @@ var overflowPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)maximum context(?: length)?`),
 	regexp.MustCompile(`(?i)exceeds the context window`),
 	regexp.MustCompile(`(?i)exceeds (?:the )?(?:model'?s )?maximum context length(?: of [\d,]+ tokens?|\s*\([\d,]+\))`), // OpenAI/LiteLLM specific
+	regexp.MustCompile(`(?i)context window exceeded`),                                                                   // LiteLLM pre-call context check
 	regexp.MustCompile(`(?i)input token count.*exceeds the maximum`),
 	regexp.MustCompile(`(?i)maximum prompt length is \d+`),
 	regexp.MustCompile(`(?i)reduce the length of the messages`),
@@ -43,13 +44,14 @@ var overflowPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)context[_ ]length[_ ]exceeded`),
 	regexp.MustCompile(`(?i)too many tokens`),
 	regexp.MustCompile(`(?i)token limit exceeded`),
-	regexp.MustCompile(`(?i)^(?:HTTP\s*)?4(?:00|13)\s*:?(?:\s*status code)?\s*\(no body\)`),
 	regexp.MustCompile(`(?i)range of input length should be`),
 	// HTTP 413 means request-size overflow regardless of provider or body text
 	// (e.g. GitHub Copilot "failed to parse request"). Match the formatted
 	// provider-error prefix or a bare status, not a status mentioned in the body.
 	regexp.MustCompile(`(?i)^(?:[\w -]+ API error \(413\):|413(?:\s|:|$))`),
 }
+
+var cerebrasBodylessOverflowPattern = regexp.MustCompile(`(?i)^(?:HTTP\s*)?4(?:00|13)\s*:?(?:\s*status code)?\s*\(no body\)`)
 
 var nonOverflowPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)^(Throttling error|Service unavailable):`),
@@ -77,6 +79,9 @@ func IsContextOverflow(msg *Message, contextWindow int) bool {
 					return true
 				}
 			}
+			if msg.Provider == ProviderCerebras && cerebrasBodylessOverflowPattern.MatchString(text) {
+				return true
+			}
 		}
 	}
 	if contextWindow > 0 && msg.StopReason == StopReasonStop && msg.Usage != nil {
@@ -95,6 +100,14 @@ func IsContextOverflow(msg *Message, contextWindow int) bool {
 		}
 	}
 	return false
+}
+
+// IsRecoverableLength reports whether a length stop ended before the caller's
+// original maximum output target. Those responses can be retried once after a
+// bounded context compaction, rather than treating every length stop as final.
+func IsRecoverableLength(msg *Message, desiredMaxOutput int) bool {
+	return msg != nil && msg.StopReason == StopReasonLength && desiredMaxOutput > 0 &&
+		msg.Usage != nil && msg.Usage.Output < desiredMaxOutput
 }
 
 func overflowCandidateTexts(msg *Message) []string {

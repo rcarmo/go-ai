@@ -188,7 +188,14 @@ func WithOpenCodeSessionHeader(provider Provider, sessionID string, headers map[
 	if len(baseURLs) > 0 {
 		baseURL = baseURLs[0]
 	}
-	if !identityIsOpenCode(ClientIdentityTarget{Provider: string(provider), BaseURL: baseURL}) || strings.TrimSpace(sessionID) == "" || HasNonEmptyHeader(headers, "x-opencode-session") {
+	callerSet := false
+	for name := range headers {
+		if strings.EqualFold(name, "x-opencode-session") {
+			callerSet = true
+			break
+		}
+	}
+	if !identityIsOpenCode(ClientIdentityTarget{Provider: string(provider), BaseURL: baseURL}) || strings.TrimSpace(sessionID) == "" || callerSet {
 		return headers
 	}
 	out := map[string]string{}

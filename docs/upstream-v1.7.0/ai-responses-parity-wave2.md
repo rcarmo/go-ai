@@ -46,3 +46,40 @@ Runtime commit `108dc50c47e82e584021c670b81dffccf8dec975` contains the two demon
 Under the shared `/work/port-lanes/.v170-focused-verify.lock`, Go 1.27.3, `CGO_ENABLED=0`, `GOMEMLIMIT=650MiB`, `GOMAXPROCS=2`, `GOGC=60` and `GOFLAGS=-p=1`, the complete `TestOpenAIResponsesParityWave2` selector passed twice. The live gate was explicitly off, so the credential E2E cases were skipped without network requests. `make vet` and pinned Staticcheck v0.8.2 passed.
 
 The assertion ledger validates 49 cases and 131 direct assertion sites for these 13 originals: 111 mapped to native public-transport paths, 20 credential-gated sites unmatched, plus two helper-gap notes. The exact oracle and pinned Git mirror validator checked 7,332 scoped sites overall. `test-crosswalk.ts --check` passed for 255 of 324 inventoried paths, and `git diff --check` passed. This packet did not run full acceptance, profiling, hosted CI, or publication gates.
+
+# Responses router continuation
+
+## Pinned originals and original execution
+
+The bounded packet owns only the 14 unchanged `packages/ai/test/` files below at `fb0fe823539f6d04850f6e34748c01f01f212e1f`. The native comparison starts at exact base `95aade7f165b40dd1830c2bdc4515fc5138bcfe4` on `port/parity-wave2-ai-responses2`.
+
+| Original | Git blob | SHA-256 |
+| --- | --- | --- |
+| `openai-responses-terminal-event.test.ts` | `d9e15c1a43284f32f2b3cc1ef71bd96e134e1bdf` | `4d103cbc865cf661c8c3e47d570548b234aeccead9530d3422ee50649f272dae` |
+| `openai-responses-tool-call-replay.test.ts` | `37a7bb78dc114df815daf50bcafb79e36d325916` | `01ebedc24639091d695f41fd4c58ce20195fd5ca434b60092953f14dfdbb38fb` |
+| `openai-responses-tool-result-images.test.ts` | `efa3a87fa3f6f5d14dcb9739c0fc232f7b0b96c8` | `70daa9474313f390fba4b1151d8d22f3894bd02fed990d40c346a30927c4c46c` |
+| `openai-responses-usage-limit.test.ts` | `2484fbe839b6a5f56090866f3a7663f33df932f3` | `9de03d95b5546b693a0db654792865cf78f27cde62330e960139767222555300` |
+| `opencode-model-generation.test.ts` | `6bf861697124952bcc97b40c7346017763eb8548` | `4c5542985e4b2d51c835870c2cf48bce32a209264fad1b8c73d51e102d379100` |
+| `opencode-provider-headers.test.ts` | `e3fe0d953c80bb799394deb41db65d340c8816be` | `77ef0553a77f1005d672847e56edead61b2235780ffbe6bbec97bdd5cc3b305f` |
+| `openrouter-cache-write-repro.test.ts` | `2292ec91ef5f902ce8d8dd0f31c6ec2f7ef61342` | `aa175f29ec3677e3bd87deeddf49677cfdeca93880adf9733090c1a8d866e616` |
+| `openrouter-cost.test.ts` | `dd9bc5069eda33be2d0704f41cb83322ce92074e` | `2e8d0d645dec66ccace0bea254e0965c5d16e53647e60225b444da95260d4a8e` |
+| `openrouter-oauth.test.ts` | `c0d3f649113baf26b69b6c9cd8e7e2f0d930f872` | `10420c176e0c095b1a2dc3d9eb1a756ba11d73e8729ce99576493a62561c5183` |
+| `openrouter-reasoning-options.test.ts` | `743f58d6c2e24fc3491ae0b424e462f2466172ec` | `75358f2a0014328d3818bad2fa429c32aeddc60ce41a4e236d5a7ecf3902bc2f` |
+| `openrouter-user-models.test.ts` | `59537b5beba37276f896529d9c1a270b5c0457d2` | `49d806feb558d5d11240ecfbd9114e1aefa81084898e5732efac52440f7b0b9e` |
+| `overflow.test.ts` | `19a394b52038f41584b50bf13a8e4ead1369fefa` | `93ef1d8b722edc3b744263e9c03ca7b186d3affb11d85692bf7b7ad9d31e9b0a` |
+| `pi-decision.test.ts` | `7b53999cf45e6a2a7da439b0474fd4281bccec39` | `abd112be868a0522c05394edf6a213a72a04519d8592f5e5fb88e92dfad4a55e` |
+| `pi-messages.test.ts` | `796a3d3cb4576cc70688e687735b3155d88e4a79` | `32b5010505812ed8d27fb33319d322d14f720b81de4c384eb98b170047f29125` |
+
+Vitest 4.1.12 on Node 26.13.0 ran all 14 files unchanged: **110 passed and five explicitly skipped**. Four `openai-responses-tool-result-images` live-provider cases and the `openrouter-cache-write-repro` live OpenRouter case were skipped because no OpenAI, Azure, Copilot, Codex or OpenRouter credential was present. No live request was made. The detached checkout remained clean and each working-tree SHA-256 matched its pinned Git blob.
+
+## Baseline failures and native corrections
+
+The unchanged native implementation was first exercised with translated public-path regressions. The baseline did not expose a native `IsRecoverableLength`, `OpenRouterProvider.LoginContext`, loopback OpenRouter PKCE flow, provider-scoped Cerebras 400 handling or LiteLLM `context window exceeded` wording. OpenAI Responses left a commentary-to-final-answer `output_item.done` at `pending` and emitted a generic unfinished-tool diagnostic. OpenCode also generated a second session header when the caller explicitly supplied the header with an empty value.
+
+The scoped corrections are limited to those demonstrated contracts: public recoverable-length overflow detection, Cerebras-only bodyless 400 matching, loopback/manual OpenRouter OAuth with PKCE and one-shot exchange, nested provider OAuth error detail, phase finalisation and exact unfinished-tool terminal errors in Responses, and case-insensitive OpenCode caller-header presence. Existing Responses tool replay, usage guidance, tool-result image serialization, OpenRouter cost/cache/reasoning, user-catalog, Pi Decision and Pi Messages behavior passed without production edits in this lane.
+
+`openai-responses-tool-result-images` remains a deterministic serializer comparison, not a live OpenAI/Azure/Copilot/Codex semantic-image claim. `openrouter-cache-write-repro` remains a deterministic SSE/usage comparison, not a live OpenRouter cache claim. The original Go generator consumes the published `models.generated.js`, so the OpenCode source-preprocessor assertions are partial: generated protocol/base URL metadata is verified, while live models.dev protocol selection and strict rejection are a Node-only preprocessor boundary.
+
+## Focused validation state
+
+The first post-correction focused selection passed across eight Go packages. It used pure Go 1.27.3, `CGO_ENABLED=0`, `GOMEMLIMIT=650MiB`, `GOGC=60`, `GOMAXPROCS=2`, `GOFLAGS=-p=1` and `/work/port-lanes/.v170-focused-verify.lock`. This receipt is the implementation baseline for the packet; crosswalk, duplicate focused execution and static gates are recorded by the follow-up evidence commit.

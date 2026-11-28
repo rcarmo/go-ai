@@ -3,13 +3,13 @@ package oauth
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
+	"os"
 	"strings"
-	"time"
+	"sync"
 
 	goai "github.com/rcarmo/go-ai"
 )
@@ -58,18 +58,165 @@ func (p *OpenRouterProvider) RefreshTokenContext(ctx context.Context, creds *Cre
 }
 
 func (p *OpenRouterProvider) Login(callbacks LoginCallbacks) (*Credentials, error) {
-	verifier, challenge := openRouterPKCE("go-ai-openrouter")
-	if callbacks.OnAuth != nil {
-		callbacks.OnAuth(AuthInfo{URL: p.authorizeURL + "?code_challenge=" + challenge + "&code_challenge_method=S256", Instructions: "Authorize OpenRouter and paste the returned code."})
+	return p.LoginContext(context.Background(), callbacks)
+}
+
+// LoginContext runs OpenRouter's PKCE authorization flow with a one-shot
+// loopback callback and a cancellable manual-code fallback. The callback URL is
+// bound to a local ephemeral port and is never accepted as a redirect target on
+// the public OAuth endpoint.
+func (p *OpenRouterProvider) LoginContext(ctx context.Context, callbacks LoginCallbacks) (*Credentials, error) {
+	if ctx == nil {
+		ctx = context.Background()
 	}
-	if callbacks.OnPrompt == nil {
-		return nil, fmt.Errorf("OpenRouter OAuth requires an authorization code prompt")
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("login cancelled: %w", err)
 	}
-	code, err := callbacks.OnPrompt(Prompt{Message: "OpenRouter authorization code", Placeholder: "code"})
+	verifier, challenge, err := GeneratePKCE()
 	if err != nil {
 		return nil, err
 	}
-	return p.exchangeAuthorizationCode(context.Background(), strings.TrimSpace(code), verifier)
+	var exchangeMu sync.Mutex
+	var exchanged bool
+	var callbackCredentials *Credentials
+	exchange := func(exchangeCtx context.Context, code string) (*Credentials, error) {
+		code = strings.TrimSpace(code)
+		if code == "" {
+			//lint:ignore ST1005 Preserve the pinned upstream public diagnostic.
+			return nil, fmt.Errorf("Missing authorization code")
+		}
+		exchangeMu.Lock()
+		if exchanged {
+			exchangeMu.Unlock()
+			return nil, fmt.Errorf("authorization code already exchanged")
+		}
+		exchanged = true
+		exchangeMu.Unlock()
+		return p.exchangeAuthorizationCode(exchangeCtx, code, verifier)
+	}
+
+	host := strings.TrimSpace(os.Getenv("PI_OAUTH_CALLBACK_HOST"))
+	if host == "" {
+		host = "127.0.0.1"
+	}
+	callback, err := startOAuthCallbackServer(ctx, oauthCallbackOptions{
+		ProviderName: "OpenRouter",
+		Host:         host,
+		Path:         "/oauth/callback/" + goai.UUIDv7(),
+		Complete: func(callbackCtx context.Context, callbackURL *url.URL) error {
+			credentials, exchangeErr := exchange(callbackCtx, callbackURL.Query().Get("code"))
+			if exchangeErr == nil {
+				callbackCredentials = credentials
+			}
+			return exchangeErr
+		},
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer callback.Close()
+
+	authorize, err := url.Parse(p.authorizeURL)
+	if err != nil {
+		return nil, err
+	}
+	query := authorize.Query()
+	query.Set("callback_url", callback.RedirectURI)
+	query.Set("code_challenge", challenge)
+	query.Set("code_challenge_method", "S256")
+	authorize.RawQuery = query.Encode()
+	if callbacks.OnAuth != nil {
+		callbacks.OnAuth(AuthInfo{URL: authorize.String(), Instructions: "Authorize OpenRouter in your browser, or paste the returned code."})
+	}
+
+	prompt := Prompt{Message: "Authorize OpenRouter, then paste the returned code or redirect URL:", Placeholder: callback.RedirectURI}
+	if callbacks.OnPromptContext == nil {
+		if callbacks.OnPrompt != nil {
+			input, promptErr := callbacks.OnPrompt(prompt)
+			if promptErr != nil {
+				return nil, promptErr
+			}
+			code, parseErr := openRouterManualCode(input)
+			if parseErr != nil {
+				return nil, parseErr
+			}
+			return exchange(ctx, code)
+		}
+		if _, waitErr := callback.Wait(); waitErr != nil {
+			return nil, waitErr
+		}
+		if callbackCredentials == nil {
+			return nil, fmt.Errorf("OpenRouter OAuth callback completed without credentials")
+		}
+		return callbackCredentials, nil
+	}
+
+	promptCtx, cancelPrompt := context.WithCancel(ctx)
+	manualResult := make(chan openRouterLoginAttempt, 1)
+	manualDone := make(chan struct{})
+	go func() {
+		defer close(manualDone)
+		input, promptErr := callbacks.OnPromptContext(promptCtx, prompt)
+		if promptErr != nil {
+			manualResult <- openRouterLoginAttempt{err: promptErr}
+			return
+		}
+		code, parseErr := openRouterManualCode(input)
+		if parseErr != nil {
+			manualResult <- openRouterLoginAttempt{err: parseErr}
+			return
+		}
+		credentials, exchangeErr := exchange(promptCtx, code)
+		manualResult <- openRouterLoginAttempt{credentials: credentials, err: exchangeErr}
+	}()
+	defer func() { cancelPrompt(); <-manualDone }()
+
+	callbackResult := make(chan error, 1)
+	callbackDone := make(chan struct{})
+	go func() {
+		defer close(callbackDone)
+		_, waitErr := callback.Wait()
+		callbackResult <- waitErr
+	}()
+	defer func() { _ = callback.Close(); <-callbackDone }()
+
+	select {
+	case waitErr := <-callbackResult:
+		if waitErr != nil {
+			return nil, waitErr
+		}
+		if callbackCredentials == nil {
+			return nil, fmt.Errorf("OpenRouter OAuth callback completed without credentials")
+		}
+		return callbackCredentials, nil
+	case attempt := <-manualResult:
+		return attempt.credentials, attempt.err
+	case <-ctx.Done():
+		return nil, fmt.Errorf("login cancelled: %w", ctx.Err())
+	}
+}
+
+type openRouterLoginAttempt struct {
+	credentials *Credentials
+	err         error
+}
+
+func openRouterManualCode(input string) (string, error) {
+	input = strings.TrimSpace(input)
+	if input == "" {
+		//lint:ignore ST1005 Preserve the pinned upstream public diagnostic.
+		return "", fmt.Errorf("Missing authorization code")
+	}
+	parsed, err := url.Parse(input)
+	if err == nil && parsed.IsAbs() {
+		code := strings.TrimSpace(parsed.Query().Get("code"))
+		if code == "" {
+			//lint:ignore ST1005 Preserve the pinned upstream public diagnostic.
+			return "", fmt.Errorf("Missing authorization code")
+		}
+		return code, nil
+	}
+	return input, nil
 }
 
 func (p *OpenRouterProvider) exchangeAuthorizationCode(ctx context.Context, code, verifier string) (*Credentials, error) {
@@ -109,12 +256,5 @@ func (p *OpenRouterProvider) exchangeAuthorizationCode(ctx context.Context, code
 	if !ok || key == "" {
 		return nil, fmt.Errorf("OpenRouter OAuth response carries no key")
 	}
-	return &Credentials{Access: key, Refresh: "", Expires: time.Now().Add(100 * 365 * 24 * time.Hour).UnixMilli()}, nil
-}
-
-func openRouterPKCE(seed string) (string, string) {
-	sum := sha256.Sum256([]byte(seed))
-	verifier := base64.RawURLEncoding.EncodeToString(sum[:])
-	challengeBytes := sha256.Sum256([]byte(verifier))
-	return verifier, base64.RawURLEncoding.EncodeToString(challengeBytes[:])
+	return &Credentials{Access: key, Refresh: "", Expires: 9_007_199_254_740_991}, nil
 }

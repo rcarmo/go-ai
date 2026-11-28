@@ -1281,6 +1281,9 @@ func processStreamWithOptions(body io.Reader, model *goai.Model, opts *goai.Stre
 			}
 
 			responsestream.SetToolNamespace(&partial.Content[idx], doneItem.Namespace)
+			if current.itemType == "message" && responsestream.IsFinalAnswer(raw.Item) {
+				partial.StopReason = goai.StopReasonStop
+			}
 			switch current.itemType {
 			case "reasoning":
 				// Store the full item as thinkingSignature for replay
@@ -1441,9 +1444,16 @@ func processStreamWithOptions(body io.Reader, model *goai.Model, opts *goai.Stre
 	}
 
 	if partial.StopReason == goai.StopReasonToolUse && len(unfinished) > 0 {
-		//lint:ignore ST1005 Preserve the existing public diagnostic text in error events.
-		send(&goai.ErrorEvent{Reason: goai.StopReasonError, Error: partial, Err: fmt.Errorf("Tool call arguments did not complete before stream ended")})
-		return
+		for idx, call := range partial.Content {
+			if !unfinished[idx] {
+				continue
+			}
+			err := fmt.Errorf("OpenAI Responses stream completed with an unfinished tool call: %s (%s)", call.Name, call.ID)
+			partial.StopReason = goai.StopReasonError
+			partial.ErrorMessage = err.Error()
+			send(&goai.ErrorEvent{Reason: goai.StopReasonError, Error: partial, Err: err})
+			return
+		}
 	}
 	if err := responsestream.TerminalFailure(partial); err != nil {
 		send(&goai.ErrorEvent{Reason: partial.StopReason, Error: partial, Err: err})

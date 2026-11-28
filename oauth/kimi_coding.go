@@ -222,5 +222,13 @@ func oauthErrorDetail(body map[string]interface{}) string {
 	if s, _ := body["error"].(string); s != "" {
 		return s
 	}
+	if nested, _ := body["error"].(map[string]interface{}); nested != nil {
+		if s, _ := nested["message"].(string); s != "" {
+			return s
+		}
+		if s, _ := nested["error_description"].(string); s != "" {
+			return s
+		}
+	}
 	return ""
 }
