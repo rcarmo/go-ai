@@ -1946,7 +1946,7 @@ func renderCodexInput(model *goai.Model, convCtx *goai.Context, view codexToolVi
 				input = append(input, map[string]interface{}{"role": "user", "content": content})
 			}
 		case goai.RoleAssistant:
-			items := buildCodexAssistantItemsWithToolView(msg, model, view)
+			items := buildCodexAssistantItemsAt(msg, model, view, messageIndex)
 			if len(items) > 0 && configuration != "" && msg.Provider == model.Provider && msg.Api == model.Api && msg.Model == model.ID && msg.ProviderThinkingLevel != "" {
 				pushConfiguration(msg.ProviderThinkingLevel)
 			}
@@ -1976,11 +1976,15 @@ func renderCodexInput(model *goai.Model, convCtx *goai.Context, view codexToolVi
 
 func buildCodexAssistantItems(msg goai.Message, model *goai.Model) []interface{} {
 	view, _ := newCodexToolView(model, &goai.Context{Messages: []goai.Message{msg}})
-	return buildCodexAssistantItemsWithToolView(msg, model, view)
+	return buildCodexAssistantItemsAt(msg, model, view, 0)
 }
 func buildCodexAssistantItemsWithToolView(msg goai.Message, model *goai.Model, view codexToolView) []interface{} {
+	return buildCodexAssistantItemsAt(msg, model, view, 0)
+}
+func buildCodexAssistantItemsAt(msg goai.Message, model *goai.Model, view codexToolView, messageIndex int) []interface{} {
 	isDifferentModel := msg.Model != "" && msg.Model != model.ID && msg.Provider == model.Provider && msg.Api == model.Api
 	var items []interface{}
+	textBlockIndex := 0
 	for _, block := range msg.Content {
 		switch block.Type {
 		case "thinking":
@@ -1991,8 +1995,14 @@ func buildCodexAssistantItemsWithToolView(msg goai.Message, model *goai.Model, v
 				}
 			}
 		case "text":
+			fallbackMessageID := fmt.Sprintf("msg_pi_%d", messageIndex)
+			if textBlockIndex > 0 {
+				fallbackMessageID = fmt.Sprintf("msg_pi_%d_%d", messageIndex, textBlockIndex)
+			}
+			textBlockIndex++
 			item := map[string]interface{}{
 				"type":    "message",
+				"id":      fallbackMessageID,
 				"role":    "assistant",
 				"content": []map[string]interface{}{{"type": "output_text", "text": goai.SanitizeSurrogates(block.Text)}},
 				"status":  "completed",
@@ -2016,6 +2026,9 @@ func buildCodexAssistantItemsWithToolView(msg goai.Message, model *goai.Model, v
 			if idx := strings.Index(callID, "|"); idx >= 0 {
 				itemID = callID[idx+1:]
 				callID = callID[:idx]
+			}
+			if itemID != "" && (msg.Provider != model.Provider || msg.Api != model.Api) {
+				itemID = "fc_" + responsestream.ShortHash(itemID)
 			}
 			if isDifferentModel && (strings.HasPrefix(itemID, "fc_") || strings.HasPrefix(itemID, "ctc_")) {
 				itemID = ""
