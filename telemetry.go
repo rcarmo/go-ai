@@ -127,7 +127,13 @@ func (o *modelRequestObserver) onEvent(event Event) {
 	case *DoneEvent:
 		o.onResult(e.Message)
 	case *ErrorEvent:
-		o.onResult(e.Error)
+		if e.Error != nil {
+			o.onResult(e.Error)
+		} else if e.Err != nil {
+			// Setup/dispatch failures may not carry a provider message yet, but
+			// they are still terminal model request errors for telemetry.
+			o.onResult(&Message{StopReason: StopReasonError, ErrorMessage: e.Err.Error()})
+		}
 	}
 }
 func (o *modelRequestObserver) onResult(message *Message) {
