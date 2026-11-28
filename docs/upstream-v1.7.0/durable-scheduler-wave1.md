@@ -27,11 +27,11 @@ Before production changes, the unchanged native baseline failed `TestSession120F
 
 The fix uses the exact-concrete SQLite fast path only for a direct `*SQLiteStorage`. Decorators continue through their public `Snapshot` method. The originating call retains its own backend error or cancellation; only later calls receive `SessionFailed`. The change preserves direct SQLite publication images, ownership, cancellation classification, redaction and all existing limits.
 
-The unchanged test source already translated the relevant original storage-failure assertions. Its comment now records the pinned source locator. A wider selector exposed five pre-existing native controls that do not provide a clean repeated receipt in this lane; their assertion sites remain candidate records rather than parity claims.
+The unchanged test source already translated the relevant original storage-failure assertions. Its comment now records the pinned source locator. A wider selector exposed several pre-existing native controls that do not provide a clean repeated receipt in this lane. They are excluded from the receipt and the ledger uses the nearest passing public controls with partial status instead of claiming those failed controls as evidence.
 
 ## Native controls
 
-The public SQLite-focused selector covers 194 top-level controls across scheduler retention, signals, sleeping and wake state, storage failure, structured and tool output, submissions, transaction admission, task ownership/recovery/graph, telemetry, tool parks and recovery. Under the project environment, `CGO_ENABLED=0`, one Go package worker, two `GOMAXPROCS` and a 650 MiB heap limit, it passed twice:
+The public SQLite-focused selector covers 233 top-level controls across scheduler retention, signals, sleeping and wake state, storage failure, structured and tool output, submissions, transaction admission, task ownership/recovery/graph, telemetry, tool parks and recovery. Under the project environment, `CGO_ENABLED=0`, one Go package worker, two `GOMAXPROCS` and a 650 MiB heap limit, it passed twice:
 
 ```sh
 source scripts/project-env.sh
@@ -40,8 +40,8 @@ flock /work/port-lanes/.v170-focused-verify.lock \
   go test ./durable -run "$WAVE1_SELECTOR" -count=2
 ```
 
-The focused run completed in 149.541 seconds. The exact selector is generated from the `nativeTests` table in the accompanying ledger. Vet and Staticcheck v0.8.2 also passed under the project environment.
+The focused run completed in 172.731 seconds. The exact selector is generated from the receipted `nativeTests` table in the accompanying ledger. Vet and Staticcheck v0.8.2 also passed under the project environment.
 
 ## Limits
 
-The ledger distinguishes one directly demonstrated mapped fix from partial public controls and candidates. Partial records intentionally do not claim byte-level JavaScript identity, private `MemoryStorage` storage-call order, Chord callback envelopes, promise objects or TypeScript-only shape checks. The native controls use the production public paths and SQLite; no alternate backend or weakened assertion substitutes for storage. This is a bounded parity slice, not full acceptance, release preparation, acceptance profiling or a push.
+The ledger distinguishes the directly demonstrated mapped fix from partial public controls. Partial records intentionally do not claim byte-level JavaScript identity, private `MemoryStorage` storage-call order, Chord callback envelopes, promise objects or TypeScript-only shape checks. The native controls use the production public paths and SQLite; no alternate backend or weakened assertion substitutes for storage. This is a bounded parity slice, not full acceptance, release preparation, acceptance profiling or a push.
