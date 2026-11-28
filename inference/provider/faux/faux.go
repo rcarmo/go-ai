@@ -7,7 +7,9 @@ package faux
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"math/rand/v2"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -16,7 +18,7 @@ import (
 )
 
 // ResponseFactory generates a response dynamically based on context and state.
-type ResponseFactory func(ctx *goai.Context, opts *goai.StreamOptions, state *State) *goai.Message
+type ResponseFactory func(ctx *goai.Context, opts *goai.StreamOptions, state *State, model *goai.Model) *goai.Message
 
 // ResponseStep is either a static *goai.Message or a ResponseFactory.
 type ResponseStep interface{}
@@ -39,6 +41,8 @@ type Registration struct {
 	deferred        map[string]*deferredEntry
 	promptCache     map[string][]string
 	tokensPerSecond int
+	minTokenSize    int
+	maxTokenSize    int
 	deferredOptions FauxDeferredOptions
 }
 
@@ -65,7 +69,11 @@ type Options struct {
 	Provider        string
 	Models          []ModelDef
 	TokensPerSecond int // simulated streaming speed (default: 1000)
-	Deferred        FauxDeferredOptions
+	TokenSize       struct {
+		Min int
+		Max int
+	}
+	Deferred FauxDeferredOptions
 }
 
 type deferredEntry struct {
@@ -100,11 +108,22 @@ func Register(opts *Options) *Registration {
 		tps = opts.TokensPerSecond
 	}
 
+	minimum, maximum := opts.TokenSize.Min, opts.TokenSize.Max
+	if minimum == 0 {
+		minimum = 3
+	}
+	if maximum == 0 {
+		maximum = 5
+	}
+	minimum = max(1, min(minimum, maximum))
+	maximum = max(minimum, maximum)
 	reg := &Registration{
 		Api:             api,
 		State:           &State{},
 		deferred:        map[string]*deferredEntry{},
 		tokensPerSecond: tps,
+		minTokenSize:    minimum,
+		maxTokenSize:    maximum,
 		deferredOptions: opts.Deferred,
 	}
 
@@ -112,7 +131,7 @@ func Register(opts *Options) *Registration {
 	if len(opts.Models) == 0 {
 		opts.Models = []ModelDef{{
 			ID: "faux-model", Name: "Faux Model",
-			Input: []string{"text"}, ContextWindow: 128000, MaxTokens: 4096,
+			Input: []string{"text", "image"}, ContextWindow: 128000, MaxTokens: 16384,
 		}}
 	}
 
@@ -132,13 +151,13 @@ func Register(opts *Options) *Registration {
 			m.Name = m.ID
 		}
 		if len(m.Input) == 0 {
-			m.Input = []string{"text"}
+			m.Input = []string{"text", "image"}
 		}
 		if m.ContextWindow == 0 {
 			m.ContextWindow = 128000
 		}
 		if m.MaxTokens == 0 {
-			m.MaxTokens = 4096
+			m.MaxTokens = 16384
 		}
 		reg.Models = append(reg.Models, m)
 		goai.RegisterModel(m)
@@ -175,6 +194,13 @@ func (r *Registration) PendingResponseCount() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return len(r.responses)
+}
+
+// Unregister removes the registration's API implementation.
+func (r *Registration) Unregister() {
+	if r != nil {
+		goai.UnregisterApi(r.Api)
+	}
 }
 
 // GetModel returns the first model, or a specific one by ID.
@@ -315,12 +341,18 @@ func (r *Registration) stream(ctx context.Context, model *goai.Model, convCtx *g
 
 	go func() {
 		defer close(ch)
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				msg := ErrorMessage(fmt.Sprint(recovered))
+				msg.Api, msg.Provider, msg.Model = model.Api, model.Provider, model.ID
+				send(&goai.ErrorEvent{Reason: goai.StopReasonError, Error: msg, Err: fmt.Errorf("%v", recovered)})
+			}
+		}()
 
 		goai.GetLogger().Debug("faux stream", "model", model.ID, "pendingResponses", r.PendingResponseCount())
 		goai.GetLogger().Debug("stream start", "api", string(model.Api), "provider", model.Provider, "model", model.ID)
 		callNum := atomic.AddInt64(&r.State.CallCount, 1)
 
-		// Get next response
 		r.mu.Lock()
 		var step ResponseStep
 		if len(r.responses) > 0 {
@@ -328,6 +360,14 @@ func (r *Registration) stream(ctx context.Context, model *goai.Model, convCtx *g
 			r.responses = r.responses[1:]
 		}
 		r.mu.Unlock()
+
+		if step == nil && (opts == nil || opts.Deferred == nil) {
+			msg := ErrorMessage("No more faux responses queued")
+			msg.Api, msg.Provider, msg.Model = model.Api, model.Provider, model.ID
+			r.estimateUsage(msg, convCtx, opts)
+			send(&goai.ErrorEvent{Reason: goai.StopReasonError, Error: msg, Err: fmt.Errorf("%s", msg.ErrorMessage)})
+			return
+		}
 
 		if opts != nil && opts.Deferred != nil {
 			handle := goai.DeferredHandle{Provider: string(model.Provider), ModelID: model.ID, Api: string(model.Api), ID: fmt.Sprintf("deferred_%d", time.Now().UnixNano())}
@@ -345,65 +385,69 @@ func (r *Registration) stream(ctx context.Context, model *goai.Model, convCtx *g
 			return
 		}
 
-		msg := r.resolveStep(step, convCtx, opts, callNum)
+		msg := r.resolveStep(step, convCtx, opts, callNum, model)
+		if msg == nil {
+			msg = ErrorMessage("nil faux response")
+		}
 		r.estimateUsage(msg, convCtx, opts)
-
-		// Fill in model info
-		msg.Api = model.Api
-		msg.Provider = model.Provider
-		msg.Model = model.ID
+		msg.Api, msg.Provider, msg.Model = model.Api, model.Provider, model.ID
 		if msg.Timestamp == 0 {
 			msg.Timestamp = time.Now().UnixMilli()
 		}
+		if msg.StopReason == goai.StopReasonPending {
+			msg.StopReason = goai.StopReasonError
+			msg.ErrorMessage = "Faux response ended without a stop reason"
+			send(&goai.ErrorEvent{Reason: goai.StopReasonError, Error: msg, Err: fmt.Errorf("%s", msg.ErrorMessage)})
+			return
+		}
+		if err := ctx.Err(); err != nil {
+			msg.StopReason, msg.ErrorMessage = goai.StopReasonAborted, "Request was aborted"
+			send(&goai.ErrorEvent{Reason: goai.StopReasonAborted, Error: msg, Err: err})
+			return
+		}
 
-		// Simulate streaming
-		send(&goai.StartEvent{Partial: msg})
-
+		partial := *msg
+		partial.Content = []goai.ContentBlock{}
+		partial.StopReason = goai.StopReasonPending
+		send(&goai.StartEvent{Partial: &partial})
 		for i, block := range msg.Content {
 			switch block.Type {
 			case "text":
 				send(&goai.TextStartEvent{ContentIndex: i, Partial: msg})
-				// Stream character by character with delay
-				delay := r.charDelay(block.Text)
-				for _, chunk := range chunkText(block.Text, 10) {
-					if ctx.Err() != nil {
-						msg.StopReason = goai.StopReasonAborted
-						send(&goai.ErrorEvent{Reason: goai.StopReasonAborted, Error: msg, Err: ctx.Err()})
+				for _, chunk := range r.chunkText(block.Text) {
+					if !r.waitChunk(ctx, chunk) {
+						r.sendAborted(send, msg, ctx.Err())
 						return
 					}
 					send(&goai.TextDeltaEvent{ContentIndex: i, Delta: chunk, Partial: msg})
-					if delay > 0 {
-						time.Sleep(delay)
-					}
 				}
 				send(&goai.TextEndEvent{ContentIndex: i, Content: block.Text, Partial: msg})
-
 			case "thinking":
 				send(&goai.ThinkingStartEvent{ContentIndex: i, Partial: msg})
-				delay := r.charDelay(block.Thinking)
-				for _, chunk := range chunkText(block.Thinking, 10) {
-					send(&goai.ThinkingDeltaEvent{ContentIndex: i, Delta: chunk, Partial: msg})
-					if delay > 0 {
-						time.Sleep(delay)
+				for _, chunk := range r.chunkText(block.Thinking) {
+					if !r.waitChunk(ctx, chunk) {
+						r.sendAborted(send, msg, ctx.Err())
+						return
 					}
+					send(&goai.ThinkingDeltaEvent{ContentIndex: i, Delta: chunk, Partial: msg})
 				}
 				send(&goai.ThinkingEndEvent{ContentIndex: i, Content: block.Thinking, Partial: msg})
-
 			case "toolCall":
 				send(&goai.ToolCallStartEvent{ContentIndex: i, Partial: msg})
-				send(&goai.ToolCallEndEvent{
-					ContentIndex: i,
-					ToolCall: goai.ToolCall{
-						Type: "toolCall", ID: block.ID, Name: block.Name, Arguments: block.Arguments,
-					},
-					Partial: msg,
-				})
+				encoded, _ := json.Marshal(block.Arguments)
+				for _, chunk := range r.chunkText(string(encoded)) {
+					if !r.waitChunk(ctx, chunk) {
+						r.sendAborted(send, msg, ctx.Err())
+						return
+					}
+					send(&goai.ToolCallDeltaEvent{ContentIndex: i, Delta: chunk, Partial: msg})
+				}
+				send(&goai.ToolCallEndEvent{ContentIndex: i, ToolCall: goai.ToolCall{Type: "toolCall", ID: block.ID, Name: block.Name, Arguments: block.Arguments}, Partial: msg})
 			}
 		}
 
-		// Final event
-		if msg.StopReason == goai.StopReasonError {
-			send(&goai.ErrorEvent{Reason: goai.StopReasonError, Error: msg, Err: fmt.Errorf("%s", msg.ErrorMessage)})
+		if msg.StopReason == goai.StopReasonError || msg.StopReason == goai.StopReasonAborted {
+			send(&goai.ErrorEvent{Reason: msg.StopReason, Error: msg, Err: fmt.Errorf("%s", msg.ErrorMessage)})
 		} else {
 			send(&goai.DoneEvent{Reason: msg.StopReason, Message: msg})
 		}
@@ -428,28 +472,53 @@ func (r *Registration) charDelay(text string) time.Duration {
 	return totalDuration / time.Duration(chunks)
 }
 
-func chunkText(text string, size int) []string {
+func (r *Registration) chunkText(text string) []string {
+	if text == "" {
+		return []string{""}
+	}
 	var chunks []string
-	for i := 0; i < len(text); i += size {
-		end := i + size
-		if end > len(text) {
-			end = len(text)
+	for index := 0; index < len(text); {
+		tokens := r.minTokenSize
+		if r.maxTokenSize > tokens {
+			tokens += rand.IntN(r.maxTokenSize - tokens + 1)
 		}
-		chunks = append(chunks, text[i:end])
+		end := min(len(text), index+max(1, tokens*4))
+		chunks = append(chunks, text[index:end])
+		index = end
 	}
 	return chunks
 }
 
-func (r *Registration) resolveStep(step ResponseStep, convCtx *goai.Context, opts *goai.StreamOptions, callNum int64) *goai.Message {
+func (r *Registration) waitChunk(ctx context.Context, text string) bool {
+	delay := r.charDelay(text)
+	if delay <= 0 {
+		return ctx.Err() == nil
+	}
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
+	}
+}
+
+func (r *Registration) sendAborted(send func(goai.Event), msg *goai.Message, err error) {
+	msg.StopReason, msg.ErrorMessage = goai.StopReasonAborted, "Request was aborted"
+	send(&goai.ErrorEvent{Reason: goai.StopReasonAborted, Error: msg, Err: err})
+}
+
+func (r *Registration) resolveStep(step ResponseStep, convCtx *goai.Context, opts *goai.StreamOptions, callNum int64, model *goai.Model) *goai.Message {
 	switch s := step.(type) {
 	case *goai.Message:
 		return s
 	case ResponseFactory:
-		return s(convCtx, opts, &State{CallCount: callNum})
+		return s(convCtx, opts, &State{CallCount: callNum}, model)
 	case error:
 		return ErrorMessage(s.Error())
 	case nil:
-		return TextMessage(fmt.Sprintf("Faux response #%d (no responses queued)", callNum))
+		return ErrorMessage("No more faux responses queued")
 	default:
 		return ErrorMessage(fmt.Sprintf("unknown response step type: %T", step))
 	}
@@ -502,7 +571,7 @@ func (r *Registration) fetchDeferred(ctx context.Context, model *goai.Model, han
 			return
 		}
 		if entry.final == nil {
-			entry.final = r.resolveStep(entry.step, entry.context, entry.options, atomic.LoadInt64(&r.State.CallCount))
+			entry.final = r.resolveStep(entry.step, entry.context, entry.options, atomic.LoadInt64(&r.State.CallCount), entry.model)
 		}
 		msg := entry.final
 		r.mu.Unlock()

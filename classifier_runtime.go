@@ -91,13 +91,13 @@ func Classify(model *ClassifierModel, ctx ClassifierContext, opts *ClassifierOpt
 	if model == nil {
 		return classifierError(nil, fmt.Errorf("nil classifier model"), false), nil
 	}
-	p := GetClassifierApiProvider(model.Api)
-	if p == nil {
-		return classifierError(model, fmt.Errorf("no classifier provider registered"), false), nil
-	}
 	normalized, err := normalizeClassifierContext(model, ctx)
 	if err != nil {
 		return classifierError(model, err, false), nil
+	}
+	p := GetClassifierApiProvider(model.Api)
+	if p == nil {
+		return classifierError(model, fmt.Errorf("no classifier provider registered"), false), nil
 	}
 	return p.Classify(model, normalized, opts)
 }
@@ -112,7 +112,7 @@ func normalizeClassifierContext(model *ClassifierModel, ctx ClassifierContext) (
 			if model.Api == ClassifierApiPiDecision {
 				return ClassifierContext{}, piDecisionUnsupportedImages(model)
 			}
-			return ClassifierContext{}, fmt.Errorf("model %s/%s does not accept image input", model.Provider, model.ID)
+			return ClassifierContext{}, fmt.Errorf("Model %s/%s does not accept image input", model.Provider, model.ID)
 		}
 	}
 	// Validate and normalize the public JSON union before any provider request.

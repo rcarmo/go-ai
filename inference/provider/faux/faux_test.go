@@ -163,7 +163,7 @@ func TestFauxThinking(t *testing.T) {
 func TestFauxResponseFactory(t *testing.T) {
 	reg := faux.Register(nil)
 	reg.SetResponses([]faux.ResponseStep{
-		faux.ResponseFactory(func(ctx *goai.Context, opts *goai.StreamOptions, state *faux.State) *goai.Message {
+		faux.ResponseFactory(func(ctx *goai.Context, opts *goai.StreamOptions, state *faux.State, _ *goai.Model) *goai.Message {
 			// Dynamic response based on input
 			userMsg := ""
 			for _, m := range ctx.Messages {

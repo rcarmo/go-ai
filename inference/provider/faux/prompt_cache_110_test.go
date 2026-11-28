@@ -30,6 +30,7 @@ func TestFaux110SessionCacheIsolationDisabledAndChangedPrefix(t *testing.T) {
 	r := Register(&Options{Api: string(api), TokensPerSecond: 1000000})
 	defer goai.UnregisterApi(api)
 	model := r.GetModel()
+	r.SetResponses([]ResponseStep{TextMessage("1"), TextMessage("2"), TextMessage("3"), TextMessage("4"), TextMessage("5"), TextMessage("6")})
 	ctx := &goai.Context{SystemPrompt: "long shared system prompt", Messages: []goai.Message{goai.UserMessage("first prompt")}}
 	request := func(session string, retention goai.CacheRetention) *goai.Usage {
 		var result *goai.Message

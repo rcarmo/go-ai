@@ -11,6 +11,14 @@ func TestFaux110DirectAndRegisteredResponseTiming(t *testing.T) {
 	r := Register(&Options{Api: string(api), Provider: "faux-duration-110"})
 	defer goai.UnregisterApi(api)
 	model := &goai.Model{ID: "timed", Api: api, Provider: "faux-duration-110"}
+	r.SetResponses([]ResponseStep{
+		ResponseFactory(func(*goai.Context, *goai.StreamOptions, *State, *goai.Model) *goai.Message {
+			return TextMessage("direct")
+		}),
+		ResponseFactory(func(*goai.Context, *goai.StreamOptions, *State, *goai.Model) *goai.Message {
+			return TextMessage("registered")
+		}),
+	})
 	for _, direct := range []bool{true, false} {
 		var events <-chan goai.Event
 		if direct {
@@ -32,6 +40,9 @@ func TestFaux110DirectAndRegisteredResponseTiming(t *testing.T) {
 		}
 	}
 	var handle goai.DeferredHandle
+	r.SetResponses([]ResponseStep{ResponseFactory(func(*goai.Context, *goai.StreamOptions, *State, *goai.Model) *goai.Message {
+		return TextMessage("deferred")
+	})})
 	for event := range r.stream(context.Background(), model, &goai.Context{}, &goai.StreamOptions{Deferred: &goai.DeferredOptions{}}) {
 		if done, ok := event.(*goai.DoneEvent); ok && done.Message.Deferred != nil {
 			handle = *done.Message.Deferred
