@@ -1,0 +1,16 @@
+upstream_test_file	standard_cases	mapped_sites	partial_sites	unmatched_sites	helper_or_static_sites	boundary	native_paths
+packages/ai/test/supports-xhigh.test.ts	30	72	0	0	0	none	public generated model catalog and GetSupportedThinkingLevels
+packages/ai/test/system-message-replay.test.ts	9	21	3	0	0	JavaScript executable tool fields are not public Go fields	ResolveTranscript, ContextFromTranscript, ResolveTranscriptTools and public text rendering
+packages/ai/test/telemetry-options.test.ts	3	0	6	0	0	removed telemetryContext alias and Models/createProvider satisfies typing are TypeScript-only	StreamOptions.Telemetry provider dispatch and opt-in observation
+packages/ai/test/telemetry.test.ts	15	41	8	0	0	JS lazy stream identity, heap sampling, spies and backend implementations	public Stream/FetchDeferred telemetry, events, usage, metrics and backend panic fences
+packages/ai/test/text.test.ts	4	4	0	0	0	none	ContentText public utility
+packages/ai/test/tokens.test.ts	0	0	0	0	11	32 live provider abort cases; no credentials	deferred to credential-gated provider accounting
+packages/ai/test/tool-call-id-normalization.test.ts	4	0	0	16	0	4 live Copilot/OpenRouter/Codex cases; no credentials	deterministic transform/provider serializer controls only
+packages/ai/test/tool-call-without-result.test.ts	0	0	0	0	5	31 live provider cases; no credentials	TransformMessages synthetic result controls are separate
+packages/ai/test/total-tokens.test.ts	2	0	0	2	3	36 live provider declarations expand beyond two standard direct-assertion cases	no live provider claim; parsed usage controls remain existing
+packages/ai/test/transcript-tool-changes.test.ts	22	5	76	0	1	wire arrays adapted to Go DTOs and existing provider fixtures	ResolveTranscriptTools plus Anthropic, Responses and Codex payload tests
+packages/ai/test/transform-messages-copilot-openai-to-anthropic.test.ts	3	4	0	0	0	ID normalizer is provider-specific; synthetic transform keeps the source ID	dropped foreign thought signatures and synthetic tool results
+packages/ai/test/transform-messages-cross-model-thinking.test.ts	2	2	0	0	0	none	TransformMessages with alternating model provenance
+packages/ai/test/typesafe-system-one.test.ts	16	71	5	0	0	prototype identity is a JavaScript concept; Go uses JSON map keys	deterministic Classifier HTTP fixtures, image projection, costing, retry and malformed responses
+packages/ai/test/unicode-surrogate.test.ts	0	0	0	0	9	93 live provider cases; no credentials	existing deterministic JSON/provider replay controls only
+TOTAL	110	220	98	18	29	300 declared cases expand to 339 Vitest runs; 196 skipped live cases	not a full live-provider or JavaScript acceptance claim

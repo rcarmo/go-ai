@@ -49,4 +49,4 @@ The focused selector covered the new public source packet plus root telemetry/tr
 - run 1: **5 packages passed, 0 skipped, 0 failed**;
 - run 2: **5 packages passed, 0 skipped, 0 failed**.
 
-No full acceptance, profiling, hosted CI, push or release operation was performed.
+The final assertion validator accepted **110 case records / 336 source assertion locators: 220 mapped, 98 partial and 18 unmatched**. The regenerated global crosswalk reports **7,537 scoped sites across 253 of 324 inventoried files**. `make vet` and `make staticcheck` (Staticcheck v0.8.2) passed; `git diff --check` passed. No full acceptance, profiling, hosted CI, push or release operation was performed.
