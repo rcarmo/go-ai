@@ -40,11 +40,12 @@ const projectionFiles = new Set([
 	"packages/schema/test/builders.test.ts",
 	"packages/schema/test/coerce-typebox.test.ts",
 	"packages/schema/test/typebox-static.test.ts",
+	"packages/durable/test/tool-args-typebox.test.ts",
 ]);
 const isExpectLine = (file: string, line: string) => (projectionFiles.has(file) ? projectionExpectLine : expectLine).test(line);
 const conformanceRunner = "packages/schema/test/conformance.test.ts";
 const conformanceChecks = [40, 45];
-const testLine = /^\s*it(?:\(|\.skip\(|\.each(?:<\[[^\n>]+\]>)?\(|\.skipIf\()/;
+const testLine = /^\s*(?:it|test)(?:\(|\.skip\(|\.each(?:<\[[^\n>]+\]>)?\(|\.skipIf\()/;
 function requireCheck(ok: unknown, message: string): asserts ok {
 	if (!ok) throw Error(message);
 }
