@@ -54,4 +54,15 @@ flock -w 300 /tmp/go-ai/v170-focused-verify.lock \
   ./inference/provider/openai ./inference/provider/faux ./tests ./oauth
 ```
 
-The exact assertion manifest is `docs/upstream-v1.7.0/assertions/ai-next-originals.jsonl`; the existing v1.7 validator checks its source byte fingerprints, locators and native anchors. No full acceptance, profiling gate, hosted CI or push is part of this receipt.
+The exact assertion manifest is `docs/upstream-v1.7.0/assertions/ai-next-originals.jsonl`; the existing v1.7 validator checks its source byte fingerprints, locators and native anchors. It contains the five selected source fingerprints, 82 case records and 246 direct assertion sites (245 mapped, one language-adaptation partial), plus two supplemental records for helper-delegated fetch cases that the validator's direct-`expect` locator grammar cannot represent as case records. The crosswalk covers all 80 directly locatable cases and assertions, and the supplemental public controls preserve the two delegated custom-fetch assertions.
+
+Final bounded validation at runtime commit `d13dc6a4` with later receipt-only commits passed under Go 1.27.3, `CGO_ENABLED=0`, `GOMEMLIMIT=650MiB`, `GOMAXPROCS=2`, `GOFLAGS=-p=1` and the shared focused lock:
+
+- the focused selector passed across `inference/provider/openai`, `inference/provider/faux`, `tests` and `oauth` with `-count=2`;
+- `go vet` passed for those four packages;
+- Staticcheck v0.8.2 passed for those four packages;
+- the assertion validator reported **3,669** locators against both the Oracle files and pinned Git bytes;
+- the crosswalk checker reported **3,669** scoped sites across **149 of 324** inventoried paths;
+- `git diff --check` passed and the lane ended clean.
+
+No full acceptance, profiling gate, hosted CI or push is part of this receipt.
