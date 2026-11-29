@@ -329,17 +329,19 @@ func nativeDocumentAddress(record DocumentCreate, version uint64, value JSON) (D
 // Storage admission is definition-free: builtin names, versions, inputs and
 // opaque checkpoints gain execution meaning only in the Harness.
 func nativeTask(record TaskRecord, l Limits) (Task, error) {
-	if record.Input == nil || !record.Input.Present {
-		return Task{}, reject("task record input is absent")
-	}
 	if record.Version == 0 || record.Version > MaxID {
 		return Task{}, reject("native task execution version")
 	}
 	task := Task{ID: record.ID, Conversation: record.Conversation, Owner: record.Owner, Kind: record.Kind, Status: record.State.Status, Checkpoint: JSON{}, Trace: record.Trace, Links: record.Links, Restarts: record.Restarts, AbandonOnRestart: record.AbandonOnRestart, AbortReason: record.AbortReason, StartedAt: record.StartedAt, EndedAt: record.EndedAt}
-	task.Execution = &TaskExecution{Tag: nativeTaskTag, Native: &NativeTaskExecution{Version: record.Version, Input: record.Input, Background: record.Background, AbortRequested: record.AbortRequested, Memos: record.Memos, State: record.State}}
-	if record.State.OpaqueTerminal != nil {
+	state := record.State
+	if state.Status == "done" {
+		state.Status = "terminal"
+		state.Outcome = &TaskOutcome{Status: "completed"}
+	}
+	task.Execution = &TaskExecution{Tag: nativeTaskTag, Native: &NativeTaskExecution{Version: record.Version, Input: record.Input, Background: record.Background, AbortRequested: record.AbortRequested, Memos: record.Memos, State: state}}
+	if state.OpaqueTerminal != nil {
 		task.Status = "done"
-	} else if record.State.Status == "terminal" && record.State.Outcome != nil {
+	} else if state.Status == "terminal" && state.Outcome != nil {
 		task.Status = outcomeRawStatus(record.State.Outcome)
 	}
 	return copyTask(task, l)

@@ -135,6 +135,12 @@ func subagentReporterDefinition() (*TaskDefinition, error) {
 			}
 			return r.Commit(ctx, func(tx *Tx, _ TaskRecord) (*TaskState, error) {
 				checkpoint := JSON{"phase": "report"}
+				aborted := taskAborted(settled.Task)
+				if aborted {
+					// Explicit child cancellation owns the settlement. Never turn
+					// a cancelled or failed-to-answer provider run into a parent report.
+					return &TaskState{Status: "terminal", Outcome: &TaskOutcome{Status: "completed", Result: &TaskValue{Present: true, Value: nil}}}, nil
+				}
 				if settled.Submission.Status == "done" && settled.Message != nil {
 					doc, ok := backgroundAgentDocument(tx.state, r.ConversationID(), name)
 					if !ok {

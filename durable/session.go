@@ -103,11 +103,15 @@ func OpenSessionWithOptions(store Storage, options SessionOptions) (*Session, er
 	}
 	l := DefaultLimits()
 	var core *storeCore
-	// Only the concrete backend may use its internal settlement fast path.
-	// Decorators can promote nativeCore by embedding SQLiteStorage; their
-	// overriding public methods must remain authoritative nevertheless.
-	native, nativeBackend := store.(*SQLiteStorage)
-	if nativeBackend {
+	// The concrete backend and decorators that expose SQLite's private
+	// nativeCore may share the native settlement image. Public decorators
+	// still remain in s.store and their overridden Storage/Commit/Snapshot
+	// methods stay authoritative; nativeCore only supplies the private core.
+	if native, ok := store.(*SQLiteStorage); ok {
+		core = native.nativeCore()
+		l = core.limits
+		options.ReadOnly = options.ReadOnly || core.readOnly
+	} else if native, ok := store.(nativeStorage); ok {
 		core = native.nativeCore()
 		l = core.limits
 		options.ReadOnly = options.ReadOnly || core.readOnly
@@ -135,7 +139,8 @@ func OpenSessionWithOptions(store Storage, options SessionOptions) (*Session, er
 	}
 	image := core.state
 	core.leave()
-	s := &Session{store: store, core: core, delegatedStorage: !nativeBackend, readOnly: options.ReadOnly, readImage: image, now: now, line: newSessionLine(), jobs: newSessionLine(), outcomeSlots: make(chan struct{}, 256), done: make(chan struct{}), limits: l, setTimer: options.SetTimer, timerReport: options.OnReport, clockReport: options.OnReport}
+	_, concreteSQLite := store.(*SQLiteStorage)
+	s := &Session{store: store, core: core, delegatedStorage: !concreteSQLite, readOnly: options.ReadOnly, readImage: image, now: now, line: newSessionLine(), jobs: newSessionLine(), outcomeSlots: make(chan struct{}, 256), done: make(chan struct{}), limits: l, setTimer: options.SetTimer, timerReport: options.OnReport, clockReport: options.OnReport}
 	if options.Now != nil {
 		s.now = func() int64 {
 			value, err := callClock(options.Now)
@@ -667,7 +672,11 @@ func (s *Session) readTaskView(ctx context.Context, read func(Snapshot, bool) er
 // Storage receipts. Native test adapters installed after Open still retain their
 // existing direct-read boundary.
 func (s *Session) hasNativeReadImage() bool {
-	return !s.readOnly && (s.delegatedStorage || directSQLiteTaskSnapshot(s.store))
+	// Internal native reads are available only for the concrete SQLite backend.
+	// Public Storage decorators and delegated writers remain authoritative
+	// and must receive Snapshot/Scan calls rather than bypassing them through
+	// the Session's private memory image.
+	return !s.readOnly && directSQLiteTaskSnapshot(s.store)
 }
 
 // taskSnapshot is an internal view captured while the Session line is owned.
@@ -680,6 +689,19 @@ func (s *Session) taskSnapshot(ctx context.Context) (Snapshot, error) {
 }
 
 func (s *Session) taskSnapshotView(ctx context.Context) (Snapshot, bool, error) {
+	if s.delegatedStorage {
+		if _, overridesSnapshot := s.store.(storageProjection); overridesSnapshot {
+			state, err := s.guardedStorage().Snapshot(ctx)
+			return state, false, err
+		}
+		highWater, err := s.core.sessionReadAdmission(ctx)
+		if err != nil {
+			return Snapshot{}, false, s.backendResult(ctx, err, false)
+		}
+		image := s.memoryReadImage()
+		image.HighWater = highWater
+		return image, true, nil
+	}
 	if !s.hasNativeReadImage() {
 		state, err := s.guardedStorage().Snapshot(ctx)
 		return state, false, err

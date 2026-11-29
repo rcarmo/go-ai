@@ -9,7 +9,7 @@ func canonicalStoredTask(task Task, limits Limits) (TaskRecord, error) {
 	if err != nil {
 		return TaskRecord{}, err
 	}
-	if record.Version == 0 || record.Input == nil || !record.Input.Present {
+	if record.Version == 0 {
 		return TaskRecord{}, reject("legacy task has no canonical record")
 	}
 	return record, nil

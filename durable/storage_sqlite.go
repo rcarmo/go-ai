@@ -18,14 +18,15 @@ import (
 // The engine is CGO-free; one connection owns all SQL settlement for its lifetime.
 type SQLiteStorage struct {
 	*storeCore
-	db                sqliteConnection
-	pool              *sql.DB
-	prefix            string
-	path              string
-	implicitRoot      bool
-	upstreamSchema    bool
-	upstreamHighWater uint64
-	upstreamPublicTx  bool // only accessed under the core line
+	db                  sqliteConnection
+	pool                *sql.DB
+	prefix              string
+	path                string
+	implicitRoot        bool
+	upstreamSchema      bool
+	upstreamHighWater   uint64
+	upstreamPublicTx    bool // only accessed under the core line
+	nativeCompatibility bool
 }
 
 // sqliteConnection is the database boundary used by the native store.
@@ -148,12 +149,9 @@ func OpenSQLite(path string, options SQLiteOptions) (store *SQLiteStorage, err e
 		if err != nil {
 			return nil, err
 		}
-		store.upstreamSchema = !legacy
-		if store.upstreamSchema {
-			if err = store.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL"); err != nil {
-				return nil, err
-			}
-		}
+		// No upstream durable_schema was found. This is a native frames/config
+		// namespace whether the file is brand new or contains native legacy tables.
+		store.upstreamSchema = false
 	}
 	if options.ReadOnly || store.upstreamSchema {
 		if err = store.exec("PRAGMA busy_timeout=5000"); err != nil {
@@ -212,6 +210,11 @@ func OpenSQLite(path string, options SQLiteOptions) (store *SQLiteStorage, err e
 	}
 	if err = store.readSQLitePrefix(); err != nil {
 		return nil, err
+	}
+	if !store.readOnly && !store.upstreamSchema {
+		if err = store.ensureNativeCompatibilitySchema(); err != nil {
+			return nil, err
+		}
 	}
 	if options.ReadOnly || store.upstreamSchema {
 		if err = store.exec("COMMIT"); err != nil {
@@ -378,6 +381,76 @@ func (s *SQLiteStorage) append(kind byte, ordinal, high uint64, payload []byte) 
 	return s.appendSeries([]storageFrame{{kind: kind, ordinal: ordinal, high: high, payload: payload}})
 }
 
+// ensureNativeCompatibilitySchema creates the source-layout read tables for
+// native Go frame stores. Source-layout tables are a compatibility projection,
+// not the backend authority: the config/frames/checkpoint namespace remains
+// the native durability authority and controls replay.
+func (s *SQLiteStorage) ensureNativeCompatibilitySchema() error {
+	var found int
+	if err := s.db.QueryRowContext(context.Background(), "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name=? COLLATE NOCASE)", s.prefix+"durable_metadata").Scan(&found); err != nil {
+		return err
+	}
+	if found == 0 {
+		if err := s.migrateUpstreamSQLite(); err != nil {
+			return err
+		}
+		if err := s.exec("DROP TABLE IF EXISTS " + s.upstreamTable("durable_schema")); err != nil {
+			return err
+		}
+	}
+	s.nativeCompatibility = true
+	if err := s.exec("UPDATE "+s.upstreamTable("durable_metadata")+" SET next_id=?,next_seq=? WHERE singleton=1", strconv.FormatUint(s.state.HighWater+1, 10), s.state.Seq+1); err != nil {
+		return err
+	}
+	return nil
+}
+
+// syncNativeCompatibilityPatch updates source-layout side tables inside the
+// same SQL transaction as native frame insertion. Side-table failure rolls the
+// native frame transaction back and leaves no receipt or state adoption.
+func (s *SQLiteStorage) syncNativeCompatibilityPatch(frames []storageFrame) error {
+	if !s.nativeCompatibility {
+		return nil
+	}
+	base := s.state
+	patch := newUpstreamWritePatch()
+	for _, frame := range frames {
+		if frame.kind == 1 {
+			base.HighWater = max(base.HighWater, frame.high)
+			continue
+		}
+		var record commitRecord
+		if err := decodeStrict(frame.payload, s.limits, s.limits.MaxFramePayloadBytes, &record); err != nil {
+			return err
+		}
+		for _, write := range record.Writes {
+			if write.Op != "delta-document" || write.Delta == nil {
+				continue
+			}
+			var latest uint64
+			err := s.db.QueryRowContext(context.Background(), "SELECT version FROM "+s.upstreamTable("document_revisions")+" WHERE document_id=? ORDER BY seq DESC LIMIT 1", write.Delta.ID).Scan(&latest)
+			if err != nil {
+				return &confirmedSQLiteAbort{cause: errors.New("upstream SQLite document version changed externally")}
+			}
+			if latest != write.Delta.Version {
+				return &confirmedSQLiteAbort{cause: errors.New("upstream SQLite document version changed externally")}
+			}
+		}
+		next, err := prepareExplicit(base, record, s.limits)
+		if err != nil {
+			return err
+		}
+		if err := patch.collect(base, next, record.Writes, s.limits); err != nil {
+			return err
+		}
+		base = next
+	}
+	if err := s.flushUpstreamPatch(patch); err != nil {
+		return err
+	}
+	return s.exec("UPDATE "+s.upstreamTable("durable_metadata")+" SET next_id=?,next_seq=? WHERE singleton=1", strconv.FormatUint(base.HighWater+1, 10), base.Seq+1)
+}
+
 // appendSeries emits no receipt or state change. Only the caller adopts after
 // COMMIT. Explicit SQL preserves confirmed rollback versus uncertain commit;
 // sql.Tx cleanup must not hide a failed rollback or change poison semantics.
@@ -390,6 +463,12 @@ func (s *SQLiteStorage) appendSeries(frames []storageFrame) error {
 			return rollback
 		}
 		return reject("SQLite frame rejected")
+	}
+	if err := s.syncNativeCompatibilityPatch(frames); err != nil {
+		if rollback := s.exec("ROLLBACK"); rollback != nil {
+			return rollback
+		}
+		return err
 	}
 	return s.exec("COMMIT")
 }

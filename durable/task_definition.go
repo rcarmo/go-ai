@@ -386,6 +386,15 @@ func CanonicalTask(task Task, l Limits) (TaskRecord, error) {
 		return view, nil
 	}
 	view.State = TaskState{Status: owned.Status, Checkpoint: owned.Checkpoint}
+	if owned.Status == "done" {
+		view.State = TaskState{Status: "terminal", Outcome: &TaskOutcome{Status: "completed"}}
+	} else if owned.Status == "aborted" {
+		view.State = TaskState{Status: "terminal", Outcome: &TaskOutcome{Status: "aborted"}}
+	} else if owned.Status == "failed" || owned.Status == "faulted" || owned.Status == "orphaned" {
+		view.State = TaskState{Status: "terminal", Outcome: &TaskOutcome{Status: "failed"}}
+	} else if owned.Status == "terminal" && owned.Execution == nil {
+		view.State = TaskState{Status: "terminal", Outcome: &TaskOutcome{Status: "completed"}}
+	}
 	if until, sleeping := taskSleepDeadline(owned); sleeping {
 		view.State.Until = &until
 	}

@@ -44,8 +44,10 @@ func copyTask(task Task, l Limits) (Task, error) {
 			}
 			native := *execution.Native
 			execution.Native = &native
-			if native.Input, err = copyTaskValue(native.Input, l); err != nil {
-				return Task{}, err
+			if native.Input != nil {
+				if native.Input, err = copyTaskValue(native.Input, l); err != nil {
+					return Task{}, err
+				}
 			}
 			if native.Memos, err = copyTaskMemos(native.Memos, l); err != nil {
 				return Task{}, err
@@ -326,7 +328,7 @@ func validateTaskRecord(task Task, l Limits) error {
 	switch task.Execution.Tag {
 	case nativeTaskTag:
 		native := task.Execution.Native
-		if native == nil || task.Execution.Builtin != nil || len(task.Checkpoint) != 0 || native.Version == 0 || native.Version > MaxID || native.Input == nil || !native.Input.Present {
+		if native == nil || task.Execution.Builtin != nil || len(task.Checkpoint) != 0 || native.Version == 0 || native.Version > MaxID || native.Input != nil && !native.Input.Present {
 			return reject("invalid native task execution")
 		}
 		status := native.State.Status

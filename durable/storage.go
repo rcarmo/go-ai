@@ -544,6 +544,9 @@ func prepareRecord(s Snapshot, r commitRecord, l Limits, final, explicit, contig
 			n.Conversations[id] = v
 		case "append-entry":
 			v := *w.Entry
+			if _, exists := n.Conversations[v.Conversation]; !exists {
+				return Snapshot{}, reject("conversation absent")
+			}
 			if v.Seq != 0 || v.Position != 0 {
 				return Snapshot{}, reject("entry placement is storage-owned")
 			}

@@ -24,9 +24,6 @@ func (record TaskRecord) MarshalJSON() ([]byte, error) {
 }
 
 func publicTaskRecordJSON(record TaskRecord) (map[string]any, error) {
-	if record.Input == nil || !record.Input.Present {
-		return nil, reject("task record input is absent")
-	}
 	var state map[string]any
 	if record.State.OpaqueTerminal != nil {
 		if !validStorageTerminal(record.State) {
@@ -50,7 +47,10 @@ func publicTaskRecordJSON(record TaskRecord) (map[string]any, error) {
 			memos[key] = value.Value
 		}
 	}
-	out := map[string]any{"id": record.ID, "conversationId": record.Conversation, "kind": record.Kind, "version": record.Version, "input": record.Input.Value, "background": record.Background, "abortRequested": record.AbortRequested, "state": state}
+	out := map[string]any{"id": record.ID, "conversationId": record.Conversation, "kind": record.Kind, "version": record.Version, "background": record.Background, "abortRequested": record.AbortRequested, "state": state}
+	if record.Input != nil && record.Input.Present {
+		out["input"] = record.Input.Value
+	}
 	if record.Owner != 0 {
 		out["owner"] = record.Owner
 	}
@@ -122,7 +122,12 @@ func publicTaskStateJSON(state TaskState) (map[string]any, error) {
 		}
 	case "completing", "terminal":
 		if state.Outcome == nil {
-			return nil, reject("task outcome absent")
+			// Legacy/private terminal records are not required to retain a typed
+			// outcome envelope. Preserve their terminal public shape by projecting
+			// the legacy completion outcome, rather than poisoning observation.
+			result := map[string]any{"status": "completed"}
+			out["outcome"] = result
+			break
 		}
 		result := map[string]any{"status": state.Outcome.Status}
 		if state.Outcome.Result != nil {
@@ -191,16 +196,20 @@ func (record *TaskRecord) UnmarshalJSON(data []byte) error {
 	if err := decodePublicJSON(data, &wire); err != nil {
 		return err
 	}
-	if len(wire.Input) == 0 || len(wire.State) == 0 {
-		return reject("task record input or state absent")
+	if len(wire.State) == 0 {
+		return reject("task record state absent")
 	}
-	var input any
-	if err := decodePublicJSON(wire.Input, &input); err != nil {
-		return err
-	}
-	input, err := ownJSONValue(input, maximumDurableLimits())
-	if err != nil {
-		return err
+	var input *TaskValue
+	if len(wire.Input) != 0 {
+		var raw any
+		if err := decodePublicJSON(wire.Input, &raw); err != nil {
+			return err
+		}
+		raw, err := ownJSONValue(raw, maximumDurableLimits())
+		if err != nil {
+			return err
+		}
+		input = &TaskValue{Present: true, Value: raw}
 	}
 	state, err := parsePublicTaskState(wire.State)
 	if err != nil || (state.Status == "terminal" && state.Outcome != nil && state.Outcome.Status == "") {
@@ -237,7 +246,7 @@ func (record *TaskRecord) UnmarshalJSON(data []byte) error {
 			return err
 		}
 	}
-	result := TaskRecord{ID: wire.ID, Conversation: wire.Conversation, Owner: wire.Owner, Kind: wire.Kind, Version: wire.Version, Input: &TaskValue{Present: true, Value: input}, Background: wire.Background, AbortRequested: wire.AbortRequested, State: state, Memos: memos, Trace: trace, Links: wire.Links, AbortReason: wire.AbortReason, AbandonOnRestart: wire.AbandonOnRestart, StartedAt: wire.StartedAt, EndedAt: wire.EndedAt}
+	result := TaskRecord{ID: wire.ID, Conversation: wire.Conversation, Owner: wire.Owner, Kind: wire.Kind, Version: wire.Version, Input: input, Background: wire.Background, AbortRequested: wire.AbortRequested, State: state, Memos: memos, Trace: trace, Links: wire.Links, AbortReason: wire.AbortReason, AbandonOnRestart: wire.AbandonOnRestart, StartedAt: wire.StartedAt, EndedAt: wire.EndedAt}
 	if wire.Restarts != nil {
 		result.Restarts = *wire.Restarts
 		result.wireRestartsPresent = true

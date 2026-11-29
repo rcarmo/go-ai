@@ -1478,14 +1478,10 @@ func canonicalGenerationAbort(ctx context.Context, task TaskRecord, r *TaskRunti
 				return nil, err
 			}
 		}
-		answer, reason := ID(0), "aborted"
-		switch cp["phase"] {
-		case "yield", "drain":
-			answer, reason = submissionEntryID(cp["answer"]), ""
-		case "finish":
-			answer, reason = submissionEntryID(generationObject(cp["run"])["answer"]), ""
-		}
-		if err := canonicalEndRun(tx, live, r.taskID, answer, reason, nil); err != nil {
+		// An explicit generation abort settles every admitted input aborted,
+		// never as answered/done or generic failed/unanswered. Background
+		// reporters use this public submission outcome to suppress the report.
+		if err := canonicalEndRun(tx, live, r.taskID, 0, "aborted", nil, SubmissionSettlement{Status: "aborted", Reason: "aborted"}); err != nil {
 			return nil, err
 		}
 		if err := doc.Set(live); err != nil {

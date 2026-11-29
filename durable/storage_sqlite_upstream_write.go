@@ -19,8 +19,168 @@ func (s *SQLiteStorage) execUpstream(text string, args ...any) error {
 	return err
 }
 
+type documentCopyBackendError struct {
+	target ID
+	cause  error
+}
+
+func (e *documentCopyBackendError) Error() string {
+	return "Document copy " + idText(e.target) + " was rejected"
+}
+func (e *documentCopyBackendError) Unwrap() error { return e.cause }
+
+type documentCopyMissingRefusal struct {
+	target ID
+	source ID
+}
+
+func (e *documentCopyMissingRefusal) Error() string {
+	return "Document copy " + idText(e.target) + " was rejected"
+}
+func (e *documentCopyMissingRefusal) Unwrap() error {
+	return errors.New("Fork source document " + idText(e.source) + " cannot be read")
+}
+
+// preflightNativeCopyRefusals preserves the v1.6 public copy ordering for
+// native-frame SQLite stores. It performs structural checks locally, then
+// materializes source reads through the exact source documents table. SQL read
+// failures remain backend failures; missing/occupied addresses are refusals.
+func (s *SQLiteStorage) preflightNativeCopyRefusals(ctx context.Context, batches [][]StorageWrite) (int, *Refusal, error) {
+	seenIDs := map[ID]string{}
+	addresses := map[DocumentAddress]bool{}
+	for _, doc := range s.state.Documents {
+		if !doc.Retired {
+			addresses[documentAddress(doc)] = true
+		}
+	}
+	// Structural pass. Duplicate writes and occupied addresses are source-read
+	// independent; source-row SQL happens only after these are ruled out.
+	for index, batch := range batches {
+		for _, write := range batch {
+			switch write.Type {
+			case "entry":
+				if entry, ok := recordValue[Entry](write.Value); ok {
+					if kind, exists := seenIDs[entry.ID]; exists && kind != "entry" {
+						return index, NewRefusal(reject("ID " + idText(entry.ID) + " is written more than once")), nil
+					}
+					seenIDs[entry.ID] = "entry"
+				}
+			case "conversation":
+				if conversation, ok := recordValue[Conversation](write.Value); ok {
+					seenIDs[conversation.ID] = "conversation"
+				}
+			case "task":
+				if record, ok := recordValue[TaskRecord](write.Value); ok {
+					seenIDs[record.ID] = "task"
+				}
+			case "submission":
+				if record, ok := recordValue[SubmissionRecord](write.Value); ok {
+					seenIDs[record.ID] = "submission"
+				}
+			case "document.create":
+				if write.Record != nil {
+					doc, err := nativeDocumentAddress(*write.Record, 1, JSON{})
+					if err != nil {
+						return index, NewRefusal(err), nil
+					}
+					addresses[documentAddress(doc)] = true
+					if kind, exists := seenIDs[doc.ID]; exists && kind != "document" {
+						return index, NewRefusal(reject("ID " + idText(doc.ID) + " is written more than once")), nil
+					}
+					seenIDs[doc.ID] = "document"
+				}
+			case "document.copy":
+				if write.Record == nil || write.Source == nil {
+					return index, NewRefusal(reject("invalid document copy")), nil
+				}
+				target, err := nativeDocumentAddress(*write.Record, 1, JSON{})
+				if err != nil {
+					return index, NewRefusal(err), nil
+				}
+				if kind, exists := seenIDs[target.ID]; exists && kind != "document" {
+					return index, NewRefusal(reject("ID " + idText(target.ID) + " is written more than once")), nil
+				}
+				seenIDs[target.ID] = "document"
+			}
+		}
+	}
+	// Address pass, after every create is known, including later parts.
+	for index, batch := range batches {
+		for _, write := range batch {
+			if write.Type != "document.copy" || write.Record == nil {
+				continue
+			}
+			target, err := nativeDocumentAddress(*write.Record, 1, JSON{})
+			if err != nil {
+				return index, NewRefusal(err), nil
+			}
+			if addresses[documentAddress(target)] {
+				return index, NewRefusal(reject("Document address already has a current incarnation")), nil
+			}
+		}
+	}
+	// Source materialization pass.
+	for index, batch := range batches {
+		for _, write := range batch {
+			if write.Type != "document.copy" || write.Record == nil || write.Source == nil {
+				continue
+			}
+			target, err := nativeDocumentAddress(*write.Record, 1, JSON{})
+			if err != nil {
+				return index, NewRefusal(err), nil
+			}
+			var prefixEntries []Entry
+			for _, batchBefore := range batches[:index] {
+				for _, prior := range batchBefore {
+					if prior.Type == "entry" {
+						if entry, ok := recordValue[Entry](prior.Value); ok {
+							prefixEntries = append(prefixEntries, entry)
+						}
+					}
+				}
+			}
+			for _, entry := range prefixEntries {
+				raw, err := upstreamJSON(upstreamStoredEntry(entry))
+				if err != nil {
+					return 0, nil, err
+				}
+				if err := s.exec("INSERT INTO "+s.upstreamTable("entries")+" (id,conversation_id,head,commit_seq,record) VALUES (?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET conversation_id=excluded.conversation_id,head=excluded.head,commit_seq=excluded.commit_seq,record=excluded.record", entry.ID, entry.Conversation, sqliteOptionalID(entry.Head), s.state.Seq+uint64(len(prefixEntries)), raw); err != nil {
+					return 0, nil, err
+				}
+			}
+			rows, err := s.db.QueryContext(ctx, `SELECT record FROM "documents" WHERE id = ?`, write.Source.ID)
+			if err != nil {
+				for _, entry := range prefixEntries {
+					_ = s.exec("DELETE FROM "+s.upstreamTable("entries")+" WHERE id=?", entry.ID)
+				}
+				return 0, nil, &documentCopyBackendError{target: target.ID, cause: err}
+			}
+			found := rows.Next()
+			rows.Close()
+			if !found {
+				for _, entry := range prefixEntries {
+					_ = s.exec("DELETE FROM "+s.upstreamTable("entries")+" WHERE id=?", entry.ID)
+				}
+				return index, NewRefusal(&documentCopyMissingRefusal{target: target.ID, source: write.Source.ID}), nil
+			}
+		}
+	}
+	return len(batches), nil, nil
+}
+
 func (s *SQLiteStorage) Commit(ctx context.Context, batches [][]StorageWrite, receive func(int, uint64)) (CommitResult, error) {
 	if !s.upstreamSchema {
+		if s.nativeCompatibility {
+			if prefix, refusal, err := s.preflightNativeCopyRefusals(ctx, batches); err != nil {
+				return CommitResult{}, err
+			} else if refusal != nil {
+				result, commitErr := s.storeCore.Commit(ctx, batches[:prefix], receive)
+				if commitErr != nil {
+					return CommitResult{Stored: result.Stored}, commitErr
+				}
+				return CommitResult{Stored: result.Stored, Refused: refusal}, nil
+			}
+		}
 		return s.storeCore.Commit(ctx, batches, receive)
 	}
 	return s.storeCore.commitPublic(ctx, batches, receive, &commitGroupBackend{
