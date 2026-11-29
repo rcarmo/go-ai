@@ -387,7 +387,7 @@ func (s *Session) commitJob(ctx context.Context, callback func(*Tx) error, exter
 	defer func() { outcome.deliver(); err = s.deliveredError(outcome, err) }()
 	// Scheduler callbacks still consume whole-state private bookkeeping. Public
 	// Session transactions read through the Transaction host's dependency keys.
-	keyedReads := s.hasNativeReadImage() && !deferred
+	keyedReads := !deferred && (s.hasNativeReadImage() || external && s.delegatedStorage)
 	if !keyedReads || (!external && !exempt) {
 		if err = s.touchAll(ctx); err != nil {
 			s.leave()

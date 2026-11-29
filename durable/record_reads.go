@@ -84,11 +84,9 @@ func (t *Tx) Task(id ID) (TaskRecord, bool, error) {
 		if t.session != nil && t.session.delegatedStorage {
 			// An absent local projection is not an authoritative negative read.
 			// A delegated backend still owns uncached per-key errors and values.
-			if !t.keyedReads {
-				if err := t.session.touch(t.ctx, taskKey(id)); err != nil {
-					return TaskRecord{}, false, err
-				}
-			}
+			// The delegated backend owns uncached per-key errors while a writer
+			// is still in flight. A cold lookup is read-only and must not wait on
+			// the write gate, otherwise the later backend error cannot win first.
 			return t.readColdTask(id)
 		}
 		return TaskRecord{}, false, nil
