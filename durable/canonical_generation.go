@@ -1481,7 +1481,7 @@ func canonicalGenerationAbort(ctx context.Context, task TaskRecord, r *TaskRunti
 		// An explicit generation abort settles every admitted input aborted,
 		// never as answered/done or generic failed/unanswered. Background
 		// reporters use this public submission outcome to suppress the report.
-		if err := canonicalEndRun(tx, live, r.taskID, 0, "aborted", nil, SubmissionSettlement{Status: "aborted", Reason: "aborted"}); err != nil {
+		if err := canonicalEndRun(tx, live, r.taskID, 0, "aborted", nil, SubmissionSettlement{Status: "unanswered", Reason: "aborted"}); err != nil {
 			return nil, err
 		}
 		if err := doc.Set(live); err != nil {

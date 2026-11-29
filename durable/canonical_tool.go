@@ -747,7 +747,16 @@ func settleCanonicalTool(ctx context.Context, r *TaskRuntime, input canonicalToo
 			}
 			settled = JSON{"kind": "nested"}
 		} else {
-			receipt := MessageReceipt{ImageChunks: owned.imageChunks, Role: goai.RoleToolResult, ToolCallID: call.ID, ToolName: call.Name, Content: content, IsError: owned.IsError, Diagnostics: owned.Diagnostics, Timestamp: now, DurationMs: duration, Details: owned.Details, DetailsValue: owned.DetailsValue, HasDetails: owned.HasDetails, Usage: owned.Usage}
+			details := owned.Details
+			if owned.HasDetails && owned.DetailsValue != nil && details == nil {
+				switch value := owned.DetailsValue.(type) {
+				case JSON:
+					details = value
+				case map[string]any:
+					details = JSON(value)
+				}
+			}
+			receipt := MessageReceipt{ImageChunks: owned.imageChunks, Role: goai.RoleToolResult, ToolCallID: call.ID, ToolName: call.Name, Content: content, IsError: owned.IsError, Diagnostics: owned.Diagnostics, Timestamp: now, DurationMs: duration, Details: details, DetailsValue: owned.DetailsValue, HasDetails: owned.HasDetails, Usage: owned.Usage}
 			for _, diagnostic := range owned.Diagnostics {
 				if diagnostic.argumentError {
 					receipt.ErrorCode = "invalid_arguments"

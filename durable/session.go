@@ -406,10 +406,6 @@ func (s *Session) commitJob(ctx context.Context, callback func(*Tx) error, exter
 			return 0, err
 		}
 	}
-	if deferred && !s.hasNativeReadImage() && !s.readOnly {
-		s.leave()
-		return 0, ErrUnsupported
-	}
 	var withinMs float64
 	if deferred {
 		withinMs, err = s.persistenceWindow(requestedWindow)

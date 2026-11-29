@@ -296,7 +296,7 @@ func (r *TaskRuntime) runCodemodeWithCompletionQueue(ctx context.Context, key, s
 				return nil, reject("codemode replay identity mismatch")
 			}
 			if run.Start.RuntimeIdentity != identity {
-				return nil, reject("the script cannot resume: the sandbox changed since it started")
+				return nil, reject("codemode runtime identity mismatch: the sandbox changed since it started")
 			}
 			if run.Result == nil && len(run.StoreStartParts) > 0 {
 				var err error
