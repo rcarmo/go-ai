@@ -419,7 +419,14 @@ func canonicalToolFromSlot(ctx context.Context, r *TaskRuntime, code, message st
 }
 
 func runCanonicalTool(ctx context.Context, r *TaskRuntime, input canonicalToolInput, call goai.ToolCall, agent agentState, reg registeredTool, args any, resumed toolResume) (finalErr error) {
-	api := &ToolAPI{Wake: resumed.wake, Checkpoint: resumed.checkpoint, h: r.harness, task: Task{ID: r.taskID, Conversation: r.conversation}, checkpoint: toolCheckpoint{Offer: reg.offer, CallID: call.ID}, active: true, ctx: ctx, runtime: r, canonicalInput: input}
+	current, found, err := r.Task(ctx, r.taskID)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return ErrSealed
+	}
+	api := &ToolAPI{Wake: resumed.wake, Checkpoint: resumed.checkpoint, h: r.harness, task: Task{ID: r.taskID, Conversation: r.conversation, Owner: current.Owner}, checkpoint: toolCheckpoint{Offer: reg.offer, CallID: call.ID}, active: true, ctx: ctx, runtime: r, canonicalInput: input}
 	if resumed.wake != nil {
 		if err := r.harness.session.readTasks(ctx, func(state Snapshot) error {
 			var err error
@@ -442,7 +449,7 @@ func runCanonicalTool(ctx context.Context, r *TaskRuntime, input canonicalToolIn
 	api.environment, api.environmentErr = resolveInvocationEnvironment(ctx, r.harness, r, r.conversation, true)
 	api.environmentResolved = true
 	var result ToolResult
-	err := api.environmentErr
+	err = api.environmentErr
 	var duration *int64
 	if err == nil {
 		owned, copyErr := copyScopedToolValue(args, call.HasStreamingArguments(), r.harness.session.limits)
