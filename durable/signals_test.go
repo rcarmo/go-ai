@@ -1198,7 +1198,7 @@ func TestSourceV160ParallelSignalsComposeDeliveriesInOrder(t *testing.T) {
 	}
 	id := v.(ID)
 	v, err = h.Commit(ctx, func(tx *Tx) (any, error) {
-		return tx.Signals(SignalDelivery{id, answer, "a", JSON{"text": "first"}}, SignalDelivery{id, answer, "a", JSON{"text": "second"}}, SignalDelivery{id, answer, "b", JSON{"text": "bee"}})
+		return tx.signals(SignalDelivery{id, answer, "a", JSON{"text": "first"}}, SignalDelivery{id, answer, "a", JSON{"text": "second"}}, SignalDelivery{id, answer, "b", JSON{"text": "bee"}})
 	})
 	if err != nil || !reflect.DeepEqual(v, []SignalResult{SignalDelivered, SignalDuplicate, SignalDelivered}) {
 		t.Fatalf("deliveries = %v, %v", v, err)

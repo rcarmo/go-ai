@@ -73,11 +73,11 @@ type SignalDelivery struct {
 	Value  any
 }
 
-// Signals admits several deliveries together. It is the synchronous form of
+// signals admits several deliveries together for trusted internal tests. It is the synchronous form of
 // starting the source transaction's signal reads together: later deliveries
 // see candidates staged by earlier ones. Sequential Signal calls still use
 // the ordinary read-after-write guard.
-func (t *Tx) Signals(deliveries ...SignalDelivery) ([]SignalResult, error) {
+func (t *Tx) signals(deliveries ...SignalDelivery) ([]SignalResult, error) {
 	if len(deliveries) > t.limits.MaxMembers {
 		return nil, reject("signal delivery count limit")
 	}

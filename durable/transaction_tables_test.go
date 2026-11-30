@@ -2344,13 +2344,13 @@ func TestSourceTxCreateConversationOmittedVersusNullTaskOwner(t *testing.T) {
 	}
 }
 
-// Public types.ts987-1085, not the larger internal Transaction class. Go names
-// split the typed entry overloads and spell doc/retireDoc as the existing
-// AcquireDocument/RetireDefinition methods. This is a structural API control;
-// it does not accept every method's semantics or internal setTask behaviour.
+// Public types.ts:1021-1089, not the larger internal Transaction class. Go
+// names split the typed entry overloads and spell doc/retireDoc as the
+// existing AcquireDocument/RetireDefinition methods. Submission (1043) and
+// Signal (1089) are source-public; the native plural batch helper is not.
 func TestSourcePublicTxSurfaceExcludesNativeRawMethods(t *testing.T) {
 	expected := map[string]bool{}
-	for _, name := range []string{"AcquireDocument", "AppendEntry", "AppendTypedEntry", "Conversation", "CreateConversation", "CreateSubmission", "CreateTask", "Entry", "ForkConversation", "LatestEntryID", "LatestHeadMarker", "PlaceSubmission", "RetireDefinition", "ScanConversations", "ScanEntries", "ScanTasks", "SettleSubmission", "SubmissionByRequest", "Task", "TypedEntry"} {
+	for _, name := range []string{"AcquireDocument", "AppendEntry", "AppendTypedEntry", "Conversation", "CreateConversation", "CreateSubmission", "CreateTask", "Entry", "ForkConversation", "LatestEntryID", "LatestHeadMarker", "PlaceSubmission", "RetireDefinition", "ScanConversations", "ScanEntries", "ScanTasks", "SettleSubmission", "Signal", "Submission", "SubmissionByRequest", "Task", "TypedEntry"} {
 		expected[name] = true
 	}
 	typ := reflect.TypeFor[*Tx]()
