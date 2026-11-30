@@ -72,8 +72,13 @@ func validateCodemodeDocuments(s Snapshot, doc Document, l Limits) error {
 		}
 	}
 	seenDeliveries := map[int]bool{}
-	// Journal clocks are host times (upstream api.now()); the VM clamps them
-	// and never rewinds, so an older host time is valid. Only unsafe values fail.
+	// Journal clocks are host times (upstream durable/src/codemode/codemode.ts:
+	// 804-809 journals raw api.now()); the VM clamps them and never rewinds
+	// (codemode/src/runtime/vm.ts:210-220), so an older host time is valid on
+	// admit and replay. Go producers still normalize before journaling
+	// (codemode_runtime.go minimumNow, codemode_drain_commit.go
+	// nextParallelCodemodeDelivery); the guest-visible clock is identical.
+	// Only unsafe values fail.
 	for i, delivery := range journal.Deliveries {
 		if uint64(delivery.Now) > MaxID || delivery.Properties != nil && delivery.Error == "" {
 			return reject("invalid codemode delivery clock/properties")

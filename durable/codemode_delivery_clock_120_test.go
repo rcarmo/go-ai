@@ -35,7 +35,7 @@ func TestCodemode120DeliveryClockRejectDoesNotConsumeCall(t *testing.T) {
 				}
 				ctx, cancel := context.WithTimeout(bg, 5*time.Second)
 				defer cancel()
-				vm, err := sandbox.Start(ctx, `const a=await tools.leaf({});const b=await tools.leaf({});return Date.now();`, CodemodeStart{RuntimeIdentity: local.RuntimeIdentity(), StartedAt: 100, Seed: 7, ParallelCalls: parallel, DrainAcknowledgements: parallel, Tools: []CodemodeToolDescription{{Name: "leaf", Identifier: "leaf"}}})
+				vm, err := sandbox.Start(ctx, `await tools.leaf({});const t1=Date.now();await tools.leaf({});const t2=Date.now();await tools.leaf({});return [t1,t2,Date.now()];`, CodemodeStart{RuntimeIdentity: local.RuntimeIdentity(), StartedAt: 100, Seed: 7, ParallelCalls: parallel, DrainAcknowledgements: parallel, Tools: []CodemodeToolDescription{{Name: "leaf", Identifier: "leaf"}}})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -59,9 +59,12 @@ func TestCodemode120DeliveryClockRejectDoesNotConsumeCall(t *testing.T) {
 				}
 				call := nextCall()
 				// Upstream v1.7 never rejects an older host clock; the VM clamps
-				// it (packages/codemode/src/runtime/vm.ts Math.max). Rejected
-				// answers below must still not consume the call.
-				delivery := CodemodeDelivery{Seq: 1, Call: call, Now: 200, HasValue: true, Value: true}
+				// it (packages/codemode/src/runtime/vm.ts:210-220 Math.max), and
+				// Durable journals raw host times (durable/src/codemode/codemode.ts:
+				// 804-809). Rejected answers below must still not consume the call.
+				// A pre-start host time (99 < startedAt 100) is admitted and reads
+				// as startedAt.
+				delivery := CodemodeDelivery{Seq: 1, Call: call, Now: 99, HasValue: true, Value: true}
 				cycle := JSON{}
 				cycle["self"] = cycle
 				delivery.Value = cycle
@@ -82,8 +85,13 @@ func TestCodemode120DeliveryClockRejectDoesNotConsumeCall(t *testing.T) {
 				if err = vm.Deliver(ctx, delivery); err == nil {
 					t.Fatal("unsafe clock accepted")
 				}
-				// A backwards second clock is admitted and does not rewind the guest.
-				delivery.Now = 199
+				delivery.Now = 200
+				if err = vm.Deliver(ctx, delivery); err != nil {
+					t.Fatal("valid retry rejected", err)
+				}
+				// A backwards third clock is admitted and does not rewind the guest.
+				call = nextCall()
+				delivery = CodemodeDelivery{Seq: 3, Call: call, Now: 199, HasValue: true, Value: true}
 				if err = vm.Deliver(ctx, delivery); err != nil {
 					t.Fatal("backwards clock rejected instead of clamped", err)
 				}
@@ -97,7 +105,7 @@ func TestCodemode120DeliveryClockRejectDoesNotConsumeCall(t *testing.T) {
 					}
 				}
 				event, err := vm.Next(ctx)
-				if err != nil || event.Result == nil || !equalJSONValue(event.Result.Value, 200) {
+				if err != nil || event.Result == nil || !equalJSONValue(event.Result.Value, []any{100, 200, 200}) {
 					t.Fatal(event, err)
 				}
 			})
