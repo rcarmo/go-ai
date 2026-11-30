@@ -47,26 +47,23 @@ type queuedCodemodeDelivery struct {
 }
 
 type quickjsExecution struct {
-	ctx             context.Context
-	cancel          context.CancelFunc
-	events          chan CodemodeEvent
-	deliveries      chan CodemodeDelivery
-	done            chan struct{}
-	pending         atomic.Bool
-	sequence        atomic.Uint64
-	deliveryMu      sync.Mutex
-	awaiting        *CodemodeCall
-	drain           *CodemodeDrain
-	delivered       int
-	deliveryActive  bool
-	waiting         map[int]CodemodeCall
-	responses       map[int]chan CodemodeDelivery
-	usedDeliveries  map[int]bool
-	queued          map[int]queuedCodemodeDelivery
-	drainAck        chan struct{}
-	startedAt       int64
-	lastDeliveryNow int64
-	hasDeliveryNow  bool
+	ctx            context.Context
+	cancel         context.CancelFunc
+	events         chan CodemodeEvent
+	deliveries     chan CodemodeDelivery
+	done           chan struct{}
+	pending        atomic.Bool
+	sequence       atomic.Uint64
+	deliveryMu     sync.Mutex
+	awaiting       *CodemodeCall
+	drain          *CodemodeDrain
+	delivered      int
+	deliveryActive bool
+	waiting        map[int]CodemodeCall
+	responses      map[int]chan CodemodeDelivery
+	usedDeliveries map[int]bool
+	queued         map[int]queuedCodemodeDelivery
+	drainAck       chan struct{}
 }
 
 func (s *QuickJSSandbox) Start(ctx context.Context, code string, start CodemodeStart) (CodemodeExecution, error) {
@@ -85,7 +82,7 @@ func (s *QuickJSSandbox) Start(ctx context.Context, code string, start CodemodeS
 	// Version zero is a direct standalone call rather than a saved start.
 	allowOmittedToolArgs := start.Version == 0 || start.InlineOmittedToolArguments
 	linked, cancel := context.WithCancel(ctx)
-	execution := &quickjsExecution{ctx: linked, cancel: cancel, events: make(chan CodemodeEvent, 1), deliveries: make(chan CodemodeDelivery), done: make(chan struct{}), startedAt: start.StartedAt}
+	execution := &quickjsExecution{ctx: linked, cancel: cancel, events: make(chan CodemodeEvent, 1), deliveries: make(chan CodemodeDelivery), done: make(chan struct{})}
 	var clock atomic.Int64
 	clock.Store(start.StartedAt)
 	memoryLimit := start.MemoryLimitBytes
@@ -347,9 +344,9 @@ func (e *quickjsExecution) Deliver(ctx context.Context, delivery CodemodeDeliver
 		return reject("invalid delivery JSON")
 	}
 	delivery = owned
-	if delivery.Now < e.startedAt || e.hasDeliveryNow && delivery.Now < e.lastDeliveryNow {
-		return reject("invalid QuickJS delivery clock")
-	}
+	// Upstream v1.7 vm.ts clamps the virtual clock with Math.max: a resumed
+	// host may report a time behind startedAt or an earlier delivery, and the
+	// guest clock simply does not rewind. Only unsafe integers are rejected.
 	e.deliveryMu.Lock()
 	defer e.deliveryMu.Unlock()
 	select {
@@ -370,8 +367,6 @@ func (e *quickjsExecution) Deliver(ctx context.Context, delivery CodemodeDeliver
 			return reject("invalid QuickJS parallel delivery")
 		}
 		e.usedDeliveries[delivery.Seq] = true
-		e.lastDeliveryNow = delivery.Now
-		e.hasDeliveryNow = true
 		response := e.responses[call.ID]
 		e.queued[delivery.Seq] = queuedCodemodeDelivery{delivery: delivery, response: response}
 		delete(e.responses, call.ID)
@@ -383,8 +378,6 @@ func (e *quickjsExecution) Deliver(ctx context.Context, delivery CodemodeDeliver
 	if call == nil || delivery.Seq != call.ID || delivery.Call.ID != call.ID || delivery.Call.Name != call.Name || delivery.Call.Global != call.Global || !codemodeArgumentModeCompatible(delivery.Call, *call) || !equalJSONValue(delivery.Call.Arguments, call.Arguments) || uint64(delivery.Now) > MaxID || delivery.Properties != nil && delivery.Error == "" || !delivery.HasValue && delivery.Value != nil || delivery.Error != "" && (delivery.HasValue || delivery.Value != nil) {
 		return reject("invalid QuickJS delivery")
 	}
-	e.lastDeliveryNow = delivery.Now
-	e.hasDeliveryNow = true
 	select {
 	case e.deliveries <- delivery:
 		e.awaiting = nil

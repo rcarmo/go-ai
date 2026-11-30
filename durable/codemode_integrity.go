@@ -72,12 +72,12 @@ func validateCodemodeDocuments(s Snapshot, doc Document, l Limits) error {
 		}
 	}
 	seenDeliveries := map[int]bool{}
-	lastNow := run.Start.StartedAt
+	// Journal clocks are host times (upstream api.now()); the VM clamps them
+	// and never rewinds, so an older host time is valid. Only unsafe values fail.
 	for i, delivery := range journal.Deliveries {
-		if delivery.Now < lastNow || uint64(delivery.Now) > MaxID || delivery.Properties != nil && delivery.Error == "" {
+		if uint64(delivery.Now) > MaxID || delivery.Properties != nil && delivery.Error == "" {
 			return reject("invalid codemode delivery clock/properties")
 		}
-		lastNow = delivery.Now
 		id := delivery.Call.ID
 		if id < 1 || id > len(journal.Issued) || seenDeliveries[id] || !run.Start.ParallelCalls && id != i+1 {
 			return reject("invalid codemode delivery identity")

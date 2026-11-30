@@ -206,7 +206,9 @@ func canonicalEndRun(tx *Tx, live JSON, task ID, answer ID, reason string, detai
 	for _, key := range []string{"generation", "tools", "nestedTools"} {
 		delete(live, key)
 	}
-	return tx.resolveSubmissionChanges()
+	// Submission changes resolve once at commit (session.commitJob). Resolving
+	// here as well re-applied them and faulted queued successors.
+	return nil
 }
 func canonicalStartRun(tx *Tx, conversation ID, live JSON, inputs []ID, first ID, keepFailure bool) (ID, error) {
 	id, err := tx.CreateTask(GenerationTask(), JSON{}, TaskOptions{Conversation: conversation, Ownership: TaskOwnership{Kind: "conversation"}, SubmissionIDs: inputs})

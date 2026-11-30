@@ -115,7 +115,10 @@ func canonicalGenerationFail(ctx context.Context, r *TaskRuntime, reason, messag
 				return nil, err
 			}
 		}
-		appendReceipt := reason != "no_model" && !(reason == "model_unavailable" && strings.HasPrefix(message, "Model "))
+		// Host preparation/dispatch callback failures leave an error receipt.
+		// Upstream model_error, compaction, cut-off and nothing_to_answer paths
+		// commit their own receipts (or none) before failing the run.
+		appendReceipt := reason == "invalid_preparation" || reason == "request_options_unavailable" || reason == "model_unavailable" && !strings.HasPrefix(message, "Model ")
 		if appendReceipt {
 			if _, err := canonicalAppendAssistant(tx, r.conversation, errorReceipt(reason)); err != nil {
 				return nil, err

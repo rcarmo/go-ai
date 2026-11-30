@@ -406,6 +406,13 @@ func (s *Session) commitJob(ctx context.Context, callback func(*Tx) error, exter
 			return 0, err
 		}
 	}
+	// A Session opened on a public decorator supports deferred holds through
+	// that decorator. A native Session whose concrete store was replaced by an
+	// adapter cannot let held memory bypass the adapter's read authority.
+	if deferred && !s.delegatedStorage && !s.hasNativeReadImage() && !s.readOnly {
+		s.leave()
+		return 0, ErrUnsupported
+	}
 	var withinMs float64
 	if deferred {
 		withinMs, err = s.persistenceWindow(requestedWindow)

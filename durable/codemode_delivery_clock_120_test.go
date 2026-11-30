@@ -58,11 +58,10 @@ func TestCodemode120DeliveryClockRejectDoesNotConsumeCall(t *testing.T) {
 					return *event.Call
 				}
 				call := nextCall()
-				delivery := CodemodeDelivery{Seq: 1, Call: call, Now: 99, HasValue: true, Value: true}
-				if err = vm.Deliver(ctx, delivery); err == nil {
-					t.Fatal("backwards first clock accepted")
-				}
-				delivery.Now = 200
+				// Upstream v1.7 never rejects an older host clock; the VM clamps
+				// it (packages/codemode/src/runtime/vm.ts Math.max). Rejected
+				// answers below must still not consume the call.
+				delivery := CodemodeDelivery{Seq: 1, Call: call, Now: 200, HasValue: true, Value: true}
 				cycle := JSON{}
 				cycle["self"] = cycle
 				delivery.Value = cycle
@@ -79,17 +78,14 @@ func TestCodemode120DeliveryClockRejectDoesNotConsumeCall(t *testing.T) {
 					t.Fatal("rejected answer consumed call", err)
 				}
 				call = nextCall()
-				delivery = CodemodeDelivery{Seq: 2, Call: call, Now: 199, HasValue: true, Value: true}
-				if err = vm.Deliver(ctx, delivery); err == nil {
-					t.Fatal("backwards second clock accepted")
-				}
-				delivery.Now = int64(MaxID) + 1
+				delivery = CodemodeDelivery{Seq: 2, Call: call, Now: int64(MaxID) + 1, HasValue: true, Value: true}
 				if err = vm.Deliver(ctx, delivery); err == nil {
 					t.Fatal("unsafe clock accepted")
 				}
-				delivery.Now = 200
+				// A backwards second clock is admitted and does not rewind the guest.
+				delivery.Now = 199
 				if err = vm.Deliver(ctx, delivery); err != nil {
-					t.Fatal("valid retry rejected", err)
+					t.Fatal("backwards clock rejected instead of clamped", err)
 				}
 				if parallel {
 					event, err := vm.Next(ctx)

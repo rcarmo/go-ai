@@ -67,7 +67,7 @@ func (s *RemoteCodemodeSandbox) Start(ctx context.Context, code string, start Co
 		return nil, err
 	}
 	linked, cancel := context.WithCancelCause(ctx)
-	e := &remoteCodemodeExecution{ctx: linked, cancel: cancel, events: make(chan remoteCodemodeEvent, 1), replies: make(chan CodemodeRemoteReply), done: make(chan struct{}), deliveries: make(chan CodemodeDelivery), lastNow: start.StartedAt}
+	e := &remoteCodemodeExecution{ctx: linked, cancel: cancel, events: make(chan remoteCodemodeEvent, 1), replies: make(chan CodemodeRemoteReply), done: make(chan struct{}), deliveries: make(chan CodemodeDelivery)}
 	// Detach all configuration before handing it to a transport implementation.
 	store, err := ownCodemodeStoreValues(start.Store, DefaultLimits())
 	if err != nil {
@@ -261,7 +261,6 @@ type remoteCodemodeExecution struct {
 	drain        *CodemodeDrain
 	issued       int
 	delivered    int
-	lastNow      int64
 	lastDelivery int
 	waiting      map[int]CodemodeCall
 	acknowledged bool
@@ -332,14 +331,13 @@ func (e *remoteCodemodeExecution) Deliver(ctx context.Context, delivery Codemode
 		return e.stopError(ctx)
 	}
 	call, ok := e.waiting[owned.Call.ID]
-	if e.terminal || !e.acknowledged || !ok || owned.Seq != e.delivered+1 || owned.Now < e.lastNow || uint64(owned.Now) > MaxID || owned.Call.Name != call.Name || owned.Call.Global != call.Global || !codemodeArgumentModeCompatible(owned.Call, call) || !equalJSONValue(owned.Call.Arguments, call.Arguments) || owned.Properties != nil && owned.Error == "" || owned.HasValue && owned.Error != "" || !owned.HasValue && owned.Value != nil {
+	if e.terminal || !e.acknowledged || !ok || owned.Seq != e.delivered+1 || uint64(owned.Now) > MaxID || owned.Call.Name != call.Name || owned.Call.Global != call.Global || !codemodeArgumentModeCompatible(owned.Call, call) || !equalJSONValue(owned.Call.Arguments, call.Arguments) || owned.Properties != nil && owned.Error == "" || owned.HasValue && owned.Error != "" || !owned.HasValue && owned.Value != nil {
 		return reject("invalid remote delivery")
 	}
 	select {
 	case e.deliveries <- owned:
 		delete(e.waiting, call.ID)
 		e.delivered++
-		e.lastNow = owned.Now
 		e.lastDelivery = call.ID
 		e.acknowledged = false
 		return nil
