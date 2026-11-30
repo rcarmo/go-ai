@@ -286,7 +286,13 @@ func runStorageConformance(t *testing.T, b sqliteFixture) {
 		if e != nil || !ok || r.ID != sub || r.Type != "write" {
 			t.Fatal(r, ok, e)
 		}
-		apply(t, s, Write{Op: "put-submission", Submission: &Submission{ID: sub, Conversation: conv, RequestID: r.RequestID, Type: "write", Status: "done", Value: JSON{"result": true}}})
+		placedEntry := mint(t, s)
+		// pi v1.7.0 types.ts:582-589 requires entry on a done write; this raw
+		// native fixture must represent the same valid source union.
+		apply(t, s,
+			Write{Op: "append-entry", Entry: &Entry{ID: placedEntry, Conversation: conv, Kind: "message", Value: JSON{"result": true}}},
+			Write{Op: "put-submission", Submission: &Submission{ID: sub, Conversation: conv, RequestID: r.RequestID, Type: "write", Status: "done", Value: JSON{"placedEntry": placedEntry, "result": true}}},
+		)
 		id := mint(t, s)
 		_, e = s.Apply(bg, Batch{[]Write{{Op: "put-submission", Submission: &Submission{ID: id, Conversation: conv, RequestID: r.RequestID, Type: "follow-up", Status: "pending", Value: JSON{}}}}})
 		if e != nil {
@@ -630,7 +636,9 @@ func TestPrivateCandidateCOWPreservesPublicDetachAndRollback(t *testing.T) {
 		s := b.store
 		doc, task, sub, ent := mint(t, s), mint(t, s), mint(t, s), mint(t, s)
 		value := JSON{"nested": JSON{"v": "base"}, "items": []any{JSON{"v": "base"}}}
-		apply(t, s, entry(ent, value), Write{Op: "put-task", Task: &Task{ID: task, Conversation: 1, Kind: "test", Status: "pending", Checkpoint: value}}, Write{Op: "put-submission", Submission: &Submission{ID: sub, Conversation: 1, Type: "write", Status: "done", Value: value}}, Write{Op: "put-document", Document: &Document{ID: doc, Scope: "conversation", Owner: 1, Kind: "app.cow", Version: 1, Value: value}})
+		// pi v1.7.0 types.ts:582-589 requires entry on a done write.
+		submissionValue := JSON{"nested": JSON{"v": "base"}, "items": []any{JSON{"v": "base"}}, "placedEntry": ent}
+		apply(t, s, entry(ent, value), Write{Op: "put-task", Task: &Task{ID: task, Conversation: 1, Kind: "test", Status: "pending", Checkpoint: value}}, Write{Op: "put-submission", Submission: &Submission{ID: sub, Conversation: 1, Type: "write", Status: "done", Value: submissionValue}}, Write{Op: "put-document", Document: &Document{ID: doc, Scope: "conversation", Owner: 1, Kind: "app.cow", Version: 1, Value: value}})
 		before := snap(t, s)
 		h := sessionFor(t, s)
 		var escaped *DocumentHandle
