@@ -11,7 +11,7 @@ from pathlib import Path
 
 FULL_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 EXPECTED_TAGGER_NAME = "Rui Carmo"
-EXPECTED_TAGGER_EMAIL = "rui.carmo@gmail.com"
+EXPECTED_TAGGER_EMAIL = "392683+rcarmo@users.noreply.github.com"
 
 
 def fail(message: str) -> int:
