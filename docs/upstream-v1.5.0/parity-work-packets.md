@@ -11,7 +11,7 @@ These packets split the v1.5.0 backlog into bounded assignments a model can exec
 - Focused tests only. No full suite, profiling, hosted CI, release or push without separate authorisation. No other-agent contact unless Rui explicitly authorises it. Do not start a child model merely because this document exists.
 - Preserve untracked `durable/continuation_prototype_main_test.go` unchanged. Exclude it from compiler input with a Go overlay. Do not add it, move it, alter Git excludes or silently compile it.
 - All scratch beneath resolved `$PROJECT_TMP_ROOT/runs/<packet>/`; caches use project environment settings. Delete raw logs, overlays, fault copies, binaries and fixtures after analysis. Keep concise conclusions in source/docs.
-- Never use `git rebase`. Commit only assigned files as `Rui Carmo <rui.carmo@gmail.com>` after setting local and global identity. Do not use blanket `git add -A`.
+- Never use `git rebase`. Commit only assigned files as `Rui Carmo <392683+rcarmo@users.noreply.github.com>` after setting local and global identity. Do not use blanket `git add -A`.
 - Preserve pinned assertions. A missing native surface is an implementation gap, not automatic exemption. Label faithful tests, adaptations, serial approximations, failures and unexecuted assertions separately. Do not weaken security/ownership/cancellation/numerical contracts to get a pass.
 - Read `durable/testdata/upstream-main/pending/README.md` before running a pending fixture. Expected failures remain outside the normal package build until the source assertion passes unchanged.
 

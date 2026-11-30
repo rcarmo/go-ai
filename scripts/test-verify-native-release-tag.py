@@ -13,7 +13,7 @@ configure_project_temp("test-verify-native-release-tag")
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 VERIFY = ROOT / "scripts" / "verify-native-release-tag.py"
 RUI_NAME = "Rui Carmo"
-RUI_EMAIL = "rui.carmo@gmail.com"
+RUI_EMAIL = "392683+rcarmo@users.noreply.github.com"
 OTHER_NAME = "Not Rui"
 OTHER_EMAIL = "not-rui@example.invalid"
 

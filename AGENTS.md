@@ -138,12 +138,12 @@ Rui's explicit rule: **profile and tune during pre-release tests; remove profili
 ## Git and CI workflow
 
 - Never use `git rebase`. Always use `git merge` / `git pull --no-rebase`.
-- Commit as `Rui Carmo <rui.carmo@gmail.com>` unless explicitly told otherwise.
+- Commit as `Rui Carmo <392683+rcarmo@users.noreply.github.com>` unless explicitly told otherwise.
 - Configure both local and global Git identity before committing:
   - `git config user.name "Rui Carmo"`
-  - `git config user.email "rui.carmo@gmail.com"`
+  - `git config user.email "392683+rcarmo@users.noreply.github.com"`
   - `git config --global user.name "Rui Carmo"`
-  - `git config --global user.email "rui.carmo@gmail.com"`
+  - `git config --global user.email "392683+rcarmo@users.noreply.github.com"`
 - Use a local-first workflow: finish implementation, docs, regeneration, deliberate fault gates, focused/full pure-Go tests, static checks, SBOM/security checks, and git hygiene locally before pushing.
 - Hosted CI runs only for explicit release preparation, after local validation. `.github/workflows/ci.yml` has no push, pull-request or scheduled trigger. Dispatch it on the candidate ref with `release_preparation=true`; a dispatch without confirmation skips validation. Do not use hosted CI as an iterative debugging loop.
 - Weekly security review and urgent-advisory review are local/operator work; they do not automatically dispatch CI. Keep release security, SBOM, licence, profiling and fuzz gates intact. The pure-Go policy excludes the CGO-dependent race detector; no equivalent race coverage is available.
@@ -163,7 +163,7 @@ Rui's explicit rule: **profile and tune during pre-release tests; remove profili
 
 ## Native release tags and SBOM publication
 
-- Publish accepted native versions under `vX.Y.Z`. The tag must be an annotated Git tag authored by `Rui Carmo <rui.carmo@gmail.com>` and must peel to the accepted runtime commit. Lightweight tags, bot-authored tags, docs/tooling heads, and overwritten or force-updated tags are invalid.
+- Publish accepted native versions under `vX.Y.Z`. The tag must be an annotated Git tag authored by `Rui Carmo <392683+rcarmo@users.noreply.github.com>` and must peel to the accepted runtime commit. Lightweight tags, bot-authored tags, docs/tooling heads, and overwritten or force-updated tags are invalid. Exception: on 2026-11-30 the owner directed a one-time history rewrite of every `rui.carmo@gmail.com` commit and tag to the GitHub identity; all existing tags were force-updated to the rewritten, tree-identical commits (pre-rewrite bundle kept outside Git).
 - Treat the peeled tag commit as the release target. GitHub's `target_commitish` field may report `main` for a release created from an existing annotated tag; it is not the provenance authority.
 - Check that the native tag and release are absent immediately before creation. Create the annotated tag with create-only semantics, then verify its object type, tagger identity, and peeled commit before creating the release.
 - Keep `upstream-vX.Y.Z` tags and releases as immutable historical aliases. Do not retarget them, replace their assets, or use their SBOM as the native release SBOM.
