@@ -398,7 +398,16 @@ func (state TaskState) MarshalJSON() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return encodeBounded(value, maximumDurableLimits(), maximumDurableLimits().MaxRecordBytes)
+	// Preserve the source object-literal order. In particular pendingAgain
+	// spreads a running state then overwrites status, yielding status,
+	// checkpoint, wake rather than map iteration order.
+	var out orderedJSON
+	for _, key := range []string{"status", "checkpoint", "wake", "on", "policy", "until", "signals", "outcome"} {
+		if field, ok := value[key]; ok {
+			out.field(key, field)
+		}
+	}
+	return out.bytes()
 }
 func (state *TaskState) UnmarshalJSON(data []byte) error {
 	parsed, err := parsePublicTaskState(data)
