@@ -6,6 +6,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	goai "github.com/rcarmo/go-ai"
 )
 
 // InvocationWaitRequiresYield is a bounded-capacity rejection, never a durable
@@ -165,6 +167,43 @@ func (r *TaskRuntime) commit(ctx context.Context, change func(*Tx, TaskRecord) (
 		native.State = state
 		if state.Status == "terminal" {
 			native.Memos = nil
+			terminalCheckpoint := state.checkpoint
+			if terminalCheckpoint == nil {
+				terminalCheckpoint = taskCheckpointMap(view.checkpoint)
+			}
+			if len(terminalCheckpoint) == 0 {
+				terminalCheckpoint = taskCheckpointMap(view.State.Checkpoint)
+			}
+			if task.Kind == "pi.generation" {
+				if len(terminalCheckpoint) == 0 {
+					terminalCheckpoint = taskCheckpointMap(view.State.Checkpoint)
+				}
+				terminalCheckpoint["phase"] = "terminal"
+				attempt := submissionEntryID(terminalCheckpoint["attempt"])
+				cutoff := submissionEntryID(terminalCheckpoint["cutoff"])
+				var model *goai.Model
+				if ref := generationObject(terminalCheckpoint["model"]); ref != nil {
+					id, _ := ref["modelId"].(string)
+					provider, _ := ref["provider"].(string)
+					model = &goai.Model{ID: id, Name: id, Provider: goai.Provider(provider)}
+				}
+				if state.Outcome != nil && state.Outcome.Error != nil && state.Outcome.Error.Detail != nil {
+					reason, _ := generationObject(state.Outcome.Error.Detail.Value)["reason"].(string)
+					if reason == "invalid_preparation" || reason == "no_model" {
+						attempt, model = 0, nil
+					}
+				}
+				terminalCP := generationCheckpoint{Phase: "terminal", Attempt: uint64(attempt), Cutoff: cutoff, Model: model}
+				encoded, err := dtoObject(terminalCP, r.harness.session.limits)
+				if err != nil {
+					return err
+				}
+				view.checkpoint = encoded
+				task.Checkpoint = encoded
+			} else {
+				view.checkpoint = terminalCheckpoint
+				task.Checkpoint = terminalCheckpoint
+			}
 			task.Status = outcomeRawStatus(state.Outcome)
 			candidate := tx.state
 			if len(tx.writes) > 0 {

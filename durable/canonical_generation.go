@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	goai "github.com/rcarmo/go-ai"
+	"strings"
 	"sync"
 )
 
@@ -114,6 +115,12 @@ func canonicalGenerationFail(ctx context.Context, r *TaskRuntime, reason, messag
 				return nil, err
 			}
 		}
+		appendReceipt := reason != "no_model" && !(reason == "model_unavailable" && strings.HasPrefix(message, "Model "))
+		if appendReceipt {
+			if _, err := canonicalAppendAssistant(tx, r.conversation, errorReceipt(reason)); err != nil {
+				return nil, err
+			}
+		}
 		if err := canonicalFailedRun(tx, r, live, boundary, reason, message); err != nil {
 			return nil, err
 		}
@@ -159,10 +166,15 @@ func canonicalGenerationPrepare(ctx context.Context, task TaskRecord, r *TaskRun
 	}
 	model, err := callModelResolver(r.harness.options.Models, state.Model)
 	if err != nil {
-		return err
+		r.reportHostError(err, "models")
+		return canonicalGenerationFail(ctx, r, "invalid_preparation", "invalid_preparation")
 	}
 	if model == nil {
 		return canonicalGenerationNoModel(ctx, r, state.Model)
+	}
+	if _, err := canonicalGenerationOptions(ctx, r, state.Model, taskCheckpointMap(task.State.Checkpoint)); err != nil {
+		r.reportHostError(err, "models")
+		return canonicalGenerationFail(ctx, r, "invalid_preparation", "invalid_preparation")
 	}
 	cp := taskCheckpointMap(task.State.Checkpoint)
 	attempt := submissionEntryID(cp["attempt"])
@@ -314,10 +326,12 @@ func canonicalGenerationRequest(ctx context.Context, task TaskRecord, r *TaskRun
 	}
 	model, err := callModelResolver(r.harness.options.Models, ref)
 	if err != nil {
-		return err
+		r.reportHostError(err, "models")
+		return canonicalGenerationFail(ctx, r, "model_unavailable", "model_unavailable")
 	}
 	if model == nil {
-		return canonicalGenerationNoModel(ctx, r, ref)
+		message := fmt.Sprintf("Model %s/%s is not available", ref.Provider, ref.ID)
+		return canonicalGenerationFail(ctx, r, "model_unavailable", message)
 	}
 	if err := r.commitProgress(ctx, func(tx *Tx, _ TaskRecord) (*TaskState, error) {
 		doc, live, err := canonicalGenerationLive(tx, r)
@@ -386,7 +400,8 @@ func canonicalGenerationRequest(ctx context.Context, task TaskRecord, r *TaskRun
 	}
 	options, err := canonicalGenerationOptions(ctx, r, ref, cp)
 	if err != nil {
-		return err
+		r.reportHostError(err, "models")
+		return canonicalGenerationFail(ctx, r, "request_options_unavailable", "request_options_unavailable")
 	}
 	declarations := receiptMessage(MessageReceipt{Role: goai.RoleSystem, ToolsAdded: ReplayToolDeclarations(messages)})
 	conversation := &goai.Context{Tools: declarations.ToolsAdded, SystemPrompt: agent.SystemPrompt}
@@ -440,6 +455,12 @@ func canonicalGenerationRequest(ctx context.Context, task TaskRecord, r *TaskRun
 	}
 	if !received {
 		return fmt.Errorf("model stream ended without a terminal response")
+	}
+	if message.Provider == "" {
+		message.Provider = ref.Provider
+	}
+	if message.Model == "" {
+		message.Model = ref.ID
 	}
 	return canonicalGenerationClassify(ctx, r, cp, message, view.Messages)
 }

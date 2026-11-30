@@ -220,6 +220,7 @@ type WakeReason struct {
 }
 
 type TaskState struct {
+	checkpoint JSON
 	// OpaqueTerminal holds an uninterpreted terminal payload from the storage
 	// record. It is not a valid outcome for a task phase to return.
 	OpaqueTerminal JSON `json:"opaqueTerminal,omitempty"`
@@ -279,6 +280,7 @@ type TaskExecution struct {
 // TaskRecord is a detached canonical runtime view. Legacy raw records remain
 // available through Snapshot; their absent generic results are not invented.
 type TaskRecord struct {
+	checkpoint          JSON
 	Restarts            uint64
 	AbandonOnRestart    bool
 	AbortReason         string

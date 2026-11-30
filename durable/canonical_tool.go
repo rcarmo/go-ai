@@ -808,7 +808,28 @@ func settleCanonicalTool(ctx context.Context, r *TaskRuntime, input canonicalToo
 				outcome.Error.Detail = &TaskValue{Present: true, Value: JSON{"reason": failureReason[0]}}
 			}
 		}
-		return &TaskState{Status: "terminal", Outcome: outcome}, nil
+		checkpoint := toolCheckpoint{Offer: reg.offer, CallID: call.ID, Assistant: input.Assistant, Arguments: JSON{}, Started: true, Output: owned.Content, Details: owned.DetailsValue, HasDetails: owned.HasDetails, Diagnostics: owned.Diagnostics, Result: nil}
+		for _, diagnostic := range owned.Diagnostics {
+			if diagnostic.Code != "" {
+				checkpoint.ErrorCode = diagnostic.Code
+				break
+			}
+		}
+		switch arguments := call.Arguments.(type) {
+		case JSON:
+			checkpoint.Arguments = arguments
+		case map[string]any:
+			checkpoint.Arguments = JSON(arguments)
+		}
+		if len(content) > 0 {
+			result := MessageReceipt{Role: goai.RoleToolResult, ToolCallID: call.ID, ToolName: call.Name, Content: content, IsError: owned.IsError, Diagnostics: owned.Diagnostics, Details: owned.Details, DetailsValue: owned.DetailsValue, HasDetails: owned.HasDetails}
+			checkpoint.Result = &result
+		}
+		raw, err := dtoObject(checkpoint, l)
+		if err != nil {
+			return nil, err
+		}
+		return &TaskState{checkpoint: raw, Status: "terminal", Outcome: outcome}, nil
 	})
 }
 

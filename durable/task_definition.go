@@ -374,10 +374,21 @@ func CanonicalTask(task Task, l Limits) (TaskRecord, error) {
 	if err != nil {
 		return TaskRecord{}, err
 	}
-	view := TaskRecord{Restarts: owned.Restarts, AbandonOnRestart: owned.AbandonOnRestart, AbortReason: owned.AbortReason, StartedAt: owned.StartedAt, EndedAt: owned.EndedAt, ID: owned.ID, Conversation: owned.Conversation, Owner: owned.Owner, Kind: owned.Kind, Background: taskBackground(owned)}
+	view := TaskRecord{checkpoint: owned.Checkpoint, Restarts: owned.Restarts, AbandonOnRestart: owned.AbandonOnRestart, AbortReason: owned.AbortReason, StartedAt: owned.StartedAt, EndedAt: owned.EndedAt, ID: owned.ID, Conversation: owned.Conversation, Owner: owned.Owner, Kind: owned.Kind, Background: taskBackground(owned)}
 	view.Trace, view.Links = owned.Trace, owned.Links
 	if owned.Execution != nil && owned.Execution.Native != nil {
 		native := owned.Execution.Native
+		view.checkpoint = nil
+		if owned.Status == "completing" || terminalStatus(owned.Status) {
+			if native.State.checkpoint != nil {
+				view.checkpoint = native.State.checkpoint
+			} else {
+				view.checkpoint = taskCheckpointMap(native.State.Checkpoint)
+			}
+			if len(view.checkpoint) == 0 {
+				view.checkpoint = owned.Checkpoint
+			}
+		}
 		view.Version = native.Version
 		view.Input = native.Input
 		view.AbortRequested = native.AbortRequested

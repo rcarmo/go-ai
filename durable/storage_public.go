@@ -332,7 +332,13 @@ func nativeTask(record TaskRecord, l Limits) (Task, error) {
 	if record.Version == 0 || record.Version > MaxID {
 		return Task{}, reject("native task execution version")
 	}
-	task := Task{ID: record.ID, Conversation: record.Conversation, Owner: record.Owner, Kind: record.Kind, Status: record.State.Status, Checkpoint: JSON{}, Trace: record.Trace, Links: record.Links, Restarts: record.Restarts, AbandonOnRestart: record.AbandonOnRestart, AbortReason: record.AbortReason, StartedAt: record.StartedAt, EndedAt: record.EndedAt}
+	checkpoint := JSON{}
+	if record.State.Status == "terminal" || record.State.Status == "completing" {
+		if record.checkpoint != nil {
+			checkpoint = record.checkpoint
+		}
+	}
+	task := Task{ID: record.ID, Conversation: record.Conversation, Owner: record.Owner, Kind: record.Kind, Status: record.State.Status, Checkpoint: checkpoint, Trace: record.Trace, Links: record.Links, Restarts: record.Restarts, AbandonOnRestart: record.AbandonOnRestart, AbortReason: record.AbortReason, StartedAt: record.StartedAt, EndedAt: record.EndedAt}
 	state := record.State
 	if state.Status == "done" {
 		state.Status = "terminal"

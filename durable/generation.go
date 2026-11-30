@@ -196,7 +196,20 @@ func (h *Harness) runGenerationInvocation(runtime *TaskRuntime, task Task, cp ge
 			return e
 		}
 		// A successful preparation-error fallback already decided this task.
+		// runtime.ended records the joined scheduler invocation, not this commit,
+		// so inspect the adopted task before entering a new request phase.
 		if runtime.ended.Load() {
+			return nil
+		}
+		var decided bool
+		if err := h.session.readTasks(context.Background(), func(state Snapshot) error {
+			current, found := state.Tasks[task.ID]
+			decided = found && (terminalStatus(current.Status) || taskHasDecidedOutcome(current))
+			return nil
+		}); err != nil {
+			return err
+		}
+		if decided {
 			return nil
 		}
 		// Native preparation and dispatch share one handler, but are distinct

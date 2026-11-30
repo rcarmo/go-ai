@@ -3860,8 +3860,28 @@ func TestTaskRecoveryGenerationDecidingFinalFailureMatrix(t *testing.T) {
 									if write.Task == nil || write.Task.ID != generation || !taskHasDecidedOutcome(*write.Task) {
 										continue
 									}
-									hold := write.Task.Execution.Builtin.Hold
-									if (stage == "deciding" && hold.Stage == "held") || (stage == "final" && hold.Stage == "final") {
+									deciding := false
+									final := false
+									if write.Task.Execution.Builtin != nil && write.Task.Execution.Builtin.Hold != nil {
+										deciding = write.Task.Execution.Builtin.Hold.Stage == "held"
+										final = write.Task.Execution.Builtin.Hold.Stage == "final"
+									} else if write.Task.Execution.Native != nil {
+										deciding = write.Task.Execution.Native.State.Status == "completing"
+										final = write.Task.Execution.Native.State.Status == "terminal"
+									}
+									if (stage == "deciding" && deciding) || (stage == "final" && final) {
+										if stage == "deciding" && write.Task.Execution.Native != nil {
+											hasSubmission := false
+											for _, candidate := range record.Writes {
+												if candidate.Submission != nil {
+													hasSubmission = true
+													break
+												}
+											}
+											if !hasSubmission {
+												continue
+											}
+										}
 										injected.Add(1)
 										h.scheduler.enabled.Store(false)
 										if failure == "uncertain-after" && original != nil {

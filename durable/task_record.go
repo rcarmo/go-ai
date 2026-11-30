@@ -123,6 +123,13 @@ func copyTaskMemos(memos map[string]*TaskValue, l Limits) (map[string]*TaskValue
 
 func copyTaskState(state TaskState, l Limits) (TaskState, error) {
 	state.endedByCrashes = ""
+	if state.checkpoint != nil {
+		checkpoint, err := copyObject(state.checkpoint, l)
+		if err != nil {
+			return TaskState{}, err
+		}
+		state.checkpoint = checkpoint
+	}
 	if state.OpaqueTerminal != nil {
 		var err error
 		state.OpaqueTerminal, err = copyObject(state.OpaqueTerminal, l)
@@ -328,8 +335,11 @@ func validateTaskRecord(task Task, l Limits) error {
 	switch task.Execution.Tag {
 	case nativeTaskTag:
 		native := task.Execution.Native
-		if native == nil || task.Execution.Builtin != nil || len(task.Checkpoint) != 0 || native.Version == 0 || native.Version > MaxID || native.Input != nil && !native.Input.Present {
+		if native == nil || task.Execution.Builtin != nil || len(task.Checkpoint) != 0 && native.State.Status != "terminal" && native.State.Status != "completing" || native.Version == 0 || native.Version > MaxID || native.Input != nil && !native.Input.Present {
 			return reject("invalid native task execution")
+		}
+		if len(task.Checkpoint) != 0 && native.State.Status != "terminal" && native.State.Status != "completing" && !equalJSONValue(task.Checkpoint, taskCheckpointMap(native.State.Checkpoint)) {
+			return reject("native task checkpoint mirror differs")
 		}
 		status := native.State.Status
 		if native.State.OpaqueTerminal != nil {

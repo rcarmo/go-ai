@@ -357,6 +357,12 @@ func parsePublicTaskState(data []byte) (TaskState, error) {
 func copyPublicTaskRecord(record TaskRecord, limits Limits) (TaskRecord, error) {
 	result := record
 	var err error
+	if record.checkpoint != nil {
+		result.checkpoint, err = copyObject(record.checkpoint, limits)
+		if err != nil {
+			return TaskRecord{}, err
+		}
+	}
 	result.StartedAt = copyTaskTime(record.StartedAt)
 	result.EndedAt = copyTaskTime(record.EndedAt)
 	if record.Input != nil {

@@ -147,7 +147,14 @@ func (t *Tx) setSubmission(record SubmissionRecord) {
 	if t.submissions == nil {
 		t.submissions = map[ID]SubmissionRecord{}
 	}
-	if _, exists := t.submissions[record.ID]; !exists {
+	ordered := false
+	for _, id := range t.submissionOrder {
+		if id == record.ID {
+			ordered = true
+			break
+		}
+	}
+	if !ordered {
 		t.submissionOrder = append(t.submissionOrder, record.ID)
 	}
 	t.submissions[record.ID] = record
