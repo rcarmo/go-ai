@@ -51,7 +51,7 @@ func (s *Session) Task(ctx context.Context, id ID) (record TaskRecord, found boo
 	if err = s.touch(ctx, taskKey(id)); err != nil {
 		return
 	}
-	if !s.hasNativeReadImage() {
+	if !s.hasAuthoritativeNativeReadImage() {
 		return s.guardedStorage().Task(ctx, id)
 	}
 	var state Snapshot
@@ -197,7 +197,7 @@ func (s *Session) Conversation(ctx context.Context, id ID) (record Conversation,
 	if err = s.touch(ctx, conversationKey(id)); err != nil {
 		return
 	}
-	if !s.hasNativeReadImage() {
+	if !s.hasAuthoritativeNativeReadImage() {
 		return s.guardedStorage().Conversation(ctx, id)
 	}
 	state, e := s.taskSnapshot(ctx)
@@ -238,7 +238,7 @@ func (s *Session) Entry(ctx context.Context, ids ...ID) (record StoredEntry, fou
 	if err = s.touch(ctx, entryKey(ids[len(ids)-1])); err != nil {
 		return
 	}
-	if s.delegatedStorage || !s.hasNativeReadImage() {
+	if s.delegatedStorage || !s.hasAuthoritativeNativeReadImage() {
 		return s.guardedStorage().Entry(ctx, ids...)
 	}
 	state, e := s.taskSnapshot(ctx)
@@ -257,7 +257,7 @@ func (t *Tx) Conversation(id ID) (Conversation, bool, error) {
 	if err := checkReadIDs(id); err != nil {
 		return Conversation{}, false, err
 	}
-	if t.session != nil && !t.session.hasNativeReadImage() {
+	if t.session != nil && !t.session.hasAuthoritativeNativeReadImage() {
 		return t.readColdConversation(id)
 	}
 	record, found := t.state.Conversations[id]
@@ -380,7 +380,7 @@ func (s *Session) Submission(ctx context.Context, id ID) (record SubmissionRecor
 	if err = s.touch(ctx, submissionKey(id)); err != nil {
 		return
 	}
-	if !s.hasNativeReadImage() {
+	if !s.hasAuthoritativeNativeReadImage() {
 		return s.guardedStorage().Submission(ctx, id)
 	}
 	state, e := s.taskSnapshot(ctx)
@@ -413,7 +413,7 @@ func (s *Session) SubmissionByRequest(ctx context.Context, conversation ID, requ
 	if err = s.touch(ctx, requestKey(conversation, request)); err != nil {
 		return
 	}
-	if !s.hasNativeReadImage() {
+	if !s.hasAuthoritativeNativeReadImage() {
 		return s.guardedStorage().SubmissionByRequest(ctx, conversation, request)
 	}
 	state, e := s.taskSnapshot(ctx)
@@ -435,7 +435,7 @@ func (t *Tx) Submission(id ID) (SubmissionRecord, bool, error) {
 		return SubmissionRecord{}, false, err
 	}
 	defer t.leave()
-	if t.session != nil && !t.session.hasNativeReadImage() {
+	if t.session != nil && !t.session.hasAuthoritativeNativeReadImage() {
 		return t.session.guardedStorage().Submission(t.ctx, id)
 	}
 	record, found, err := lookupSubmission(t.state, t.limits, id)
@@ -449,7 +449,7 @@ func (t *Tx) SubmissionByRequest(conversation ID, request string) (SubmissionRec
 		return SubmissionRecord{}, false, err
 	}
 	defer t.leave()
-	if t.session != nil && !t.session.hasNativeReadImage() {
+	if t.session != nil && !t.session.hasAuthoritativeNativeReadImage() {
 		return t.session.guardedStorage().SubmissionByRequest(t.ctx, conversation, request)
 	}
 	record, found, err := lookupSubmissionByRequest(t.state, t.limits, conversation, request)

@@ -12,13 +12,14 @@ import (
 // storeCore owns the only mutation line. Every admitted append settles while
 // holding it, irrespective of the admission caller's later cancellation.
 type storeCore struct {
-	line         chan struct{}
-	closing      atomic.Bool
-	closeOnce    sync.Once
-	closeDone    chan struct{}
-	closeErr     error
-	poisoned     bool
-	sessionOwned bool
+	line            chan struct{}
+	closing         atomic.Bool
+	closeOnce       sync.Once
+	closeDone       chan struct{}
+	closeErr        error
+	poisoned        bool
+	sessionOwned    bool
+	delegateSession bool
 	// ownershipMu also protects poison and the reservation scalar for Session
 	// read admission. It is never held across backend work.
 	ownershipMu          sync.Mutex
@@ -125,7 +126,7 @@ func (c *storeCore) claim() error {
 	if c.closing.Load() {
 		return ErrClosed
 	}
-	if c.sessionOwned {
+	if c.sessionOwned || c.delegateSession {
 		return ErrOwned
 	}
 	c.sessionOwned = true
@@ -134,6 +135,26 @@ func (c *storeCore) claim() error {
 	c.readHighWater = c.state.HighWater
 	return nil
 }
+
+func (c *storeCore) claimDelegate() error {
+	c.ownershipMu.Lock()
+	defer c.ownershipMu.Unlock()
+	if c.closing.Load() {
+		return ErrClosed
+	}
+	if c.sessionOwned || c.delegateSession {
+		return ErrOwned
+	}
+	c.delegateSession = true
+	return nil
+}
+
+func (c *storeCore) releaseDelegate() {
+	c.ownershipMu.Lock()
+	c.delegateSession = false
+	c.ownershipMu.Unlock()
+}
+
 func (c *storeCore) Close(ctx context.Context) error { return c.close(ctx, false) }
 func (c *storeCore) close(ctx context.Context, owned bool) error {
 	if ctx == nil {
@@ -142,7 +163,7 @@ func (c *storeCore) close(ctx context.Context, owned bool) error {
 	// Close must work even after poison, while the writer capability stays private.
 	// Seal before waiting for admitted writes, on a separate ownership fence.
 	c.ownershipMu.Lock()
-	if !owned && c.sessionOwned {
+	if !owned && (c.sessionOwned || c.delegateSession) {
 		c.ownershipMu.Unlock()
 		return ErrOwned
 	}

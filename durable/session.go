@@ -20,6 +20,7 @@ type Session struct {
 	failureValue          *Failure        // the first failure value exactly as reported
 	now                   func() int64    // line-owned wall clock for lifecycle stamps
 	core                  *storeCore
+	delegateOwner         *storeCore
 	readOnly              bool
 	delegatedStorage      bool     // public decorator owns persistence; core is only a validation image
 	readImage             Snapshot // immutable receipted image; owned by the Session line
@@ -102,7 +103,7 @@ func OpenSessionWithOptions(store Storage, options SessionOptions) (*Session, er
 		return nil, reject("nil storage")
 	}
 	l := DefaultLimits()
-	var core *storeCore
+	var core, delegateOwner *storeCore
 	// SQLite decorators retain an independent validation image: their public
 	// Commit/Snapshot methods remain authoritative, while cloning the already
 	// known native state avoids an extra opening Snapshot call.
@@ -113,13 +114,19 @@ func OpenSessionWithOptions(store Storage, options SessionOptions) (*Session, er
 		options.ReadOnly = options.ReadOnly || core.readOnly
 	} else if native, ok := store.(nativeStorage); ok {
 		backing := native.nativeCore()
+		delegateOwner = backing
+		if err := backing.claimDelegate(); err != nil {
+			return nil, err
+		}
 		if err := backing.enter(context.Background()); err != nil {
+			backing.releaseDelegate()
 			return nil, err
 		}
 		l = backing.limits
 		owned, err := cloneState(backing.state, l)
 		backing.leave()
 		if err != nil {
+			backing.releaseDelegate()
 			return nil, err
 		}
 		options.ReadOnly = options.ReadOnly || backing.readOnly
@@ -138,6 +145,9 @@ func OpenSessionWithOptions(store Storage, options SessionOptions) (*Session, er
 		core.state, core.readHighWater = owned, owned.HighWater
 	}
 	if e := core.claim(); e != nil {
+		if delegateOwner != nil {
+			delegateOwner.releaseDelegate()
+		}
 		return nil, e
 	}
 	now := options.Now
@@ -145,11 +155,14 @@ func OpenSessionWithOptions(store Storage, options SessionOptions) (*Session, er
 		now = func() int64 { return time.Now().UnixMilli() }
 	}
 	if err := core.enter(context.Background()); err != nil {
+		if delegateOwner != nil {
+			delegateOwner.releaseDelegate()
+		}
 		return nil, err
 	}
 	image := core.state
 	core.leave()
-	s := &Session{store: store, core: core, delegatedStorage: !nativeBackend, readOnly: options.ReadOnly, readImage: image, now: now, line: newSessionLine(), jobs: newSessionLine(), outcomeSlots: make(chan struct{}, 256), done: make(chan struct{}), limits: l, setTimer: options.SetTimer, timerReport: options.OnReport, clockReport: options.OnReport}
+	s := &Session{store: store, core: core, delegateOwner: delegateOwner, delegatedStorage: !nativeBackend, readOnly: options.ReadOnly, readImage: image, now: now, line: newSessionLine(), jobs: newSessionLine(), outcomeSlots: make(chan struct{}, 256), done: make(chan struct{}), limits: l, setTimer: options.SetTimer, timerReport: options.OnReport, clockReport: options.OnReport}
 	if options.Now != nil {
 		s.now = func() int64 {
 			value, err := callClock(options.Now)
@@ -687,6 +700,10 @@ func (s *Session) hasNativeReadImage() bool {
 	return !s.readOnly && (s.delegatedStorage || directSQLiteTaskSnapshot(s.store))
 }
 
+func (s *Session) hasAuthoritativeNativeReadImage() bool {
+	return !s.readOnly && directSQLiteTaskSnapshot(s.store)
+}
+
 // taskSnapshot is an internal view captured while the Session line is owned.
 // Native published payloads are immutable and may be retained by private off-line
 // readers with explicit installation witnesses. Public Snapshot/scans detach
@@ -702,6 +719,13 @@ func (s *Session) taskSnapshotView(ctx context.Context) (Snapshot, bool, error) 
 			state, err := s.guardedStorage().Snapshot(ctx)
 			return state, false, err
 		}
+		highWater, err := s.core.sessionReadAdmission(ctx)
+		if err != nil {
+			return Snapshot{}, false, s.backendResult(ctx, err, false)
+		}
+		image := s.memoryReadImage()
+		image.HighWater = highWater
+		return image, true, nil
 	}
 	if !s.hasNativeReadImage() {
 		state, err := s.guardedStorage().Snapshot(ctx)

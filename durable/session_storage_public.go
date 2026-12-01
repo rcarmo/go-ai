@@ -171,6 +171,11 @@ func (s *Session) closeStorage(ctx context.Context) error {
 	if !s.delegatedStorage {
 		return s.core.close(ctx, true)
 	}
+	if s.delegateOwner != nil {
+		// The public Close method remains authoritative, but Session's cloned
+		// validation core owns the marker that prevented a second opener.
+		s.delegateOwner.releaseDelegate()
+	}
 	err := s.store.Close(ctx)
 	if closeErr := s.core.close(ctx, true); err == nil {
 		err = closeErr
