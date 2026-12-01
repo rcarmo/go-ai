@@ -163,6 +163,13 @@ func canonicalGenerationPrepare(ctx context.Context, task TaskRecord, r *TaskRun
 	if err != nil {
 		return err
 	}
+	// Keep a single admission baseline across Go host callbacks and their
+	// error-receipt fallback. A registry wake may advance the scheduler epoch
+	// while RequestOptions is off-line, but both the callback and fallback
+	// remain one deciding attempt (session.go:424-430).
+	fallbackEpoch := r.admissionEpoch
+	r.fallbackEpoch = &fallbackEpoch
+	defer r.harness.session.taskBookkeeping(func() { r.fallbackEpoch = nil })
 	if state.Model.ID == "" {
 		return canonicalGenerationNoModel(ctx, r, state.Model)
 	}
@@ -276,6 +283,8 @@ func canonicalGenerationPrepare(ctx context.Context, task TaskRecord, r *TaskRun
 				return nil, err
 			}
 		}
+		// The native checkpoint snapshot includes Go MaxTokens/Identity
+		// request-setting extensions; upstream identity remains process-local.
 		checkpoint := JSON{"phase": "request", "attempt": attempt, "model": JSON{"provider": string(state.Model.Provider), "modelId": state.Model.ID}, "thinkingLevel": string(state.ThinkingLevel), "streamOptions": generationStreamOptions(r.harness.resolvedSettings(state.Settings)), "cutoff": cutoff}
 		if compacted != 0 {
 			checkpoint["compacted"] = compacted

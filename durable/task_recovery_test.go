@@ -1833,34 +1833,41 @@ func TestTaskRecoveryOfflineGenerationPreparationFallbackWakeSequence(t *testing
 				case <-time.After(3 * time.Second):
 					t.Fatal("offline fallback admission missing")
 				}
-				if second.runtime == nil || second.runtime.taskID != first.runtime.taskID || second.epoch < first.epoch {
-					t.Fatal("offline fallback lost its task admission", first.epoch, second.epoch)
+				// Go RequestOptions callbacks run at this native task admission. The
+				// fallback must preserve the exact runtime and fallbackEpoch; advancing
+				// either would discard the provisional authority boundary (session.go:424-430).
+				if second.runtime != first.runtime || second.epoch != first.epoch {
+					t.Fatal("offline fallback baseline overwritten", first.epoch, second.epoch)
 				}
 				releaseTaskGate(releaseFallback)
-				var reported error
-				deadline := time.After(3 * time.Second)
-				for reported == nil {
+				var firstReport, fallbackReport error
+				for i, target := range []*error{&firstReport, &fallbackReport} {
 					select {
-					case candidate := <-reports:
-						if errors.Is(candidate, ErrPoisoned) || errors.Is(candidate, failure) {
-							reported = candidate
-						}
-					case <-deadline:
-						t.Fatal("offline fallback cause missing")
+					case *target = <-reports:
+					case <-time.After(3 * time.Second):
+						t.Fatal("offline report sequence missing", i)
 					}
 				}
+				if firstReport == nil || firstReport.Error() != "offline request options rejected" {
+					t.Fatal("offline callback report order/count", firstReport, fallbackReport)
+				}
 				awaitTaskSignal(t, first.runtime.done)
+				select {
+				case extra := <-reports:
+					t.Fatal("offline callback emitted an unexpected third report", extra)
+				default:
+				}
 				if timing == "poison-fallback" {
-					if !errors.Is(reported, ErrPoisoned) {
-						t.Fatal("offline poison replaced", reported)
+					if !errors.Is(fallbackReport, ErrPoisoned) {
+						t.Fatal("offline poison replaced", fallbackReport)
 					}
 					if requests.Load() != 0 || preparations.Load() != 1 {
 						t.Fatal("offline poison self retry")
 					}
 					return
 				}
-				if !errors.Is(reported, failure) {
-					t.Fatal("offline preparation error hid fallback", reported)
+				if !errors.Is(fallbackReport, failure) {
+					t.Fatal("offline preparation error hid fallback", fallbackReport)
 				}
 				if err := h.Close(bg); err != nil {
 					t.Fatal(err)
@@ -6706,14 +6713,19 @@ func TestTaskRecoveryOrderedToolContinuationAdmissionCloseAndLateOwnedWork(t *te
 					if err != nil {
 						t.Fatal(err)
 					}
-					execution := after.Tasks[parent].Execution
+					predecessor := after.Tasks[parent]
+					execution := predecessor.Execution
 					if execution == nil || execution.Native == nil {
-						t.Fatal("late continuation lost native execution", after.Tasks[parent])
+						t.Fatal("late continuation lost native execution", predecessor)
 					}
-					phase, _ := taskCheckpointMap(execution.Native.State.Checkpoint)["phase"].(string)
-					drained := taskHasDecidedOutcome(after.Tasks[parent]) || phase == "terminal" || phase == "tools"
-					if after.Seq != afterLate.Seq+1 || !drained || requests.Load() != 1 || executions.Load() != 1 {
-						t.Fatalf("late ownedconversation work bypassed continuation drain phase=%q status=%s seq=%d/%d requests=%d executions=%d", phase, after.Tasks[parent].Status, after.Seq, afterLate.Seq, requests.Load(), executions.Load())
+					outcome := execution.Native.State.Outcome
+					live := mainEligibilityDoc(t, after, conversation.ID(), "pi.live").Value
+					successor := submissionEntryID(generationObject(live["run"])["taskId"])
+					// Pinned scheduler.ts:2577-2595 holds a terminal predecessor at
+					// completing while ordinary owned work remains. The run itself is
+					// handed to a fresh generation by generation.ts:1316-1322.
+					if predecessor.Status != "completing" || execution.Native.State.Status != "completing" || outcome == nil || outcome.Status != "completed" || outcome.Result == nil || successor == 0 || successor == parent || after.Tasks[successor].Kind != "pi.generation" || after.Seq != afterLate.Seq+1 || requests.Load() != 1 || executions.Load() != 1 {
+						t.Fatalf("late owned conversation did not hold the exact predecessor/successor frame predecessor=%+v successor=%d live=%#v", predecessor, successor, live)
 					}
 					reserved, err := first.scheduler.reservePass(false)
 					if err != nil || len(reserved) != 1 || reserved[0].taskID != late {
@@ -6736,16 +6748,17 @@ func TestTaskRecoveryOrderedToolContinuationAdmissionCloseAndLateOwnedWork(t *te
 					releaseTaskGate(releaseChild)
 					awaitTaskSignal(t, childTerminal)
 					blocked, err := first.scheduler.reservePass(false)
-					// Pinned generation.ts:1316-1322 hands the run to a newly created
-					// generation; the completing predecessor is not the continuation.
+					// scheduler.ts:1976-2058 reserves independently eligible tasks even
+					// while another completing owner has live work; :2577-2595 is the
+					// fence that holds the predecessor, not a fence on its successor.
 					if err != nil || len(blocked) != 1 || requests.Load() != 1 {
 						discardUnstartedTaskReservations(t, first, blocked)
 						t.Fatal("terminal-unreturned ownedhost lost continuation reservation", err)
 					}
-					successor := blocked[0].taskID
-					if successor == parent || after.Tasks[successor].Kind != "pi.generation" {
+					reservedSuccessor := blocked[0].taskID
+					if reservedSuccessor != successor {
 						discardUnstartedTaskReservations(t, first, blocked)
-						t.Fatal("v1.7 handoff did not reserve a fresh generation", successor, parent)
+						t.Fatal("v1.7 handoff did not reserve the live-run successor", reservedSuccessor, successor)
 					}
 					discardUnstartedTaskReservations(t, first, blocked)
 					releaseTaskGate(returnChild)
