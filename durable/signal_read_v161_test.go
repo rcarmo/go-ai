@@ -98,7 +98,7 @@ func TestV161SignalReadKeepsLegacyMemosAndDetachedValues(t *testing.T) {
 	id := createPublicTask(t, h, def, nil, TaskOptions{Ownership: TaskOwnership{Kind: "conversation"}})
 	delivered := JSON{"detail": JSON{"text": "untouched"}}
 	result, err := h.Commit(ctx, func(tx *Tx) (any, error) {
-		return tx.signals(SignalDelivery{id, token, "null", nil}, SignalDelivery{id, token, "object", delivered})
+		return tx.Signals(SignalDelivery{id, token, "null", nil}, SignalDelivery{id, token, "object", delivered})
 	})
 	if results, ok := result.([]SignalResult); err != nil || !ok || len(results) != 2 || results[0] != SignalDelivered || results[1] != SignalDelivered {
 		t.Fatal("could not deliver exact legacy memos", result, err)
