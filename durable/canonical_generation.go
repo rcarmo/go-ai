@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	goai "github.com/rcarmo/go-ai"
-	"strings"
 	"sync"
 )
 
@@ -118,7 +117,7 @@ func canonicalGenerationFail(ctx context.Context, r *TaskRuntime, reason, messag
 		// Host preparation/dispatch callback failures leave an error receipt.
 		// Upstream model_error, compaction, cut-off and nothing_to_answer paths
 		// commit their own receipts (or none) before failing the run.
-		appendReceipt := reason == "invalid_preparation" || reason == "request_options_unavailable" || reason == "model_unavailable" && !strings.HasPrefix(message, "Model ")
+		appendReceipt := reason == "invalid_preparation" || reason == "request_options_unavailable" || reason == "model_unavailable"
 		if appendReceipt {
 			if _, err := canonicalAppendAssistant(tx, r.conversation, errorReceipt(reason)); err != nil {
 				return nil, err
@@ -333,8 +332,7 @@ func canonicalGenerationRequest(ctx context.Context, task TaskRecord, r *TaskRun
 		return canonicalGenerationFail(ctx, r, "model_unavailable", "model_unavailable")
 	}
 	if model == nil {
-		message := fmt.Sprintf("Model %s/%s is not available", ref.Provider, ref.ID)
-		return canonicalGenerationFail(ctx, r, "model_unavailable", message)
+		return canonicalGenerationNoModel(ctx, r, ref)
 	}
 	if err := r.commitProgress(ctx, func(tx *Tx, _ TaskRecord) (*TaskState, error) {
 		doc, live, err := canonicalGenerationLive(tx, r)
@@ -612,7 +610,7 @@ func canonicalGenerationInterrupted(ctx context.Context, r *TaskRuntime, cp JSON
 			// has no retry left; an interrupted poll must not leave it running.
 			canonicalGenerationCancelDeferred(ctx, r, cp)
 		}
-		return canonicalGenerationFail(ctx, r, "interrupted", message)
+		return canonicalGenerationFail(ctx, r, "interrupted", message, true)
 	}
 	now, err := r.Now()
 	if err != nil {
