@@ -369,6 +369,51 @@ func TestStorageIncompleteLegacyMirrorRepairsFromNativeState(t *testing.T) {
 	assertCompatibleMirrorDocument(t, store, 2)
 }
 
+func TestStorageLegacyRepairSkipsUnrepresentableSubmission(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "unrepresentable-submission.sqlite")
+	store, err := OpenSQLite(path, SQLiteOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result, err := store.Commit(bg, [][]StorageWrite{{{Type: "conversation", Value: Conversation{ID: 1}}}}, nil); err != nil || result.Stored != 1 || result.Refused != nil {
+		t.Fatal(result, err)
+	}
+	frame, err := encodeBounded(commitRecord{Seq: 2, Writes: []Write{{Op: "put-submission", Submission: &Submission{ID: 2, Conversation: 1, Type: "write", Status: "done", Value: JSON{"result": true}}}}}, store.limits, store.limits.MaxFramePayloadBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.exec("INSERT INTO frames(ordinal,kind,highwater,payload) VALUES(?,?,?,?)", store.ordinal+1, 2, 2, frame); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.exec(`DROP TABLE "durable_schema"`); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(bg); err != nil {
+		t.Fatal(err)
+	}
+
+	store, err = OpenSQLite(path, SQLiteOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close(bg)
+	state, err := store.Snapshot(bg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := state.Submissions[2]; got.ID != 2 || got.Type != "write" || got.Status != "done" || !equalJSONValue(got.Value, JSON{"result": true}) {
+		t.Fatal(got)
+	}
+	var mirrored int
+	if err := store.db.QueryRowContext(bg, `SELECT count(*) FROM "submissions" WHERE id=2`).Scan(&mirrored); err != nil || mirrored != 0 {
+		t.Fatalf("incompatible legacy submission mirrored=%d err=%v", mirrored, err)
+	}
+	result, err := store.Commit(bg, [][]StorageWrite{{{Type: "entry", Value: Entry{ID: 3, Conversation: 1, Kind: "note"}}}}, nil)
+	if err != nil || result.Stored != 1 || result.Refused != nil {
+		t.Fatal(result, err)
+	}
+}
+
 func TestStorageLegacyCompatibilityReopenKeepsMirror(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "old-compat.sqlite")
 	store, err := OpenSQLite(path, SQLiteOptions{})

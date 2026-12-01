@@ -84,6 +84,12 @@ func (s *SQLiteStorage) repairNativeCompatibilityMirror() error {
 	}
 	for _, id := range idsOf(s.state.Submissions) {
 		r := publicSubmission(s.state.Submissions[id])
+		// Historical native frames predate some public SubmissionRecord field
+		// invariants. A compatibility mirror must not invent missing lifecycle
+		// fields; skip such rows while preserving the authoritative native record.
+		if err := r.validateWire(); err != nil {
+			continue
+		}
 		raw, err := upstreamJSON(r)
 		if err != nil {
 			return s.rollbackUpstream(err)
