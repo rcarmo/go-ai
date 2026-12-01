@@ -114,6 +114,10 @@ func generationStreamOptions(settings RequestSettings) JSON {
 	if settings.Temperature != nil {
 		out["temperature"] = *settings.Temperature
 	}
+	// Go-specific committed request-setting extensions. Pinned upstream
+	// harness/types.ts:651-665 does not persist these fields, and identity is
+	// supplied process-locally by harness.ts:196-204. The native port pins
+	// them so a reopened host can reproduce deterministic request options.
 	if settings.MaxTokens != nil {
 		out["maxTokens"] = *settings.MaxTokens
 	}
