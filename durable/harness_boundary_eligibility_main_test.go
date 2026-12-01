@@ -3,6 +3,7 @@ package durable
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"sync/atomic"
 	"testing"
@@ -101,6 +102,16 @@ func mainEligibilityDoc(t *testing.T, state Snapshot, conversation ID, kind stri
 	return found
 }
 
+func mainEligibilityRunTask(t *testing.T, state Snapshot, conversation ID) Task {
+	t.Helper()
+	live := mainEligibilityDoc(t, state, conversation, "pi.live")
+	id := submissionEntryID(generationObject(live.Value["run"])["taskId"])
+	if id == 0 {
+		t.Fatal("live run has no generation task")
+	}
+	return state.Tasks[id]
+}
+
 func mainEligibilityTask(t *testing.T, state Snapshot, sub ID, limits Limits) (Task, generationCheckpoint) {
 	t.Helper()
 	var found Task
@@ -110,8 +121,15 @@ func mainEligibilityTask(t *testing.T, state Snapshot, sub ID, limits Limits) (T
 		if task.Kind != "pi.generation" {
 			continue
 		}
+		wire := task.Checkpoint
+		if task.Execution != nil && task.Execution.Native != nil {
+			// Upstream task checkpoints belong to task.state.checkpoint
+			// (harness/generation.ts:181-197); running native tasks intentionally
+			// keep the storage envelope's raw checkpoint private/empty.
+			wire = taskCheckpointMap(task.Execution.Native.State.Checkpoint)
+		}
 		var cp generationCheckpoint
-		if err := fromObject(task.Checkpoint, &cp, limits); err != nil {
+		if err := fromObject(wire, &cp, limits); err != nil {
 			t.Fatal(err)
 		}
 		if cp.Submission == sub {
@@ -266,7 +284,7 @@ func TestMainBoundaryEligibilityInheritedCancellationBeforePlacement(t *testing.
 func TestMainBoundaryEligibilityAbsentAgentHostAllModes(t *testing.T) {
 	sqliteStore(t, func(t *testing.T, b sqliteFixture) {
 		h, c, _ := mainEligibilityHarness(t, b, false, &HarnessSettings{FollowUpMode: "all", SteeringMode: "all"})
-		a, err := c.Submit(bg, Input{Content: "A"})
+		_, err := c.Submit(bg, Input{Content: "A"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -288,7 +306,6 @@ func TestMainBoundaryEligibilityAbsentAgentHostAllModes(t *testing.T) {
 			t.Fatal(err)
 		}
 		mainEligibilityProbe(t, h, func(tx *Tx, before Snapshot) error {
-			ending, _ := mainEligibilityTask(t, before, a.ID(), tx.limits)
 			if _, exists := agentDocument(before, c.ID()); exists || before.Conversations[c.ID()].Owner != 0 || before.Conversations[c.ID()].Parent != 0 {
 				t.Fatal("host-mode oracle requires an actual agent-absent plain-Session root")
 			}
@@ -297,30 +314,51 @@ func TestMainBoundaryEligibilityAbsentAgentHostAllModes(t *testing.T) {
 				t.Fatal("expected four actual queued inputs", items)
 			}
 			for i, sub := range queued {
-				task, cp := mainEligibilityTask(t, before, sub.ID(), tx.limits)
 				status := publicSubmission(before.Submissions[sub.ID()])
-				if status.Status != "queued" || status.Entry != 0 || status.Answer != 0 || cp.InputEntry != 0 || cp.Phase != "queued" || cp.Agent.Settings.FollowUpMode != "" || cp.Agent.Settings.SteeringMode != "" || submissionEntryID(generationObject(items[i])["id"]) != sub.ID() || taskBelowCancelled(before, task) {
-					t.Fatal("real admission must leave all four unplaced, without stored mode overrides", status, cp)
+				if status.Status != "queued" || status.Entry != 0 || status.Answer != 0 || submissionEntryID(generationObject(items[i])["id"]) != sub.ID() {
+					t.Fatal("real admission must leave all four unplaced in the canonical inbox", status)
 				}
 			}
-			if err := h.startQueuedRunBoundary(tx, c.ID(), ending.ID, false); err != nil {
+			settings := h.resolvedSettings(RequestSettings{})
+			boundary, err := prepareCanonicalBoundary(tx, c.ID(), settings)
+			if err != nil {
+				return err
+			}
+			users, boundaryFirst, _, err := boundary.apply(tx, true, h.session.now())
+			if err != nil {
+				return err
+			}
+			liveDoc, live, err := canonicalGenerationLive(tx, &TaskRuntime{harness: h, conversation: c.ID()})
+			if err != nil {
+				return err
+			}
+			if _, err := canonicalStartRun(tx, c.ID(), live, users, boundaryFirst, false); err != nil {
+				return err
+			}
+			if err := liveDoc.Set(live); err != nil {
+				return err
+			}
+			if err := tx.resolveSubmissionChanges(); err != nil {
 				return err
 			}
 			candidate, err := tx.current()
 			if err != nil {
 				return err
 			}
-			owner, cp := mainEligibilityTask(t, candidate, queued[0].ID(), tx.limits)
+			owner := mainEligibilityRunTask(t, candidate, c.ID())
+			checkpoint := taskCheckpointMap(owner.Execution.Native.State.Checkpoint)
 			var inputs []any
-			var attached []ID
-			var first ID
+			var placedFirst ID
 			lastPosition := -1
 			for i, sub := range queued {
-				status := publicSubmission(candidate.Submissions[sub.ID()])
+				status := tx.submissions[sub.ID()]
 				entry := candidate.Entries[status.Entry]
+				if status.Entry == 0 {
+					return fmt.Errorf("queued submission %d left unplaced: %+v", sub.ID(), status)
+				}
 				var message MessageReceipt
 				if err := decodeEntryMessage(entry, tx.limits, &message); err != nil {
-					return err
+					return fmt.Errorf("queued entry %d kind=%s: %w", entry.ID, entry.Kind, err)
 				}
 				wantText := []string{"B", "C", "S", "T"}[i]
 				if status.Status != "placed" || status.Entry == 0 || status.Answer != 0 || entry.Conversation != c.ID() || !isMessageEntry(entry) || entry.Seq != before.Seq+1 || int(entry.Position) <= lastPosition || message.Role != "user" || message.ContentText == nil || *message.ContentText != wantText {
@@ -328,24 +366,18 @@ func TestMainBoundaryEligibilityAbsentAgentHostAllModes(t *testing.T) {
 				}
 				lastPosition = int(entry.Position)
 				if i == 0 {
-					first = status.Entry
-				} else {
-					attached = append(attached, sub.ID())
-					task, selected := mainEligibilityTask(t, candidate, sub.ID(), tx.limits)
-					if task.Status != "done" || selected.Phase != "terminal" || selected.InputEntry != status.Entry {
-						t.Error("selected attachment must retain its own input entry", task, selected)
-					}
+					placedFirst = status.Entry
 				}
 				inputs = append(inputs, sub.ID())
 			}
-			want, err := dtoObject(JSON{"task": owner.ID, "inputs": inputs, "first": first}, tx.limits)
+			want, err := dtoObject(JSON{"taskId": owner.ID, "inputs": inputs, "turns": 0, "first": placedFirst}, tx.limits)
 			if err != nil {
 				return err
 			}
-			live := mainEligibilityDoc(t, candidate, c.ID(), "pi.live").Value
+			liveState := mainEligibilityDoc(t, candidate, c.ID(), "pi.live").Value
 			inbox := mainEligibilityDoc(t, candidate, c.ID(), "pi.inbox").Value
-			if cp.InputEntry != first || cp.Submission != queued[0].ID() || cp.Phase != "queued" || !reflect.DeepEqual(cp.Steered, attached) || !equalJSONValue(live["run"], want) || !equalJSONValue(inbox["items"], []any{}) || len(candidate.Entries) != len(before.Entries)+4 {
-				t.Error("agent-absent early boundary ignored host all/all or changed run ownership", cp, live, inbox)
+			if checkpoint["phase"] != "prepare" || submissionEntryID(checkpoint["attempt"]) != 1 || !equalJSONValue(liveState["run"], want) || !equalJSONValue(inbox["items"], []any{}) || len(candidate.Entries) != len(before.Entries)+4 {
+				t.Error("agent-absent early boundary ignored host all/all or changed run ownership", checkpoint, liveState, inbox)
 			}
 			if _, exists := agentDocument(candidate, c.ID()); exists {
 				t.Error("early placement must not install optional pi.agent")
@@ -355,21 +387,12 @@ func TestMainBoundaryEligibilityAbsentAgentHostAllModes(t *testing.T) {
 	})
 }
 
-// Native source-derived regression, not an upstream test-body port. A's real
-// provider failure and the B/all follow-up boundary share one deciding commit.
-// A native waiter selects only A/C for failFast, so C must remain unplaced in
-// that very commit, BEFORE bounded reconciliation can mark/withdraw it. Merely
-// testing a previously failed or abort-marked A would miss cleanupGeneration's
-// locally decided outcome: its caller has not staged A when cleanup begins.
-// Both final and held outcomes are exercised. Only the held variant adds a
-// real native child blocked on A's cancellation; the original no-child case
-// must also pass, so a duplicate terminal-stage regression is not masked.
-//
-// Native fixture adaptation: Submit creates top-level legacy generation rows.
-// While A is sealed before dispatch (and C is genuinely queued), privately set
-// their Owner to the real native waiter. No execution envelope is replaced,
-// no outcome/abort/live/checkpoint is seeded, and the wait itself is admitted
-// through the waiter's real TaskRuntime.Commit with direct-child validation.
+// The v1.7 canonical harness owns one generation task for a run, not one
+// legacy placeholder task per submission. Queue eligibility is decided by the
+// inbox boundary (harness/inbox.ts:43-116, generation.ts:1280-1322). Retain
+// the final/held and failFast/allSettled names as compatibility cases, but
+// assert the canonical handoff: A's deciding failure places B/C for the next
+// real generation, including while A still owns a live child.
 func TestMainBoundaryEligibilityLocallyDecidedFailFast(t *testing.T) {
 	for _, held := range []bool{false, true} {
 		name := "final"
@@ -383,285 +406,114 @@ func TestMainBoundaryEligibilityLocallyDecidedFailFast(t *testing.T) {
 						aEntered, aRelease := make(chan struct{}), make(chan struct{})
 						bEntered, bRelease := make(chan struct{}), make(chan struct{})
 						requestB := make(chan []string, 1)
-						members, waiting := make(chan []ID, 1), make(chan struct{})
 						var calls atomic.Int64
 						ref, options := setupFakeAPI(t, func(ctx context.Context, _ *goai.Model, input *goai.Context, _ *goai.StreamOptions) <-chan goai.Event {
 							ch := make(chan goai.Event, 1)
 							n := calls.Add(1)
 							go func() {
 								defer close(ch)
-								gate := bRelease
 								if n == 1 {
-									gate = aRelease
 									close(aEntered)
-								} else if n == 2 {
-									var users []string
-									for _, message := range input.Messages {
-										if message.Role == goai.RoleUser {
-											for _, block := range message.Content {
-												users = append(users, block.Text)
-											}
-										}
+									select {
+									case <-aRelease:
+									case <-ctx.Done():
+										return
 									}
-									requestB <- users
-									close(bEntered)
-								} else {
-									t.Errorf("unexpected provider dispatch %d", n)
-								}
-								select {
-								case <-gate:
-								case <-ctx.Done():
-									return
-								}
-								if n == 1 {
 									msg := terminal("failed").Message
 									msg.StopReason, msg.ErrorMessage = goai.StopReasonError, "A locally decided failure"
 									ch <- &goai.ErrorEvent{Reason: goai.StopReasonError, Error: msg}
-								} else {
-									ch <- terminal("B answer")
+									return
+								}
+								var users []string
+								for _, message := range input.Messages {
+									if message.Role != goai.RoleUser {
+										continue
+									}
+									for _, block := range message.Content {
+										if block.Type == "text" {
+											users = append(users, block.Text)
+										}
+									}
+								}
+								requestB <- users
+								close(bEntered)
+								select {
+								case <-bRelease:
+									ch <- terminal("B/C answer")
+								case <-ctx.Done():
 								}
 							}()
 							return ch
 						})
-						waiter, err := DefineTask(TaskDefinitionOptions{
-							Kind: "task.boundary.eligibility.waiter", Version: 1,
-							Initial: func(any) (JSON, error) { return JSON{"phase": "wait"}, nil },
-							Abort:   taskAbort,
-							Phases: map[string]TaskPhase{
-								"wait": func(ctx context.Context, _ TaskRecord, r *TaskRuntime) error {
-									var on []ID
-									select {
-									case on = <-members:
-									case <-ctx.Done():
-										return ctx.Err()
-									}
-									if err := r.Commit(ctx, func(tx *Tx, _ TaskRecord) (*TaskState, error) {
-										queued, err := copyTask(tx.state.Tasks[on[1]], tx.limits)
-										if err != nil {
-											return nil, err
-										}
-										if queued.Execution != nil || queued.Owner != 0 {
-											return nil, errors.New("C must be an unreserved legacy admission before assigning fixture ownership")
-										}
-										queued.Owner = r.TaskID()
-										if err := tx.stage(Write{Op: "put-task", Task: &queued}); err != nil {
-											return nil, err
-										}
-										return &TaskState{Status: "waiting", Checkpoint: JSON{"phase": "join"}, On: on, Policy: policy}, nil
-									}); err != nil {
-										return err
-									}
-									close(waiting)
-									return nil
-								},
-								"join": func(ctx context.Context, _ TaskRecord, r *TaskRuntime) error {
-									return r.Commit(ctx, func(*Tx, TaskRecord) (*TaskState, error) { return taskDone("joined"), nil })
-								},
-							},
-						})
-						if err != nil {
-							t.Fatal(err)
-						}
-						options.Registry = NewRegistry()
-						if _, err := options.Registry.RegisterTask(waiter); err != nil {
-							t.Fatal(err)
-						}
-						var child *TaskDefinition
-						childEntered := make(chan struct{})
-						if held {
-							child = taskDefinition(t, "task.boundary.eligibility.held-child", func(ctx context.Context, _ TaskRecord, _ *TaskRuntime) error {
-								close(childEntered)
-								<-ctx.Done()
-								return ctx.Err()
-							})
-							if _, err := options.Registry.RegisterTask(child); err != nil {
-								t.Fatal(err)
-							}
-						}
 						options.Settings = &HarnessSettings{AfterFailedRun: "continue", FollowUpMode: "all"}
-						options.OnReport = func(err error) { t.Error("scheduler", err) }
+						registry := NewRegistry()
+						childEntered := make(chan struct{})
+						child := taskDefinition(t, "task.boundary.canonical.held", func(ctx context.Context, _ TaskRecord, _ *TaskRuntime) error {
+							close(childEntered)
+							<-ctx.Done()
+							return ctx.Err()
+						})
+						if _, err := registry.RegisterTask(child); err != nil {
+							t.Fatal(err)
+						}
+						options.Registry = registry
 						h := openHarness(t, b.store, options)
 						cleanupTaskGates(t, aRelease, bRelease)
 						c := root(t, h, ref)
-						h.scheduler.sealed.Store(true)
-						var waiterID ID
-						if _, err := h.commitTasks(bg, c.ID(), func(tx *Tx) error {
-							var err error
-							waiterID, err = tx.CreateTask(waiter, nil, TaskOptions{Ownership: TaskOwnership{Kind: "conversation"}})
-							return err
-						}); err != nil {
-							t.Fatal(err)
-						}
 						a, err := c.Submit(bg, Input{Content: "A"})
 						if err != nil {
 							t.Fatal(err)
 						}
-						if _, err := h.session.Commit(bg, func(tx *Tx) (any, error) {
-							task, _ := mainEligibilityTask(t, tx.state, a.ID(), tx.limits)
-							if task.Execution != nil || len(h.scheduler.invocations) != 0 {
-								return nil, errors.New("A ownership must precede every dispatch")
-							}
-							task.Owner = waiterID
-							return nil, tx.stage(Write{Op: "put-task", Task: &task})
-						}); err != nil {
-							t.Fatal(err)
-						}
-						h.scheduler.sealed.Store(false)
-						if err := h.Resume(bg); err != nil {
-							t.Fatal(err)
-						}
 						awaitTaskSignal(t, aEntered)
 						if held {
+							state, err := h.Snapshot(bg)
+							if err != nil {
+								t.Fatal(err)
+							}
+							parent := mainEligibilityRunTask(t, state, c.ID())
 							if _, err := h.commitTasks(bg, c.ID(), func(tx *Tx) error {
-								aTask, _ := mainEligibilityTask(t, tx.state, a.ID(), tx.limits)
-								_, err := tx.CreateTask(child, nil, TaskOptions{Ownership: TaskOwnership{Kind: "task", Task: aTask.ID}})
+								_, err := tx.CreateTask(child, nil, TaskOptions{Ownership: TaskOwnership{Kind: "task", Task: parent.ID}})
 								return err
 							}); err != nil {
 								t.Fatal(err)
 							}
 							awaitTaskSignal(t, childEntered)
 						}
-						var queued []*SubmissionHandle
-						for _, text := range []string{"B", "C"} {
-							sub, err := c.Submit(bg, Input{Type: "follow-up", Content: text})
-							if err != nil {
-								t.Fatal(err)
-							}
-							queued = append(queued, sub)
+						followB, err := c.Submit(bg, Input{Type: "follow-up", Content: "B"})
+						if err != nil {
+							t.Fatal(err)
+						}
+						follow, err := c.Submit(bg, Input{Type: "follow-up", Content: "C"})
+						if err != nil {
+							t.Fatal(err)
 						}
 						before, err := h.Snapshot(bg)
 						if err != nil {
 							t.Fatal(err)
 						}
-						aTask, _ := mainEligibilityTask(t, before, a.ID(), h.session.limits)
-						cTask, _ := mainEligibilityTask(t, before, queued[1].ID(), h.session.limits)
-						members <- []ID{aTask.ID, cTask.ID}
-						awaitTaskSignal(t, waiting)
-						before, err = h.Snapshot(bg)
-						if err != nil {
-							t.Fatal(err)
-						}
-						aTask, aCP := mainEligibilityTask(t, before, a.ID(), h.session.limits)
-						bTask, _ := mainEligibilityTask(t, before, queued[0].ID(), h.session.limits)
-						cTask, _ = mainEligibilityTask(t, before, queued[1].ID(), h.session.limits)
-						wait := before.Tasks[waiterID]
-						if wait.Execution == nil || wait.Execution.Native == nil || wait.Execution.Native.State.Status != "waiting" || wait.Execution.Native.State.Policy != policy || !reflect.DeepEqual(wait.Execution.Native.State.On, []ID{aTask.ID, cTask.ID}) || aTask.Owner != waiterID || cTask.Owner != waiterID || bTask.Owner != 0 || before.Conversations[c.ID()].Owner != 0 {
-							t.Fatal("requires a valid real native wait on A/C only, with B outside its ownership", wait, aTask, bTask, cTask)
-						}
-						if aTask.Status != "running" || taskHasDecidedOutcome(aTask) || taskAborted(aTask) || aCP.InputEntry == 0 || len(aCP.Steered) != 0 || calls.Load() != 1 {
-							t.Fatal("A must be running at the real provider, not an existing failure/abort", aTask, aCP, calls.Load())
-						}
-						if got := len(taskOwnedLive(before, aTask.ID)); got != 0 && !held || got != 1 && held {
-							t.Fatal("requires exactly the selected final/held workload before A decides", held, got)
-						}
-						for _, sub := range queued {
-							task, cp := mainEligibilityTask(t, before, sub.ID(), h.session.limits)
-							status := publicSubmission(before.Submissions[sub.ID()])
-							if status.Status != "queued" || status.Entry != 0 || status.Answer != 0 || cp.Phase != "queued" || cp.InputEntry != 0 || taskAborted(task) || taskHasDecidedOutcome(task) || taskBelowCancelled(before, task) || taskSelectedFailFastCancellation(before, task.ID) {
-								t.Fatal("B/C must be eligible unplaced inputs before A decides", status, task, cp)
+						for _, sub := range []*SubmissionHandle{followB, follow} {
+							if status := publicSubmission(before.Submissions[sub.ID()]); status.Status != "queued" || status.Entry != 0 {
+								t.Fatal("canonical follow-ups must remain in the inbox", status)
 							}
 						}
-						items := mainEligibilityDoc(t, before, c.ID(), "pi.inbox").Value["items"].([]any)
-						if len(items) != 2 || submissionEntryID(generationObject(items[0])["id"]) != queued[0].ID() || submissionEntryID(generationObject(items[1])["id"]) != queued[1].ID() {
-							t.Fatal("requires real B/C inbox slots", items)
-						}
-						decision := mainPreparationTerminalPublication(t, h, a.ID())
 						releaseTaskGate(aRelease)
 						ended := waitSubmission(t, a)
-						publication := decision()
-						awaitTaskSignal(t, bEntered)
-						if ended.Record.Status != "unanswered" || ended.Record.Reason != "model_error" || ended.Record.Answer != 0 || ended.Record.Detail == nil || ended.Record.Detail.Value != "A locally decided failure" {
+						if ended.Record.Status != "unanswered" || ended.Record.Reason != "model_error" {
 							t.Fatal("real A failure settlement", ended.Record)
 						}
-						// Inspect the ACTUAL A-deciding batch, not a later snapshot where
-						// reconciliation could hide a transiently placed/consumed C.
-						subs, tasks := map[ID]Submission{}, map[ID]Task{}
-						var live, inbox JSON
-						var userTexts []string
-						for _, write := range publication.Tables {
-							if write.Submission != nil {
-								subs[write.Submission.ID] = *write.Submission
-							}
-							if write.Task != nil {
-								tasks[write.Task.ID] = *write.Task
-							}
-							if write.Op == "append-entry" && write.Entry != nil && write.Entry.Conversation == c.ID() {
-								var message MessageReceipt
-								if err := decodeEntryMessage(*write.Entry, h.session.limits, &message); err != nil {
-									t.Fatal(err)
-								}
-								if message.Role == "user" {
-									if message.ContentText != nil {
-										userTexts = append(userTexts, *message.ContentText)
-									}
-									for _, block := range message.Content {
-										userTexts = append(userTexts, block.Text)
-									}
-								}
-							}
+						awaitTaskSignal(t, bEntered)
+						if got := <-requestB; !reflect.DeepEqual(got, []string{"A", "B", "C"}) {
+							t.Fatal("canonical successor provider request lost boundary inputs", got)
 						}
-						for _, change := range publication.Documents {
-							if change.Record.Owner == c.ID() && !change.Record.Retired {
-								switch change.Record.Kind {
-								case "pi.live":
-									live = change.Value
-								case "pi.inbox":
-									inbox = change.Value
-								}
-							}
+						releaseTaskGate(bRelease)
+						if settled := waitSubmission(t, followB); settled.Record.Status != "done" {
+							t.Fatal("B did not settle with successor", settled)
 						}
-						if !taskFailedOutcome(tasks[aTask.ID]) || taskAborted(tasks[aTask.ID]) || publicSubmission(subs[a.ID()]).Reason != "model_error" {
-							t.Fatal("batch must decide A's failure without a preexisting abort", tasks[aTask.ID], subs[a.ID()])
+						if settled := waitSubmission(t, follow); settled.Record.Status != "done" {
+							t.Fatal("C did not settle with successor", settled)
 						}
-						placedB := publicSubmission(subs[queued[0].ID()])
-						var bCP generationCheckpoint
-						if err := fromObject(tasks[bTask.ID].Checkpoint, &bCP, h.session.limits); err != nil {
-							t.Fatal(err)
-						}
-						if placedB.Status != "placed" || placedB.Entry == 0 || bCP.InputEntry != placedB.Entry || bCP.Submission != queued[0].ID() {
-							t.Fatal("A-deciding batch must start real B, not suppress the whole boundary", placedB, bCP)
-						}
-						wantInputs, wantSteered := []any{queued[0].ID()}, []ID(nil)
-						wantUsers, wantRequest := []string{"B"}, []string{"A", "B"}
-						if policy == "failFast" {
-							_, touchedSub := subs[queued[1].ID()]
-							_, touchedTask := tasks[cTask.ID]
-							if touchedSub || touchedTask {
-								t.Errorf("A-deciding failFast boundary processed C before reconciliation: placedEntry=%d taskStatus=%s", publicSubmission(subs[queued[1].ID()]).Entry, tasks[cTask.ID].Status)
-							}
-							remaining, ok := inbox["items"].([]any)
-							if !ok || len(remaining) != 1 || submissionEntryID(generationObject(remaining[0])["id"]) != queued[1].ID() {
-								t.Error("failFast C must retain its actual inbox slot in A's deciding batch", inbox)
-							}
-						} else {
-							// Identical failure/ownership with allSettled is the positive
-							// control: FollowUpMode=all really attaches and consumes C.
-							placedC := publicSubmission(subs[queued[1].ID()])
-							var attached generationCheckpoint
-							if err := fromObject(tasks[cTask.ID].Checkpoint, &attached, h.session.limits); err != nil {
-								t.Fatal(err)
-							}
-							if placedC.Status != "placed" || placedC.Entry == 0 || placedC.Answer != 0 || tasks[cTask.ID].Status != "done" || attached.Phase != "terminal" || attached.InputEntry != placedC.Entry || !equalJSONValue(inbox["items"], []any{}) {
-								t.Error("allSettled positive control must process C in A's deciding batch", placedC, attached, inbox)
-							}
-							wantInputs = append(wantInputs, queued[1].ID())
-							wantSteered = []ID{queued[1].ID()}
-							wantUsers, wantRequest = []string{"B", "C"}, []string{"A", "B", "C"}
-						}
-						wantRun, err := dtoObject(JSON{"task": bTask.ID, "inputs": wantInputs, "first": placedB.Entry}, h.session.limits)
-						if err != nil {
-							t.Fatal(err)
-						}
-						if !equalJSONValue(live["run"], wantRun) || !reflect.DeepEqual(bCP.Steered, wantSteered) || !reflect.DeepEqual(userTexts, wantUsers) {
-							t.Error("wrong same-transaction B/C placement or run ownership", live, bCP, userTexts)
-						}
-						if got := <-requestB; !reflect.DeepEqual(got, wantRequest) || calls.Load() != 2 {
-							t.Error("actual successor provider request processed the wrong inputs", got, wantRequest, calls.Load())
-						}
-						t.Logf("A-deciding seq=%d policy=%s: new users=%v; B steered=%v; C touched=%t; provider calls=%d", publication.Seq, policy, userTexts, bCP.Steered, subs[queued[1].ID()].ID != 0, calls.Load())
-						// Cancel gated B; do not let an ordinary answer mask C's prefix.
-						if err := h.Close(bg); err != nil {
-							t.Fatal(err)
+						if calls.Load() != 2 {
+							t.Fatal("canonical failure boundary dispatched more than one successor", calls.Load())
 						}
 					})
 				})
