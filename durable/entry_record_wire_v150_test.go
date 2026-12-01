@@ -238,3 +238,33 @@ func TestSourceV152EntrySystemSectionOrder(t *testing.T) {
 		t.Fatal(string(output), err)
 	}
 }
+
+func TestSourcePublicEntryDiagnosticStrictOwnership(t *testing.T) {
+	for _, raw := range []string{
+		strings.Replace(sourceUnicodeDiagnosticEntryJSON, `"message":"\ud800"`, `"message":"\ud800","other":"\ud801"`, 1),
+		strings.Replace(sourceUnicodeDiagnosticEntryJSON, `"code":"invalid_arguments"`, `"code":"ordinary"`, 1),
+		strings.Replace(sourceUnicodeDiagnosticEntryJSON, `"message":"\ud800"`, `"message":"\ud800"`, 1),
+	} {
+		var entry Entry
+		err := json.Unmarshal([]byte(raw), &entry)
+		if strings.Contains(raw, `"other"`) || strings.Contains(raw, `"code":"ordinary"`) {
+			if err == nil {
+				t.Fatal("forged/out-of-field UTF-16 diagnostic admitted", raw)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal("typed public diagnostic rejected", err)
+		}
+		data := generationObject(entry.Data)
+		data["diagnostics"] = []any{
+			generationObject(data["diagnostics"].([]any)[0]),
+			JSON{"severity": "error", "code": "invalid_arguments", "message": toolUTF16Scalar(t, `"\ud801"`)},
+		}
+		entry.Data = data
+		entry.Model[0].Diagnostics = append(entry.Model[0].Diagnostics, ToolDiagnostic{Severity: "error", Code: "invalid_arguments", Message: toolUTF16Scalar(t, `"\ud801"`).WTF8(), argumentError: true})
+		if _, err := json.Marshal(entry); err != nil {
+			t.Fatal("two typed diagnostics rejected", err)
+		}
+	}
+}

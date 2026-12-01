@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	goai "github.com/rcarmo/go-ai"
-	"github.com/rcarmo/go-ai/internal/jsonparse"
 )
 
 // EntryDefinition narrows by kind only; it owns no executable callback or schema.
@@ -142,6 +141,11 @@ func copyMessages(messages []MessageReceipt, l Limits) ([]MessageReceipt, error)
 	return owned, nil
 }
 func copyEntry(v Entry, l Limits) (Entry, error) {
+	// Public diagnostic data may mirror invalid UTF-16 only for matching
+	// typed invalid-arguments receipt fields. Normalize that qualified mirror
+	// before generic strict JSON ownership; arbitrary pi.tool-result data stays
+	// ordinary JSON and is rejected.
+	v = nativeEntryDiagnosticData(v)
 	var value JSON
 	var e error
 	if v.Value != nil {
@@ -156,15 +160,7 @@ func copyEntry(v Entry, l Limits) (Entry, error) {
 	}
 	v.Value = value
 	if v.HasData {
-		if v.Kind == toolResultEntryKind {
-			data, encodeErr := encodeBounded(sourceToolArguments{v.Data}, l, l.MaxDocumentBytes)
-			if encodeErr != nil {
-				return Entry{}, encodeErr
-			}
-			v.Data, e = jsonparse.ParseJSONValue(string(data), true)
-		} else {
-			v.Data, e = ownJSONValue(v.Data, l)
-		}
+		v.Data, e = ownJSONValue(v.Data, l)
 		if e != nil {
 			return Entry{}, e
 		}
