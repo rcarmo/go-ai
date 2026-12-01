@@ -163,15 +163,18 @@ func TestM1bTerminalAndExplicitUnsupported(t *testing.T) {
 					ch <- &goai.DoneEvent{}
 				case "duplicate":
 					// Pinned pi-ai event-stream.ts:42-52 is terminal after the first
-					// completion and ignores later pushes; exercise a misbehaving source.
+					// completion and ignores later pushes. Use distinct payloads so the
+					// assertion proves which terminal won.
 					ch <- m
-					ch <- m
+					ch <- terminal("ignored second terminal")
 				case "tool":
 					m.Message.StopReason = goai.StopReasonToolUse
 					m.Message.Content = []goai.ContentBlock{{Type: "toolCall", ID: "call", Name: "danger"}}
 					ch <- m
 				case "deferred":
 					m.Message.StopReason = goai.StopReasonDeferred
+					// Upstream generation.ts:841-845 defaults an absent poll interval;
+					// set a short explicit value only to keep this fixture bounded.
 					m.Message.Deferred = &goai.DeferredHandle{ID: "SECRET_HANDLE", PollAfterMs: 1}
 					ch <- m
 				case "invalidusage":
@@ -200,17 +203,32 @@ func TestM1bTerminalAndExplicitUnsupported(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
+			if mode == "duplicate" && (result.Message == nil || goai.ContentText(result.Message.Content) != "answer") {
+				t.Fatal("first duplicate terminal did not win exactly once", result.Message)
+			}
 			if mode == "error-usage" {
-				billed := false
+				matched := 0
 				for _, entry := range snapshot.Entries {
+					if entry.ByTask != result.Task.ID {
+						continue
+					}
 					for _, receipt := range entry.Model {
-						if receipt.Role == goai.RoleAssistant && receipt.Usage != nil && receipt.Usage.TotalTokens == 5 {
-							billed = true
+						if receipt.Role != goai.RoleAssistant {
+							continue
+						}
+						matched++
+						if receipt.StopReason != goai.StopReasonError || receipt.ErrorCode != "provider_error" || goai.ContentText(receipt.Content) != "answer" || receipt.Usage == nil || receipt.Usage.Input != 3 || receipt.Usage.Output != 2 || receipt.Usage.TotalTokens != 5 {
+							t.Fatal("pinned failed assistant receipt differs", receipt)
 						}
 					}
 				}
-				if !billed {
-					t.Fatal("lost billed usage from failed assistant receipt")
+				if matched != 1 {
+					t.Fatal("failed request did not append exactly one assistant receipt", matched)
+				}
+				usage, err := r.Usage(bg)
+				modelUsage, exists := usage.Models[string(ref.Provider)+"/"+ref.ID]
+				if err != nil || !exists || modelUsage.Input != 3 || modelUsage.Output != 2 || modelUsage.TotalTokens != 5 {
+					t.Fatal("exact model usage ledger", usage, err)
 				}
 			}
 			data, _ := json.Marshal(snapshot)
