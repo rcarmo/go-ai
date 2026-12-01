@@ -398,6 +398,12 @@ func (state TaskState) MarshalJSON() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Validate the complete union before per-member ordered emission. Ordered
+	// fields alone would reset byte/node budgets for each member and accept an
+	// aggregate record that the public decoder correctly rejects.
+	if _, err := encodeBoundedOrder(value, maximumDurableLimits(), maximumDurableLimits().MaxRecordBytes, true); err != nil {
+		return nil, err
+	}
 	// Preserve the source object-literal order. In particular pendingAgain
 	// spreads a running state then overwrites status, yielding status,
 	// checkpoint, wake rather than map iteration order.
