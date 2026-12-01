@@ -145,6 +145,14 @@ func canonicalGenerationFail(ctx context.Context, r *TaskRuntime, reason, messag
 		return &TaskState{Status: "terminal", Outcome: &TaskOutcome{Status: "failed", Error: &TaskOutcomeError{Message: message, Detail: &TaskValue{Present: true, Value: JSON{"reason": reason}}}}}, nil
 	})
 }
+func canonicalGenerationCallbackFailure(ctx context.Context, r *TaskRuntime, err error, reason, message string) error {
+	if failErr := canonicalGenerationFail(ctx, r, reason, message); failErr != nil {
+		return failErr
+	}
+	info := r.reportInfo("task_faulted", "threw")
+	r.report(err, info)
+	return nil
+}
 func canonicalGenerationNoModel(ctx context.Context, r *TaskRuntime, ref ModelRef) error {
 	message := "No model is configured"
 	if ref.ID != "" {
@@ -189,7 +197,7 @@ func canonicalGenerationPrepare(ctx context.Context, task TaskRecord, r *TaskRun
 	}
 	model, err := callModelResolver(r.harness.options.Models, state.Model)
 	if err != nil {
-		return r.hostCallbackFailure(err, "models")
+		return canonicalGenerationCallbackFailure(ctx, r, err, "invalid_preparation", "invalid_preparation")
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -198,7 +206,7 @@ func canonicalGenerationPrepare(ctx context.Context, task TaskRecord, r *TaskRun
 		return canonicalGenerationNoModel(ctx, r, state.Model)
 	}
 	if _, err := canonicalGenerationOptions(ctx, r, state.Model, taskCheckpointMap(task.State.Checkpoint)); err != nil {
-		return r.hostCallbackFailure(err, "models")
+		return canonicalGenerationCallbackFailure(ctx, r, err, "invalid_preparation", "invalid_preparation")
 	}
 	cp := taskCheckpointMap(task.State.Checkpoint)
 	attempt := submissionEntryID(cp["attempt"])
@@ -359,7 +367,7 @@ func canonicalGenerationRequest(ctx context.Context, task TaskRecord, r *TaskRun
 	}
 	model, err := callModelResolver(r.harness.options.Models, ref)
 	if err != nil {
-		return r.hostCallbackFailure(err, "models")
+		return canonicalGenerationCallbackFailure(ctx, r, err, "model_unavailable", "model_unavailable")
 	}
 	if model == nil {
 		return canonicalGenerationNoModel(ctx, r, ref)
@@ -431,7 +439,7 @@ func canonicalGenerationRequest(ctx context.Context, task TaskRecord, r *TaskRun
 	}
 	options, err := canonicalGenerationOptions(ctx, r, ref, cp)
 	if err != nil {
-		return r.hostCallbackFailure(err, "models")
+		return canonicalGenerationCallbackFailure(ctx, r, err, "request_options_unavailable", "request_options_unavailable")
 	}
 	declarations := receiptMessage(MessageReceipt{Role: goai.RoleSystem, ToolsAdded: ReplayToolDeclarations(messages)})
 	conversation := &goai.Context{Tools: declarations.ToolsAdded, SystemPrompt: agent.SystemPrompt}
