@@ -23,6 +23,19 @@ func GenerationTask() *TaskDefinition {
 	})
 	return canonicalGenerationDefinition
 }
+func canonicalGenerationStoredSettings(ctx context.Context, r *TaskRuntime) (RequestSettings, error) {
+	var raw agentState
+	err := r.harness.session.readTasks(ctx, func(state Snapshot) error {
+		if doc, ok := agentDocument(state, r.conversation); ok {
+			return fromObject(doc.Value, &raw, r.harness.session.limits)
+		}
+		return nil
+	})
+	if err != nil {
+		return RequestSettings{}, err
+	}
+	return r.harness.resolvedSettings(raw.Settings), nil
+}
 func canonicalGenerationAgent(ctx context.Context, r *TaskRuntime) (TaskAgent, agentState, error) {
 	agent, err := r.Agent(ctx)
 	if err != nil {
@@ -254,6 +267,13 @@ func canonicalGenerationPrepare(ctx context.Context, task TaskRecord, r *TaskRun
 		blocking = tokens > model.ContextWindow-policy.ReserveTokens
 		background = !blocking && policy.BackgroundTokens > 0 && tokens > model.ContextWindow-policy.ReserveTokens-policy.BackgroundTokens
 	}
+	// Resolve raw conversation overrides against host settings only after
+	// prompt rendering. Resolving TaskAgent's already-expanded snapshot here
+	// would persist pre-render temperature/compaction settings.
+	liveSettings, err := canonicalGenerationStoredSettings(ctx, r)
+	if err != nil {
+		return err
+	}
 	return r.Commit(ctx, func(tx *Tx, _ TaskRecord) (*TaskState, error) {
 		if blocking {
 			id, err := canonicalCreateCompaction(tx, r, "threshold", true)
@@ -286,7 +306,7 @@ func canonicalGenerationPrepare(ctx context.Context, task TaskRecord, r *TaskRun
 		}
 		// The native checkpoint snapshot includes Go MaxTokens/Identity
 		// request-setting extensions; upstream identity remains process-local.
-		checkpoint := JSON{"phase": "request", "attempt": attempt, "model": JSON{"provider": string(state.Model.Provider), "modelId": state.Model.ID}, "thinkingLevel": string(state.ThinkingLevel), "streamOptions": generationStreamOptions(r.harness.resolvedSettings(state.Settings)), "cutoff": cutoff}
+		checkpoint := JSON{"phase": "request", "attempt": attempt, "model": JSON{"provider": string(state.Model.Provider), "modelId": state.Model.ID}, "thinkingLevel": string(state.ThinkingLevel), "streamOptions": generationStreamOptions(liveSettings), "cutoff": cutoff}
 		if compacted != 0 {
 			checkpoint["compacted"] = compacted
 		}
