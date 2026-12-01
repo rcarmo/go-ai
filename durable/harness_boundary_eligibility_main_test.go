@@ -283,6 +283,10 @@ func TestMainBoundaryEligibilityInheritedCancellationBeforePlacement(t *testing.
 	}
 }
 
+// Pinned v1.7 inbox.ts:61-96,105-116 selects every eligible input according
+// to host modes; generation.ts:184-187,1344-1364 creates exactly one fresh
+// conversation-owned generation for the successor run, never one placeholder
+// per queued submission.
 func TestMainBoundaryEligibilityAbsentAgentHostAllModes(t *testing.T) {
 	sqliteStore(t, func(t *testing.T, b sqliteFixture) {
 		h, c, _ := mainEligibilityHarness(t, b, false, &HarnessSettings{FollowUpMode: "all", SteeringMode: "all"})
@@ -348,6 +352,17 @@ func TestMainBoundaryEligibilityAbsentAgentHostAllModes(t *testing.T) {
 				return err
 			}
 			owner := mainEligibilityRunTask(t, candidate, c.ID())
+			fresh := []ID{}
+			for id, task := range candidate.Tasks {
+				if task.Kind == "pi.generation" {
+					if _, existed := before.Tasks[id]; !existed {
+						fresh = append(fresh, id)
+					}
+				}
+			}
+			if len(fresh) != 1 || fresh[0] != owner.ID {
+				t.Fatal("boundary did not create exactly one fresh successor generation", fresh, owner.ID)
+			}
 			checkpoint := taskCheckpointMap(owner.Execution.Native.State.Checkpoint)
 			var inputs []any
 			var placedFirst ID
@@ -402,124 +417,257 @@ func TestMainBoundaryEligibilityLocallyDecidedFailFast(t *testing.T) {
 			name = "held"
 		}
 		t.Run(name, func(t *testing.T) {
-			for _, policy := range []string{"failFast", "allSettled"} {
-				t.Run(policy, func(t *testing.T) {
-					sqliteStore(t, func(t *testing.T, b sqliteFixture) {
-						aEntered, aRelease := make(chan struct{}), make(chan struct{})
-						bEntered, bRelease := make(chan struct{}), make(chan struct{})
-						requestB := make(chan []string, 1)
-						var calls atomic.Int64
-						ref, options := setupFakeAPI(t, func(ctx context.Context, _ *goai.Model, input *goai.Context, _ *goai.StreamOptions) <-chan goai.Event {
-							ch := make(chan goai.Event, 1)
-							n := calls.Add(1)
-							go func() {
-								defer close(ch)
-								if n == 1 {
-									close(aEntered)
-									select {
-									case <-aRelease:
-									case <-ctx.Done():
-										return
-									}
-									msg := terminal("failed").Message
-									msg.StopReason, msg.ErrorMessage = goai.StopReasonError, "A locally decided failure"
-									ch <- &goai.ErrorEvent{Reason: goai.StopReasonError, Error: msg}
-									return
-								}
-								var users []string
-								for _, message := range input.Messages {
-									if message.Role != goai.RoleUser {
-										continue
-									}
-									for _, block := range message.Content {
-										if block.Type == "text" {
-											users = append(users, block.Text)
-										}
-									}
-								}
-								requestB <- users
-								close(bEntered)
-								select {
-								case <-bRelease:
-									ch <- terminal("B/C answer")
-								case <-ctx.Done():
-								}
-							}()
-							return ch
-						})
-						options.Settings = &HarnessSettings{AfterFailedRun: "continue", FollowUpMode: "all"}
-						registry := NewRegistry()
-						childEntered := make(chan struct{})
-						child := taskDefinition(t, "task.boundary.canonical.held", func(ctx context.Context, _ TaskRecord, _ *TaskRuntime) error {
-							close(childEntered)
-							<-ctx.Done()
-							return ctx.Err()
-						})
-						if _, err := registry.RegisterTask(child); err != nil {
-							t.Fatal(err)
-						}
-						options.Registry = registry
-						h := openHarness(t, b.store, options)
-						cleanupTaskGates(t, aRelease, bRelease)
-						c := root(t, h, ref)
-						a, err := c.Submit(bg, Input{Content: "A"})
-						if err != nil {
-							t.Fatal(err)
-						}
-						awaitTaskSignal(t, aEntered)
-						if held {
-							state, err := h.Snapshot(bg)
-							if err != nil {
-								t.Fatal(err)
+			sqliteStore(t, func(t *testing.T, b sqliteFixture) {
+				aEntered, aRelease := make(chan struct{}), make(chan struct{})
+				bEntered, bRelease := make(chan struct{}), make(chan struct{})
+				requestB := make(chan []string, 1)
+				var calls atomic.Int64
+				ref, options := setupFakeAPI(t, func(ctx context.Context, _ *goai.Model, input *goai.Context, _ *goai.StreamOptions) <-chan goai.Event {
+					ch := make(chan goai.Event, 1)
+					n := calls.Add(1)
+					go func() {
+						defer close(ch)
+						if n == 1 {
+							close(aEntered)
+							select {
+							case <-aRelease:
+							case <-ctx.Done():
+								return
 							}
-							parent := mainEligibilityRunTask(t, state, c.ID())
-							if _, err := h.commitTasks(bg, c.ID(), func(tx *Tx) error {
-								_, err := tx.CreateTask(child, nil, TaskOptions{Ownership: TaskOwnership{Kind: "task", Task: parent.ID}})
-								return err
-							}); err != nil {
-								t.Fatal(err)
+							msg := terminal("failed").Message
+							msg.StopReason, msg.ErrorMessage = goai.StopReasonError, "A locally decided failure"
+							ch <- &goai.ErrorEvent{Reason: goai.StopReasonError, Error: msg}
+							return
+						}
+						var users []string
+						for _, message := range input.Messages {
+							if message.Role != goai.RoleUser {
+								continue
 							}
-							awaitTaskSignal(t, childEntered)
-						}
-						followB, err := c.Submit(bg, Input{Type: "follow-up", Content: "B"})
-						if err != nil {
-							t.Fatal(err)
-						}
-						follow, err := c.Submit(bg, Input{Type: "follow-up", Content: "C"})
-						if err != nil {
-							t.Fatal(err)
-						}
-						before, err := h.Snapshot(bg)
-						if err != nil {
-							t.Fatal(err)
-						}
-						for _, sub := range []*SubmissionHandle{followB, follow} {
-							if status := publicSubmission(before.Submissions[sub.ID()]); status.Status != "queued" || status.Entry != 0 {
-								t.Fatal("canonical follow-ups must remain in the inbox", status)
+							for _, block := range message.Content {
+								if block.Type == "text" {
+									users = append(users, block.Text)
+								}
 							}
 						}
-						releaseTaskGate(aRelease)
-						ended := waitSubmission(t, a)
-						if ended.Record.Status != "unanswered" || ended.Record.Reason != "model_error" {
-							t.Fatal("real A failure settlement", ended.Record)
+						requestB <- users
+						close(bEntered)
+						select {
+						case <-bRelease:
+							ch <- terminal("B/C answer")
+						case <-ctx.Done():
 						}
-						awaitTaskSignal(t, bEntered)
-						if got := <-requestB; !reflect.DeepEqual(got, []string{"A", "B", "C"}) {
-							t.Fatal("canonical successor provider request lost boundary inputs", got)
-						}
-						releaseTaskGate(bRelease)
-						if settled := waitSubmission(t, followB); settled.Record.Status != "done" {
-							t.Fatal("B did not settle with successor", settled)
-						}
-						if settled := waitSubmission(t, follow); settled.Record.Status != "done" {
-							t.Fatal("C did not settle with successor", settled)
-						}
-						if calls.Load() != 2 {
-							t.Fatal("canonical failure boundary dispatched more than one successor", calls.Load())
-						}
-					})
+					}()
+					return ch
 				})
-			}
+				options.Settings = &HarnessSettings{AfterFailedRun: "continue", FollowUpMode: "all"}
+				registry := NewRegistry()
+				childEntered := make(chan struct{})
+				child := taskDefinition(t, "task.boundary.canonical.held", func(ctx context.Context, _ TaskRecord, _ *TaskRuntime) error {
+					close(childEntered)
+					<-ctx.Done()
+					return ctx.Err()
+				})
+				if _, err := registry.RegisterTask(child); err != nil {
+					t.Fatal(err)
+				}
+				options.Registry = registry
+				h := openHarness(t, b.store, options)
+				cleanupTaskGates(t, aRelease, bRelease)
+				c := root(t, h, ref)
+				a, err := c.Submit(bg, Input{Content: "A"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				awaitTaskSignal(t, aEntered)
+				var childID ID
+				if held {
+					state, err := h.Snapshot(bg)
+					if err != nil {
+						t.Fatal(err)
+					}
+					parent := mainEligibilityRunTask(t, state, c.ID())
+					if _, err := h.commitTasks(bg, c.ID(), func(tx *Tx) error {
+						childID, err = tx.CreateTask(child, nil, TaskOptions{Ownership: TaskOwnership{Kind: "task", Task: parent.ID}})
+						return err
+					}); err != nil {
+						t.Fatal(err)
+					}
+					awaitTaskSignal(t, childEntered)
+				}
+				followB, err := c.Submit(bg, Input{Type: "follow-up", Content: "B"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				followC, err := c.Submit(bg, Input{Type: "follow-up", Content: "C"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				before, err := h.Snapshot(bg)
+				if err != nil {
+					t.Fatal(err)
+				}
+				predecessor := mainEligibilityRunTask(t, before, c.ID())
+				for _, sub := range []*SubmissionHandle{followB, followC} {
+					if status := publicSubmission(before.Submissions[sub.ID()]); status.Status != "queued" || status.Entry != 0 {
+						t.Fatal("canonical follow-ups must remain in the inbox", status)
+					}
+				}
+				items, _ := mainEligibilityDoc(t, before, c.ID(), "pi.inbox").Value["items"].([]any)
+				if len(items) != 2 {
+					t.Fatal("canonical run must not mint queued placeholder tasks", items)
+				}
+				generationCount := 0
+				for _, task := range before.Tasks {
+					if task.Kind == "pi.generation" && !terminalStatus(task.Status) {
+						generationCount++
+					}
+				}
+				if generationCount != 1 {
+					t.Fatal("queued inputs acquired generation placeholders", generationCount)
+				}
+				decision := mainPreparationTerminalPublication(t, h, a.ID())
+				releaseTaskGate(aRelease)
+				ended := waitSubmission(t, a)
+				publication := decision()
+				if ended.Record.Status != "unanswered" || ended.Record.Reason != "model_error" || ended.Record.Answer != 0 || ended.Record.Detail == nil || ended.Record.Detail.Value != "A locally decided failure" {
+					t.Fatal("real A failure settlement", ended.Record)
+				}
+				if publication.Seq <= before.Seq {
+					t.Fatal("did not observe A's deciding frame", publication.Seq, before.Seq)
+				}
+				subs, tasks := map[ID]Submission{}, map[ID]Task{}
+				var live, inbox JSON
+				userTexts := []string{}
+				for _, write := range publication.Tables {
+					if write.Submission != nil {
+						subs[write.Submission.ID] = *write.Submission
+					}
+					if write.Task != nil {
+						tasks[write.Task.ID] = *write.Task
+					}
+					if write.Entry != nil && write.Entry.Conversation == c.ID() && isMessageEntry(*write.Entry) {
+						var message MessageReceipt
+						if err := decodeEntryMessage(*write.Entry, h.session.limits, &message); err != nil {
+							t.Fatal(err)
+						}
+						if message.Role == goai.RoleUser && message.ContentText != nil {
+							userTexts = append(userTexts, *message.ContentText)
+						}
+					}
+				}
+				for _, change := range publication.Documents {
+					if change.Record.Owner != c.ID() || change.Record.Retired {
+						continue
+					}
+					switch change.Record.Kind {
+					case "pi.live":
+						live = change.Value
+					case "pi.inbox":
+						inbox = change.Value
+					}
+				}
+				failed := tasks[predecessor.ID]
+				if !taskFailedOutcome(failed) {
+					t.Fatal("deciding frame omitted predecessor failure", failed)
+				}
+				wantStatus := "failed"
+				if held {
+					wantStatus = "completing"
+				}
+				if failed.Status != wantStatus || taskAborted(failed) {
+					t.Fatal("deciding frame has wrong final/held predecessor state", failed.Status, failed)
+				}
+				if held {
+					if childID == 0 || len(taskOwnedLive(before, predecessor.ID)) != 1 {
+						t.Fatal("held case did not preserve one predecessor-owned task before the decision", childID)
+					}
+					if failed.Execution == nil || failed.Execution.Native == nil || failed.Execution.Native.State.Status != "completing" || failed.Execution.Native.State.Outcome == nil {
+						t.Fatal("held predecessor lost its completing outcome", failed)
+					}
+				}
+				run := generationObject(live["run"])
+				successor := submissionEntryID(run["taskId"])
+				if successor == 0 || successor == predecessor.ID || tasks[successor].Kind != "pi.generation" {
+					t.Fatal("failure frame did not publish a fresh successor", live, tasks[successor])
+				}
+				placedB, placedC := publicSubmission(subs[followB.ID()]), publicSubmission(subs[followC.ID()])
+				if placedB.Status != "placed" || placedC.Status != "placed" || placedB.Entry == 0 || placedC.Entry == 0 || placedB.Answer != 0 || placedC.Answer != 0 {
+					t.Fatal("failure frame did not atomically place B/C", placedB, placedC)
+				}
+				wantRun, err := dtoObject(JSON{"taskId": successor, "inputs": []any{followB.ID(), followC.ID()}, "turns": 0, "first": placedB.Entry}, h.session.limits)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !equalJSONValue(run, wantRun) || !equalJSONValue(inbox["items"], []any{}) || !reflect.DeepEqual(userTexts, []string{"B", "C"}) {
+					t.Fatal("A-deciding frame lost atomic boundary state", run, inbox, userTexts)
+				}
+				awaitTaskSignal(t, bEntered)
+				if got := <-requestB; !reflect.DeepEqual(got, []string{"A", "B", "C"}) {
+					t.Fatal("canonical successor provider request lost boundary inputs", got)
+				}
+				releaseTaskGate(bRelease)
+				if settled := waitSubmission(t, followB); settled.Record.Status != "done" || settled.Record.Answer == 0 {
+					t.Fatal("B did not settle with successor", settled)
+				}
+				if settled := waitSubmission(t, followC); settled.Record.Status != "done" || settled.Record.Answer == 0 {
+					t.Fatal("C did not settle with successor", settled)
+				}
+				if calls.Load() != 2 {
+					t.Fatal("canonical failure boundary dispatched more than one successor", calls.Load())
+				}
+			})
+		})
+	}
+
+	for _, policy := range []string{"failFast", "allSettled"} {
+		t.Run("native-wait/"+policy, func(t *testing.T) {
+			sqliteStore(t, func(t *testing.T, b sqliteFixture) {
+				definition := taskDefinition(t, "task.boundary.native."+policy, func(context.Context, TaskRecord, *TaskRuntime) error { return errors.New("fixture must not dispatch") })
+				registry := NewRegistry()
+				if _, err := registry.RegisterTask(definition); err != nil {
+					t.Fatal(err)
+				}
+				h := openHarness(t, b.store, Options{Registry: registry})
+				h.scheduler.sealed.Store(true)
+				parent := createPublicTask(t, h, definition, nil, TaskOptions{Conversation: 1, Ownership: TaskOwnership{Kind: "conversation"}})
+				failed := createPublicTask(t, h, definition, nil, TaskOptions{Conversation: 1, Ownership: TaskOwnership{Kind: "task", Task: parent}})
+				sibling := createPublicTask(t, h, definition, nil, TaskOptions{Conversation: 1, Ownership: TaskOwnership{Kind: "task", Task: parent}})
+				if _, err := h.commitTasks(bg, 1, func(tx *Tx) error {
+					failedTask, _ := copyTask(tx.state.Tasks[failed], tx.limits)
+					failedTask.Status = "failed"
+					failedTask.Execution.Native.State = TaskState{Status: "terminal", Outcome: &TaskOutcome{Status: "failed", Error: &TaskOutcomeError{Message: "fixture failure"}}}
+					if err := tx.stage(Write{Op: "put-task", Task: &failedTask}); err != nil {
+						return err
+					}
+					parentTask, _ := copyTask(tx.state.Tasks[parent], tx.limits)
+					parentTask.Status = "waiting"
+					parentTask.Execution.Native.State = TaskState{Status: "waiting", Checkpoint: JSON{"phase": "wait"}, On: []ID{failed, sibling}, Policy: policy}
+					return tx.stage(Write{Op: "put-task", Task: &parentTask})
+				}); err != nil {
+					t.Fatal(err)
+				}
+				before, err := h.Snapshot(bg)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if policy == "failFast" && !taskSelectedFailFastCancellation(before, sibling) || policy == "allSettled" && taskSelectedFailFastCancellation(before, sibling) {
+					t.Fatal("native wait policy did not select surviving sibling", policy)
+				}
+				h.scheduler.sealed.Store(false)
+				for i := 0; i < 3; i++ {
+					if err := h.scheduler.reconcile(); err != nil {
+						t.Fatal(err)
+					}
+				}
+				after, err := h.Snapshot(bg)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if taskAborted(after.Tasks[sibling]) != (policy == "failFast") {
+					t.Fatal("native failFast/allSettled cancellation mismatch", policy, after.Tasks[sibling])
+				}
+			})
 		})
 	}
 }
