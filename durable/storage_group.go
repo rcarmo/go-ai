@@ -134,9 +134,18 @@ func (c *storeCore) prepareCommit(base Snapshot, b Batch, ordinal uint64, owned 
 
 func (c *storeCore) prepareCommitMode(base Snapshot, b Batch, ordinal uint64, owned, public bool) (storageFrame, Snapshot, error) {
 	if !public {
+		conversations := make(map[ID]bool, len(base.Conversations)+len(b.Writes))
+		for id := range base.Conversations {
+			conversations[id] = true
+		}
 		for _, write := range b.Writes {
-			if write.Op == "append-entry" && write.Entry != nil {
-				if _, exists := base.Conversations[write.Entry.Conversation]; !exists {
+			switch write.Op {
+			case "create-conversation":
+				if write.Conversation != nil {
+					conversations[write.Conversation.ID] = true
+				}
+			case "append-entry":
+				if write.Entry != nil && !conversations[write.Entry.Conversation] {
 					return storageFrame{}, Snapshot{}, reject("conversation absent")
 				}
 			}

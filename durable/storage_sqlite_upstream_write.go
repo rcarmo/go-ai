@@ -70,7 +70,7 @@ func (s *SQLiteStorage) settleNativeCompatibilityPublicGroup(frames []storageFra
 	if err := s.insertFrames(frames); err != nil {
 		return nil, s.rollbackUpstream(err)
 	}
-	if err := s.syncNativeCompatibilityPatch(frames); err != nil {
+	if err := s.syncNativeCompatibilityPatch(frames, false); err != nil {
 		return nil, s.rollbackUpstream(err)
 	}
 	if err := s.checkRefusedCopyStructure(base, *refused, s.ordinal+uint64(len(frames))); err != nil {
@@ -116,6 +116,7 @@ func (s *SQLiteStorage) beginUpstreamPublicGroup(batches [][]StorageWrite) (func
 }
 
 func (s *SQLiteStorage) rollbackUpstream(cause error) error {
+	s.upstreamPublicTx = false
 	if rollback := s.execUpstream("ROLLBACK"); rollback != nil {
 		return errors.Join(cause, rollback)
 	}
@@ -389,9 +390,9 @@ func (p *upstreamWritePatch) collect(before, after Snapshot, writes []Write, l L
 				// represent canonical public TaskRecord values only.
 				continue
 			}
-			value, err := publicTaskRecordJSON(r)
+			value, err := publicTaskRecordJSONReplay(r)
 			if err != nil {
-				continue
+				return err
 			}
 			// Encode the actual storage record deterministically; the same
 			// final row must not vary with grouping or Go map iteration.

@@ -139,17 +139,20 @@ func OpenSQLite(path string, options SQLiteOptions) (store *SQLiteStorage, err e
 	if err != nil {
 		return nil, err
 	}
-	var hasNative bool
+	var hasNative, hasCompatibility bool
 	if err = store.db.QueryRowContext(context.Background(), "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name COLLATE NOCASE IN (?, ?, ?))",
 		store.prefix+"config", store.prefix+"frames", store.prefix+"checkpoint").Scan(&hasNative); err != nil {
 		return nil, err
 	}
-	// Native compatibility stores intentionally contain both namespaces. The
-	// frame/config namespace remains authoritative whenever it is present;
-	// marker-only files retain the original source-schema path.
-	store.upstreamSchema = hasMarker && !hasNative
-	store.nativeCompatibility = hasMarker && hasNative
-	ensureCompatibility := !hasMarker && !hasNative
+	if err = store.db.QueryRowContext(context.Background(), "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name=? COLLATE NOCASE)", store.prefix+"durable_metadata").Scan(&hasCompatibility); err != nil {
+		return nil, err
+	}
+	// Native compatibility stores intentionally contain the native frame namespace
+	// plus source-side projection tables. Early compatibility builds dropped the
+	// durable_schema marker, so metadata identifies those files on reopen too.
+	store.upstreamSchema = hasMarker && !hasNative && !hasCompatibility
+	store.nativeCompatibility = hasNative && (hasMarker || hasCompatibility)
+	ensureCompatibility := !hasMarker && !hasNative && !hasCompatibility
 	store.readOnly = options.ReadOnly
 	if options.ReadOnly || store.upstreamSchema {
 		if err = store.exec("PRAGMA busy_timeout=5000"); err != nil {
@@ -384,9 +387,21 @@ func (s *SQLiteStorage) append(kind byte, ordinal, high uint64, payload []byte) 
 // not the backend authority: the config/frames/checkpoint namespace remains
 // the native durability authority and controls replay.
 func (s *SQLiteStorage) ensureNativeCompatibilitySchema() error {
-	// Keep durable_schema in dual-namespace stores: it validates schema upgrades
-	// and distinguishes compatibility projections from historical frame-only DBs.
-	if err := s.migrateUpstreamSQLite(); err != nil {
+	// Early compatibility builds dropped durable_schema after creating the full
+	// source projection. Restore only the marker in that markerless old layout;
+	// rerunning its migrations would collide with the retained tables.
+	var marker, metadata int
+	if err := s.db.QueryRowContext(context.Background(), "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name=? COLLATE NOCASE), EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name=? COLLATE NOCASE)", s.prefix+"durable_schema", s.prefix+"durable_metadata").Scan(&marker, &metadata); err != nil {
+		return err
+	}
+	if metadata != 0 && marker == 0 {
+		if err := s.exec("CREATE TABLE " + s.upstreamTable("durable_schema") + " (singleton INTEGER PRIMARY KEY CHECK (singleton = 1), version INTEGER NOT NULL CHECK (version >= 0)) STRICT"); err != nil {
+			return err
+		}
+		if err := s.exec("INSERT INTO "+s.upstreamTable("durable_schema")+" (singleton,version) VALUES (1,?)", upstreamSQLiteSchemaVersion); err != nil {
+			return err
+		}
+	} else if err := s.migrateUpstreamSQLite(); err != nil {
 		return err
 	}
 	s.nativeCompatibility = true
@@ -399,20 +414,42 @@ func (s *SQLiteStorage) ensureNativeCompatibilitySchema() error {
 // syncNativeCompatibilityPatch updates source-layout side tables inside the
 // same SQL transaction as native frame insertion. Side-table failure rolls the
 // native frame transaction back and leaves no receipt or state adoption.
-func (s *SQLiteStorage) syncNativeCompatibilityPatch(frames []storageFrame) error {
+func (s *SQLiteStorage) syncNativeCompatibilityPatch(frames []storageFrame, checkBasis bool) error {
 	if !s.nativeCompatibility {
 		return nil
 	}
 	base := s.state
+	records := make([]commitRecord, len(frames))
+	basis := newSQLiteWriteBasis()
+	for i, frame := range frames {
+		if frame.kind == 1 {
+			continue
+		}
+		if err := decodeStrict(frame.payload, s.limits, s.limits.MaxFramePayloadBytes, &records[i]); err != nil {
+			return err
+		}
+		basis.collect(base, records[i].Writes)
+	}
+	if checkBasis {
+		if err := s.checkUpstreamWriteBasis(s.state, basis); err != nil {
+			return err
+		}
+	}
 	patch := newUpstreamWritePatch()
-	for _, frame := range frames {
+	for i, frame := range frames {
 		if frame.kind == 1 {
 			base.HighWater = max(base.HighWater, frame.high)
 			continue
 		}
-		var record commitRecord
-		if err := decodeStrict(frame.payload, s.limits, s.limits.MaxFramePayloadBytes, &record); err != nil {
-			return err
+		record := records[i]
+		if batchHasDocumentCopy(record.Writes) {
+			if err := s.flushUpstreamPatch(patch); err != nil {
+				return err
+			}
+			patch = newUpstreamWritePatch()
+			if err := s.checkUpstreamCopySources(base, record.Writes); err != nil {
+				return err
+			}
 		}
 		next, err := prepareExplicit(base, record, s.limits)
 		if err != nil {
@@ -445,17 +482,18 @@ func (s *SQLiteStorage) appendSeries(frames []storageFrame) error {
 		}
 		if preflight {
 			s.upstreamPublicTx = false
+			return &confirmedSQLiteAbort{cause: reject("SQLite frame rejected")}
 		}
 		return reject("SQLite frame rejected")
 	}
-	if err := s.syncNativeCompatibilityPatch(frames); err != nil {
+	if err := s.syncNativeCompatibilityPatch(frames, !preflight); err != nil {
 		if rollback := s.exec("ROLLBACK"); rollback != nil {
 			return rollback
 		}
 		if preflight {
 			s.upstreamPublicTx = false
 		}
-		return err
+		return &confirmedSQLiteAbort{cause: err}
 	}
 	s.upstreamPublicTx = false
 	return s.exec("COMMIT")
