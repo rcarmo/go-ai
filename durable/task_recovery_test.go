@@ -1840,21 +1840,19 @@ func TestTaskRecoveryOfflineGenerationPreparationFallbackWakeSequence(t *testing
 					t.Fatal("offline fallback baseline overwritten", first.epoch, second.epoch)
 				}
 				releaseTaskGate(releaseFallback)
-				var firstReport, fallbackReport error
-				for i, target := range []*error{&firstReport, &fallbackReport} {
-					select {
-					case *target = <-reports:
-					case <-time.After(3 * time.Second):
-						t.Fatal("offline report sequence missing", i)
-					}
-				}
-				if firstReport == nil || firstReport.Error() != "offline request options rejected" {
-					t.Fatal("offline callback report order/count", firstReport, fallbackReport)
+				// The callback report is deliberately deferred until fallback
+				// adoption. Rejected fallback adoption has no adopted host outcome,
+				// so only the storage/session failure is reportable.
+				var fallbackReport error
+				select {
+				case fallbackReport = <-reports:
+				case <-time.After(3 * time.Second):
+					t.Fatal("offline fallback report missing")
 				}
 				awaitTaskSignal(t, first.runtime.done)
 				select {
 				case extra := <-reports:
-					t.Fatal("offline callback emitted an unexpected third report", extra)
+					t.Fatal("offline callback emitted a second report after failed adoption", extra)
 				default:
 				}
 				if timing == "poison-fallback" {
