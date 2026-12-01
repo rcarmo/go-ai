@@ -24,7 +24,15 @@ func (record TaskRecord) MarshalJSON() ([]byte, error) {
 }
 
 func publicTaskRecordJSON(record TaskRecord) (map[string]any, error) {
-	if record.Input == nil || !record.Input.Present {
+	return publicTaskRecordJSONMode(record, true)
+}
+
+func publicTaskRecordJSONReplay(record TaskRecord) (map[string]any, error) {
+	return publicTaskRecordJSONMode(record, false)
+}
+
+func publicTaskRecordJSONMode(record TaskRecord, requireInput bool) (map[string]any, error) {
+	if record.Input != nil && !record.Input.Present || requireInput && record.Input == nil {
 		return nil, reject("task record input is absent")
 	}
 	var state map[string]any
@@ -50,7 +58,10 @@ func publicTaskRecordJSON(record TaskRecord) (map[string]any, error) {
 			memos[key] = value.Value
 		}
 	}
-	out := map[string]any{"id": record.ID, "conversationId": record.Conversation, "kind": record.Kind, "version": record.Version, "input": record.Input.Value, "background": record.Background, "abortRequested": record.AbortRequested, "state": state}
+	out := map[string]any{"id": record.ID, "conversationId": record.Conversation, "kind": record.Kind, "version": record.Version, "background": record.Background, "abortRequested": record.AbortRequested, "state": state}
+	if record.Input != nil {
+		out["input"] = record.Input.Value
+	}
 	if record.Owner != 0 {
 		out["owner"] = record.Owner
 	}
