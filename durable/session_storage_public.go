@@ -171,6 +171,9 @@ func (s *Session) closeStorage(ctx context.Context) error {
 	if !s.delegatedStorage {
 		return s.core.close(ctx, true)
 	}
+	if s.delegateOwner != nil {
+		s.delegateOwner.authorizeDelegateClose()
+	}
 	err := s.store.Close(ctx)
 	if s.delegateOwner != nil {
 		// Keep ownership fenced throughout the authoritative public Close,

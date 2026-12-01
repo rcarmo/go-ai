@@ -246,6 +246,9 @@ func TestStorageDecoratorClaimsNativeBacking(t *testing.T) {
 	if other, err := OpenSession(second); !errors.Is(err, ErrOwned) || other != nil {
 		t.Fatalf("second delegated owner: %+v %v", other, err)
 	}
+	if err := base.Close(bg); !errors.Is(err, ErrOwned) {
+		t.Fatalf("active delegate allowed backing Close: %v", err)
+	}
 	if err := session.Close(bg); err != nil {
 		t.Fatal(err)
 	}
@@ -312,6 +315,58 @@ func TestStorageGenuineUpstreamSchemaClassification(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+}
+
+func assertCompatibleMirrorDocument(t *testing.T, store *SQLiteStorage, id ID) {
+	t.Helper()
+	var claims, documents, revisions int
+	if err := store.db.QueryRowContext(bg, `SELECT (SELECT count(*) FROM "record_ids" WHERE id=?), (SELECT count(*) FROM "documents" WHERE id=?), (SELECT count(*) FROM "document_revisions" WHERE document_id=?)`, id, id, id).Scan(&claims, &documents, &revisions); err != nil || claims != 1 || documents != 1 || revisions == 0 {
+		t.Fatalf("mirror counts=%d,%d,%d err=%v", claims, documents, revisions, err)
+	}
+}
+
+func TestStorageIncompleteLegacyMirrorRepairsFromNativeState(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "incomplete-mirror.sqlite")
+	store, err := OpenSQLite(path, SQLiteOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result, err := store.Commit(bg, [][]StorageWrite{{
+		{Type: "conversation", Value: Conversation{ID: 1}},
+		v152SessionDocument(2, "counter", nil, JSON{"n": 0}),
+	}}, nil); err != nil || result.Stored != 1 || result.Refused != nil {
+		t.Fatal(result, err)
+	}
+	for _, statement := range []string{
+		`DELETE FROM "document_revisions" WHERE document_id=2`,
+		`DELETE FROM "documents" WHERE id=2`,
+		`DELETE FROM "record_ids" WHERE id=2`,
+		`DROP TABLE "durable_schema"`,
+	} {
+		if err := store.exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.Close(bg); err != nil {
+		t.Fatal(err)
+	}
+	store, err = OpenSQLite(path, SQLiteOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close(bg)
+	if doc, found, err := store.DocumentAt(bg, 2, CurrentDocumentPoint()); err != nil || !found || !equalJSONValue(doc.Value, JSON{"n": 0}) {
+		t.Fatal(doc, found, err)
+	}
+	assertCompatibleMirrorDocument(t, store, 2)
+	result, err := store.Commit(bg, [][]StorageWrite{{{Type: "document.change", ID: 2, Content: &DocumentContent{Kind: "delta", Version: 1, Ops: []Operation{{"s", []any{"n"}, 1}}}}}}, nil)
+	if err != nil || result.Stored != 1 || result.Refused != nil {
+		t.Fatal(result, err)
+	}
+	if doc, found, err := store.DocumentAt(bg, 2, CurrentDocumentPoint()); err != nil || !found || !equalJSONValue(doc.Value, JSON{"n": 1}) {
+		t.Fatal(doc, found, err)
+	}
+	assertCompatibleMirrorDocument(t, store, 2)
 }
 
 func TestStorageLegacyCompatibilityReopenKeepsMirror(t *testing.T) {
@@ -400,6 +455,48 @@ func TestStorageNativeRollbackFailureCannotCommit(t *testing.T) {
 			_ = store.Close(bg)
 		})
 	}
+}
+
+type copyRollbackFault struct {
+	sqliteConnection
+	cause   error
+	commits int
+}
+
+func (f *copyRollbackFault) QueryContext(ctx context.Context, text string, args ...any) (*sql.Rows, error) {
+	if strings.Contains(text, `FROM "documents" WHERE id = ?`) {
+		return nil, f.cause
+	}
+	return f.sqliteConnection.QueryContext(ctx, text, args...)
+}
+func (f *copyRollbackFault) ExecContext(ctx context.Context, text string, args ...any) (sql.Result, error) {
+	if text == "ROLLBACK" {
+		return nil, errors.New("copy rollback fault")
+	}
+	if text == "COMMIT" {
+		f.commits++
+	}
+	return f.sqliteConnection.ExecContext(ctx, text, args...)
+}
+
+func TestStorageRefusedCopyRollbackFailureCannotCommit(t *testing.T) {
+	store, err := OpenSQLite(filepath.Join(t.TempDir(), "copy-rollback.sqlite"), SQLiteOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seedRootConversation(t, store)
+	raw := store.db
+	fault := &copyRollbackFault{sqliteConnection: raw, cause: errors.New("copy lookup fault")}
+	store.db = fault
+	entry, source, target := mint(t, store), ID(800), mint(t, store)
+	fault.commits = 0
+	copy := StorageWrite{Type: "document.copy", Record: &DocumentCreate{ID: target, Kind: "copy", Scope: DocumentCreateScope{Kind: "conversation", ConversationID: 1}, History: "rewindable", Fork: "asOf"}, Source: &DocumentCopySource{ID: source, At: CurrentDocumentPoint()}}
+	var receipts int
+	result, err := store.Commit(bg, [][]StorageWrite{{{Type: "entry", Value: Entry{ID: entry, Conversation: 1, Kind: "note"}}}, {copy}}, func(int, uint64) { receipts++ })
+	if err == nil || !errors.Is(err, ErrPoisoned) || result.Stored != 0 || result.Refused != nil || receipts != 0 || fault.commits != 0 || store.upstreamPublicTx {
+		t.Fatalf("result=%+v receipts=%d commits=%d tx=%v err=%v", result, receipts, fault.commits, store.upstreamPublicTx, err)
+	}
+	_ = store.Close(bg)
 }
 
 type nativeFrameInsertFault struct {

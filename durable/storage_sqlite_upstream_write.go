@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -36,6 +35,112 @@ func (s *SQLiteStorage) Commit(ctx context.Context, batches [][]StorageWrite, re
 	return s.storeCore.Commit(ctx, batches, receive)
 }
 
+// repairNativeCompatibilityMirror rebuilds only the source-layout projection
+// for historical dual-namespace stores. The native config/frames/checkpoints
+// remain untouched and authoritative; the replacement is one SQL transaction.
+func (s *SQLiteStorage) repairNativeCompatibilityMirror() error {
+	if err := s.execUpstream("BEGIN IMMEDIATE"); err != nil {
+		return &confirmedSQLiteAbort{cause: err}
+	}
+	for _, table := range []string{"record_ids", "conversations", "entries", "tasks", "submissions", "documents", "document_revisions"} {
+		if err := s.execUpstream("DELETE FROM " + s.upstreamTable(table)); err != nil {
+			return s.rollbackUpstream(err)
+		}
+	}
+	patch := newUpstreamWritePatch()
+	for _, id := range idsOf(s.state.Conversations) {
+		r := s.state.Conversations[id]
+		raw, err := upstreamJSON(r)
+		if err != nil {
+			return s.rollbackUpstream(err)
+		}
+		patch.add("record_ids", id, "conversation")
+		patch.add("conversations", id, sqliteOptionalID(r.OwnerConversation), sqliteOptionalID(r.Owner), raw)
+	}
+	for _, id := range idsOf(s.state.Entries) {
+		r := s.state.Entries[id]
+		raw, err := upstreamJSON(upstreamStoredEntry(r))
+		if err != nil {
+			return s.rollbackUpstream(err)
+		}
+		patch.add("record_ids", id, "entry")
+		patch.add("entries", id, r.Conversation, sqliteOptionalID(r.Head), r.Seq, raw)
+	}
+	for _, id := range idsOf(s.state.Tasks) {
+		r, err := CanonicalTask(s.state.Tasks[id], s.limits)
+		if err != nil {
+			continue
+		}
+		value, err := publicTaskRecordJSONReplay(r)
+		if err != nil {
+			return s.rollbackUpstream(err)
+		}
+		raw, err := encodeBoundedOrder(value, s.limits, s.limits.MaxRecordBytes, true)
+		if err != nil {
+			return s.rollbackUpstream(err)
+		}
+		patch.add("record_ids", id, "task")
+		patch.add("tasks", id, r.Conversation, upstreamIndexedString(r.Kind), r.State.Status, r.AbortRequested, r.Background, string(raw))
+	}
+	for _, id := range idsOf(s.state.Submissions) {
+		r := publicSubmission(s.state.Submissions[id])
+		raw, err := upstreamJSON(r)
+		if err != nil {
+			return s.rollbackUpstream(err)
+		}
+		var request any
+		if r.RequestIDPresent || r.RequestID != "" {
+			request = upstreamIndexedString(r.RequestID)
+		}
+		patch.add("record_ids", id, "submission")
+		patch.add("submissions", id, r.Conversation, request, r.Status, raw)
+	}
+	for _, id := range idsOf(s.state.Documents) {
+		doc := s.state.Documents[id]
+		record := struct {
+			*DocumentCreate
+			CreatedAt uint64 `json:"createdAt"`
+			RetiredAt uint64 `json:"retiredAt,omitempty"`
+		}{storageDocumentCreate(doc), doc.CreatedAt, doc.RetiredAt}
+		raw, err := upstreamJSON(record)
+		if err != nil {
+			return s.rollbackUpstream(err)
+		}
+		patch.add("record_ids", id, "document")
+		patch.add("documents", id, upstreamIndexedString(doc.Kind), documentFamily(doc), upstreamIndexedString(doc.Key), doc.Scope, doc.Owner, doc.CreatedAt, sqliteOptionalSeq(doc.RetiredAt), raw)
+		revisions := s.state.DocumentRevisions[id]
+		if len(revisions) == 0 && !doc.Retired {
+			if err := patch.revision(id, doc.CreatedAt, "base", doc.Version, doc.Value); err != nil {
+				return s.rollbackUpstream(err)
+			}
+		} else {
+			for _, revision := range revisions {
+				kind, value := revision.Kind, any(revision.Value)
+				if kind == "" {
+					kind = "base"
+				} else if kind == "delta" {
+					value = revision.Ops
+				}
+				if err := patch.revision(id, revision.Seq, kind, revision.Version, value); err != nil {
+					return s.rollbackUpstream(err)
+				}
+			}
+		}
+	}
+	if err := s.flushUpstreamPatch(patch); err != nil {
+		return s.rollbackUpstream(err)
+	}
+	if err := s.execUpstream("UPDATE "+s.upstreamTable("durable_metadata")+" SET next_id=?,next_seq=? WHERE singleton=1", strconv.FormatUint(s.state.HighWater+1, 10), s.state.Seq+1); err != nil {
+		return s.rollbackUpstream(err)
+	}
+	if err := s.execUpstream("COMMIT"); err != nil {
+		return err
+	}
+	return nil
+}
+
+func idsOf[T any](values map[ID]T) []ID { return ids(values) }
+
 func (s *SQLiteStorage) beginNativeCompatibilityPublicGroup(batches [][]StorageWrite) (func() error, error) {
 	if err := s.execUpstream("BEGIN IMMEDIATE"); err != nil {
 		return nil, &confirmedSQLiteAbort{cause: err}
@@ -58,11 +163,7 @@ func (s *SQLiteStorage) settleNativeCompatibilityPublicGroup(frames []storageFra
 	if refused == nil || !batchHasDocumentCopy(refused.Writes) {
 		if err := s.appendFrames(frames); err != nil {
 			if s.upstreamPublicTx {
-				if rollback := s.execUpstream("ROLLBACK"); rollback != nil {
-					return nil, errors.Join(err, rollback)
-				}
-				s.upstreamPublicTx = false
-				return nil, &confirmedSQLiteAbort{cause: err}
+				return nil, s.rollbackUpstream(err)
 			}
 			return nil, err
 		}
@@ -80,11 +181,7 @@ func (s *SQLiteStorage) settleNativeCompatibilityPublicGroup(frames []storageFra
 		var lookupErr error
 		refusal, lookupErr = s.checkRefusedCopySources(refused.Writes)
 		if lookupErr != nil {
-			if rollback := s.execUpstream("ROLLBACK"); rollback != nil {
-				return nil, errors.Join(lookupErr, rollback)
-			}
-			s.upstreamPublicTx = false
-			return nil, &confirmedSQLiteAbort{cause: lookupErr}
+			return nil, s.rollbackUpstream(lookupErr)
 		}
 	}
 	s.upstreamPublicTx = false

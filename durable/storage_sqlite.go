@@ -212,7 +212,7 @@ func OpenSQLite(path string, options SQLiteOptions) (store *SQLiteStorage, err e
 	if err = store.readSQLitePrefix(); err != nil {
 		return nil, err
 	}
-	if store.nativeCompatibility {
+	if store.nativeCompatibility && hasMarker {
 		basis := newSQLiteWriteBasis()
 		for id, document := range store.state.Documents {
 			basis.documents[id] = true
@@ -220,6 +220,11 @@ func OpenSQLite(path string, options SQLiteOptions) (store *SQLiteStorage, err e
 		}
 		if err = store.checkUpstreamWriteBasis(store.state, basis); err != nil {
 			return nil, ErrCorrupt
+		}
+	}
+	if !store.readOnly && store.nativeCompatibility && !hasMarker {
+		if err = store.repairNativeCompatibilityMirror(); err != nil {
+			return nil, err
 		}
 	}
 	if !store.readOnly && !store.upstreamSchema && (ensureCompatibility || hasNative && hasMarker) {
