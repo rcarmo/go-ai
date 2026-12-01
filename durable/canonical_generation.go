@@ -276,7 +276,7 @@ func canonicalGenerationPrepare(ctx context.Context, task TaskRecord, r *TaskRun
 				return nil, err
 			}
 		}
-		checkpoint := JSON{"phase": "request", "attempt": attempt, "model": JSON{"provider": string(state.Model.Provider), "modelId": state.Model.ID}, "thinkingLevel": string(state.ThinkingLevel), "streamOptions": generationStreamOptions(r.harness.resolvedSettings(RequestSettings{})), "cutoff": cutoff}
+		checkpoint := JSON{"phase": "request", "attempt": attempt, "model": JSON{"provider": string(state.Model.Provider), "modelId": state.Model.ID}, "thinkingLevel": string(state.ThinkingLevel), "streamOptions": generationStreamOptions(r.harness.resolvedSettings(state.Settings)), "cutoff": cutoff}
 		if compacted != 0 {
 			checkpoint["compacted"] = compacted
 		}

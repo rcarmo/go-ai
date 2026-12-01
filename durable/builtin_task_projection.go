@@ -114,6 +114,12 @@ func generationStreamOptions(settings RequestSettings) JSON {
 	if settings.Temperature != nil {
 		out["temperature"] = *settings.Temperature
 	}
+	if settings.MaxTokens != nil {
+		out["maxTokens"] = *settings.MaxTokens
+	}
+	if settings.Identity != nil {
+		out["identity"] = settings.Identity
+	}
 	if settings.Transport != "" {
 		out["transport"] = string(settings.Transport)
 	}
