@@ -248,28 +248,14 @@ func TestMainBoundaryEligibilityInheritedCancellationBeforePlacement(t *testing.
 						if generationRows != 1 || ending.Conversation != c.ID() || cpObject["phase"] != "prepare" || before.Conversations[c.ID()].Owner != parent || taskAborted(before.Tasks[parent]) != marked || taskBelowCancelled(before, ending) != marked {
 							t.Fatal("inherited cancellation must fence the canonical inbox without a B placeholder", generationRows, ending, cpObject)
 						}
-						if !marked {
-							boundary, err := prepareCanonicalBoundary(tx, c.ID(), h.resolvedSettings(RequestSettings{}))
-							if err != nil {
-								return err
-							}
-							users, first, _, err := boundary.apply(tx, lane != "post-tools-steer", h.session.now())
-							if err != nil {
-								return err
-							}
-							liveDoc, live, err := canonicalGenerationLive(tx, &TaskRuntime{harness: h, conversation: c.ID()})
-							if err != nil {
-								return err
-							}
-							if _, err := canonicalStartRun(tx, c.ID(), live, users, first, false); err != nil {
-								return err
-							}
-							if err := liveDoc.Set(live); err != nil {
-								return err
-							}
-							if err := tx.resolveSubmissionChanges(); err != nil {
-								return err
-							}
+						// Exercise the production handoff boundary for both variants. The
+						// inherited cancellation guard must reject before canonical.apply;
+						// this is deliberately not a hand-rolled unmarked-positive path.
+						if err := h.startQueuedRunBoundary(tx, c.ID(), ending.ID, false, boundaryDecision(ending, nil)); err != nil {
+							return err
+						}
+						if err := tx.resolveSubmissionChanges(); err != nil {
+							return err
 						}
 						candidate, err := tx.current()
 						if err != nil {

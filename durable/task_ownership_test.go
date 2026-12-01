@@ -1532,6 +1532,38 @@ func TestTaskOwnershipInspectMarkedOwnedAbortActualReturnPrecedence(t *testing.T
 	})
 }
 
+func TestTaskOwnershipInspectPositiveRegistryDoesNotManageRawTask(t *testing.T) {
+	sqliteStore(t, func(t *testing.T, b sqliteFixture) {
+		definition := taskDefinition(t, "task.inspect.raw.positive", func(context.Context, TaskRecord, *TaskRuntime) error { return nil })
+		id := mint(t, b.store)
+		raw := Task{ID: id, Conversation: 1, Kind: definition.Kind(), Status: "pending", Checkpoint: JSON{"phase": "legacy"}}
+		seedRootConversation(t, b.store)
+		apply(t, b.store, Write{Op: "put-task", Task: &raw})
+		registry := NewRegistry()
+		if _, err := registry.RegisterTask(definition); err != nil {
+			t.Fatal(err)
+		}
+		h, err := Open(bg, b.store, Options{Registry: registry})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer h.Close(bg)
+		view, err := h.InspectTasks(bg)
+		if err != nil || view.Scheduling != "paused" {
+			t.Fatal(view, err)
+		}
+		for _, item := range view.Tasks {
+			if item.Record.ID == id {
+				if item.Kind != "blocked" || item.Reason != "legacy_raw_task" || item.Migrates {
+					t.Fatal(item)
+				}
+				return
+			}
+		}
+		t.Fatal("raw task omitted from inspection")
+	})
+}
+
 func TestTaskOwnershipInspectPausedReopenNativeBuiltinWaitBeforeDefinitionFit(t *testing.T) {
 	for _, origin := range []string{"native", "native-pending", "native-running", "builtin-metadata", "builtin-legacy"} {
 		for _, marked := range []bool{false, true} {
