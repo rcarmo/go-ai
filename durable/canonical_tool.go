@@ -825,7 +825,7 @@ func settleCanonicalTool(ctx context.Context, r *TaskRuntime, input canonicalToo
 			checkpoint.Arguments = JSON(arguments)
 		}
 		if len(content) > 0 {
-			result := MessageReceipt{Role: goai.RoleToolResult, ToolCallID: call.ID, ToolName: call.Name, Content: content, IsError: owned.IsError, Diagnostics: owned.Diagnostics, Details: owned.Details, DetailsValue: owned.DetailsValue, HasDetails: owned.HasDetails}
+			result := MessageReceipt{ImageChunks: owned.imageChunks, Role: goai.RoleToolResult, ToolCallID: call.ID, ToolName: call.Name, Content: content, IsError: owned.IsError, Diagnostics: owned.Diagnostics, Details: owned.Details, DetailsValue: owned.DetailsValue, HasDetails: owned.HasDetails}
 			checkpoint.Result = &result
 		}
 		raw, err := dtoObject(checkpoint, l)
