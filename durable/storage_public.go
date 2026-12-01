@@ -51,7 +51,7 @@ func (c *storeCore) commitPublic(ctx context.Context, batches [][]StorageWrite, 
 	}
 	result, err := c.commitResolvedParts(ctx, len(batches), func(base Snapshot, index int) (Batch, error) {
 		return publicBatch(base, batches[index], c.limits)
-	}, sink, false, nil, backend)
+	}, sink, false, nil, backend, true)
 	if err != nil {
 		return CommitResult{Stored: result.stored}, err
 	}

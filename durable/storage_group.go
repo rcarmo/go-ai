@@ -129,6 +129,19 @@ func (r commitReceipt) nextImage(base Snapshot, l Limits) (Snapshot, error) {
 // prepareCommit detaches input and validates against an immutable candidate.
 // It neither writes nor changes the live image/allocator/ordinal.
 func (c *storeCore) prepareCommit(base Snapshot, b Batch, ordinal uint64, owned bool) (storageFrame, Snapshot, error) {
+	return c.prepareCommitMode(base, b, ordinal, owned, false)
+}
+
+func (c *storeCore) prepareCommitMode(base Snapshot, b Batch, ordinal uint64, owned, public bool) (storageFrame, Snapshot, error) {
+	if !public {
+		for _, write := range b.Writes {
+			if write.Op == "append-entry" && write.Entry != nil {
+				if _, exists := base.Conversations[write.Entry.Conversation]; !exists {
+					return storageFrame{}, Snapshot{}, reject("conversation absent")
+				}
+			}
+		}
+	}
 	if base.Seq >= MaxID || ordinal >= MaxID {
 		return storageFrame{}, Snapshot{}, reject("sequence exhausted")
 	}
@@ -184,7 +197,7 @@ func (c *storeCore) commitParts(ctx context.Context, batches []Batch, receive fu
 // admission, before preparation or persistence. Nil retains raw storage Apply
 // semantics. This is a conservative barrier, not keyed/disjoint admission.
 func (c *storeCore) commitPartsAt(ctx context.Context, batches []Batch, receive func(commitReceipt) error, owned bool, expectedSeq *uint64) (commitGroupResult, error) {
-	return c.commitResolvedParts(ctx, len(batches), func(_ Snapshot, index int) (Batch, error) { return batches[index], nil }, receive, owned, expectedSeq, nil)
+	return c.commitResolvedParts(ctx, len(batches), func(_ Snapshot, index int) (Batch, error) { return batches[index], nil }, receive, owned, expectedSeq, nil, false)
 }
 
 // commitGroupBackend settles a staged public group before the core publishes
@@ -199,7 +212,7 @@ type commitGroupBackend struct {
 // the core line is held, so a caller-supplied command union can consult the
 // running base image (for example to fill a document address from the stored
 // incarnation a change applies to). The resolver must not reenter storage.
-func (c *storeCore) commitResolvedParts(ctx context.Context, count int, resolve func(Snapshot, int) (Batch, error), receive func(commitReceipt) error, owned bool, expectedSeq *uint64, backend *commitGroupBackend) (result commitGroupResult, err error) {
+func (c *storeCore) commitResolvedParts(ctx context.Context, count int, resolve func(Snapshot, int) (Batch, error), receive func(commitReceipt) error, owned bool, expectedSeq *uint64, backend *commitGroupBackend, public bool) (result commitGroupResult, err error) {
 	if err := c.enter(ctx); err != nil {
 		return commitGroupResult{}, err
 	}
@@ -244,7 +257,7 @@ func (c *storeCore) commitResolvedParts(ctx context.Context, count int, resolve 
 		var frame storageFrame
 		var next Snapshot
 		if err == nil {
-			frame, next, err = c.prepareCommit(base, batch, ordinal, owned)
+			frame, next, err = c.prepareCommitMode(base, batch, ordinal, owned, public)
 		}
 		if err == nil && len(frame.payload) > c.limits.MaxFramePayloadBytes-bytes {
 			err = reject("group payload limit exceeded")
