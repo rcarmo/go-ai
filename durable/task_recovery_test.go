@@ -580,8 +580,15 @@ func TestTaskRecoveryBuiltinHoldFinalFailureAndReopen(t *testing.T) {
 				if before.Submissions[sub.ID()].Status != "pending" {
 					t.Fatal("submission cleaned at tool hold", before.Submissions[sub.ID()])
 				}
+				canonical, err := CanonicalTask(before.Tasks[toolID], h.session.limits)
+				if err != nil {
+					t.Fatal(err)
+				}
 				var cp toolCheckpoint
-				if err := fromObject(before.Tasks[toolID].Checkpoint, &cp, h.session.limits); err != nil || cp.Output != "stored-prefix" || cp.Result == nil || before.Tasks[toolID].Execution.Builtin.Memos != nil {
+				if err := fromObject(canonical.checkpoint, &cp, h.session.limits); err != nil || cp.Output != "held-result" || cp.Result == nil || canonical.Memos != nil {
+					// v1.7 ToolTask is native: terminal state keeps the final result,
+					// while its running output remains only presentation/progress state
+					// (harness/tool.ts:1155-1225).
 					t.Fatal("memo/output/receipt placement", cp, err)
 				}
 				var original func(byte, uint64, uint64, []byte) error
@@ -6224,9 +6231,12 @@ func TestTaskRecoverySuccessfulValidatorIntentStoragePrefixAndReopen(t *testing.
 				}
 				for _, task := range before.Tasks {
 					if task.Kind == "pi.tool" {
-						var cp toolCheckpoint
-						if err := fromObject(task.Checkpoint, &cp, first.session.limits); err != nil || cp.Started {
-							t.Fatal("execute intent preceded successful validation", cp, err)
+						checkpoint := task.Checkpoint
+						if task.Execution != nil && task.Execution.Native != nil {
+							checkpoint = taskCheckpointMap(task.Execution.Native.State.Checkpoint)
+						}
+						if taskCheckpointMap(checkpoint)["phase"] == "execute" {
+							t.Fatal("execute intent preceded successful validation", checkpoint)
 						}
 					}
 				}
@@ -6251,14 +6261,16 @@ func TestTaskRecoverySuccessfulValidatorIntentStoragePrefixAndReopen(t *testing.
 								continue
 							}
 
-							var cp toolCheckpoint
-							if err := fromObject(write.Task.Checkpoint, &cp, first.session.limits); err != nil {
-								return err
+							checkpoint := write.Task.Checkpoint
+							if write.Task.Execution != nil && write.Task.Execution.Native != nil {
+								checkpoint = taskCheckpointMap(write.Task.Execution.Native.State.Checkpoint)
 							}
-							if !cp.Started {
+							state := taskCheckpointMap(checkpoint)
+							if state["phase"] != "execute" {
 								continue
 							}
-							if cp.Result != nil || cp.ErrorCode != "" || cp.Arguments["repaired"] != "accepted host repair" {
+							arguments := taskCheckpointMap(state["arguments"])
+							if arguments["repaired"] != "accepted host repair" {
 								return reject("invalid accepting-intent fixture")
 							}
 							if admissions.Add(1) == 1 {
@@ -6322,9 +6334,15 @@ func TestTaskRecoverySuccessfulValidatorIntentStoragePrefixAndReopen(t *testing.
 					if task.Kind == "pi.tool" {
 						toolCount++
 						openedTool = id
-						var cp toolCheckpoint
-						if err := fromObject(task.Checkpoint, &cp, second.session.limits); err != nil || cp.Started != confirmed || cp.Result != nil || (confirmed && cp.Arguments["repaired"] != "accepted host repair") || (!confirmed && len(cp.Arguments) != 0) {
-							t.Fatal("confirmed accepting intent metadata", cp, err)
+						checkpoint := task.Checkpoint
+						if task.Execution != nil && task.Execution.Native != nil {
+							checkpoint = taskCheckpointMap(task.Execution.Native.State.Checkpoint)
+						}
+						state := taskCheckpointMap(checkpoint)
+						arguments := taskCheckpointMap(state["arguments"])
+						started := state["phase"] == "execute"
+						if started != confirmed || (confirmed && arguments["repaired"] != "accepted host repair") || (!confirmed && len(arguments) != 0) {
+							t.Fatal("confirmed accepting intent metadata", state)
 						}
 					}
 				}
@@ -6370,16 +6388,20 @@ func TestTaskRecoverySuccessfulValidatorIntentStoragePrefixAndReopen(t *testing.
 				for id, task := range state.Tasks {
 					if task.Kind == "pi.tool" {
 						finalTool = id
-						var cp toolCheckpoint
-						if err := fromObject(task.Checkpoint, &cp, second.session.limits); err != nil {
-							t.Fatal(err)
+						checkpoint := task.Checkpoint
+						if task.Execution != nil && task.Execution.Native != nil {
+							checkpoint = taskCheckpointMap(task.Execution.Native.State.Checkpoint)
 						}
+						stateCheckpoint := taskCheckpointMap(checkpoint)
+						cp := toolCheckpoint{Arguments: taskCheckpointMap(stateCheckpoint["arguments"]), Started: stateCheckpoint["phase"] == "execute"}
 						// Progress belongs to pi.live, not the durable execution checkpoint.
 						if cp.Output != "" {
 							t.Fatal("presentation leaked into execution checkpoint", cp.Output)
 						}
 						cp, presentationErr := toolPresentation(state, task, cp, second.session.limits)
-						if presentationErr != nil || !cp.Started || cp.Output != "repair-prefix" || cp.Result != nil || task.Execution == nil || task.Execution.Builtin.Memos["kept-repair"] == nil {
+						started := cp.Started
+						memos := task.Execution.Native.Memos
+						if presentationErr != nil || !started || cp.Output != "repair-prefix" || cp.Result != nil || memos["kept-repair"] == nil {
 							t.Fatal("executing intent metadata/prefix/memo", cp, err)
 						}
 					}
@@ -6401,11 +6423,11 @@ func TestTaskRecoverySuccessfulValidatorIntentStoragePrefixAndReopen(t *testing.
 				if err != nil {
 					t.Fatal(err)
 				}
+				view, err := CanonicalTask(final.Tasks[finalTool], second.session.limits)
 				var cp toolCheckpoint
-				if err := fromObject(final.Tasks[finalTool].Checkpoint, &cp, second.session.limits); err != nil {
+				if err := fromObject(view.checkpoint, &cp, second.session.limits); err != nil {
 					t.Fatal(err)
 				}
-				view, err := CanonicalTask(final.Tasks[finalTool], second.session.limits)
 				if err != nil || final.Tasks[finalTool].Status != "done" || view.State.Outcome.Status != "completed" || view.Memos != nil || cp.Result == nil || cp.Result.IsError || len(cp.Result.Content) != 1 || cp.Result.Content[0].Text != " repaired-result" || cp.Result.Usage == nil || cp.Result.Usage.TotalTokens != 2 {
 					t.Fatal("successful repaired final receipt", cp, view, err)
 				}
