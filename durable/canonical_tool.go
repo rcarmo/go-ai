@@ -808,7 +808,7 @@ func settleCanonicalTool(ctx context.Context, r *TaskRuntime, input canonicalToo
 				outcome.Error.Detail = &TaskValue{Present: true, Value: JSON{"reason": failureReason[0]}}
 			}
 		}
-		checkpoint := toolCheckpoint{Offer: reg.offer, CallID: call.ID, Assistant: input.Assistant, Arguments: JSON{}, Started: true, Output: owned.Content, Details: owned.DetailsValue, HasDetails: owned.HasDetails, Diagnostics: owned.Diagnostics, Result: nil}
+		checkpoint := toolCheckpoint{StreamingArguments: call.HasStreamingArguments(), Offer: reg.offer, CallID: call.ID, Assistant: input.Assistant, Arguments: JSON{}, ArgumentsError: call.ArgumentsError, Started: true, Output: owned.Content, Details: owned.DetailsValue, HasDetails: owned.HasDetails, Diagnostics: owned.Diagnostics, Result: nil}
 		for _, diagnostic := range owned.Diagnostics {
 			if diagnostic.Code != "" {
 				checkpoint.ErrorCode = diagnostic.Code
