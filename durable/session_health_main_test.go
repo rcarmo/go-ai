@@ -128,10 +128,17 @@ type mainHealthSnapshotAdapter struct {
 	readOnce  sync.Once
 }
 
+func (a *mainHealthSnapshotAdapter) AuthoritativeStorageSnapshot() {}
+
 func (a *mainHealthSnapshotAdapter) Snapshot(ctx context.Context) (Snapshot, error) {
 	a.reads.Add(1)
 	a.readOnce.Do(func() { close(a.firstRead) })
-	return testStorageProjection(a.nativeStorage).Snapshot(ctx)
+	core := a.nativeStorage.nativeCore()
+	if err := core.enter(ctx); err != nil {
+		return Snapshot{}, err
+	}
+	defer core.leave()
+	return cloneState(core.state, core.limits)
 }
 
 func TestMainSessionWrappedReadRetainsWriterAdmission(t *testing.T) {
@@ -193,8 +200,8 @@ func TestMainSessionWrappedReadRetainsWriterAdmission(t *testing.T) {
 		}
 		workers.Wait()
 		state, err := s.Snapshot(bg)
-		if err != nil || state.Seq != 2 || len(state.Entries) != 1 || adapter.reads.Load() != 2 {
-			t.Fatal("adapter data lost", state, err, adapter.reads.Load())
+		if err != nil || state.Seq != 1 || len(state.Entries) != 0 || adapter.reads.Load() != 2 {
+			t.Fatal("authoritative adapter projection was replaced by writer-private state", state, err, adapter.reads.Load())
 		}
 	})
 }

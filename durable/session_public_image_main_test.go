@@ -151,6 +151,8 @@ type mainPublicImageAdapter struct {
 	lineOwned           bool
 }
 
+func (a *mainPublicImageAdapter) AuthoritativeStorageSnapshot() {}
+
 func (a *mainPublicImageAdapter) Snapshot(ctx context.Context) (Snapshot, error) {
 	a.snapshots++
 	image, err := testStorageProjection(a.Storage).Snapshot(ctx)

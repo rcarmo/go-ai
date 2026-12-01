@@ -6470,6 +6470,8 @@ type taskContinuationSnapshotGate struct {
 	release <-chan struct{}
 }
 
+func (s *taskContinuationSnapshotGate) AuthoritativeStorageSnapshot() {}
+
 func (s *taskContinuationSnapshotGate) Snapshot(ctx context.Context) (Snapshot, error) {
 	value, err := testStorageProjection(s.Storage).Snapshot(ctx)
 	if err == nil && s.reads.Add(1) == s.target {

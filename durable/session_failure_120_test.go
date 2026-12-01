@@ -14,6 +14,8 @@ type failingSnapshot120 struct {
 	fail error
 }
 
+func (s *failingSnapshot120) AuthoritativeStorageSnapshot() {}
+
 func (s *failingSnapshot120) Snapshot(ctx context.Context) (Snapshot, error) {
 	if s.fail != nil {
 		return Snapshot{}, s.fail
@@ -260,6 +262,8 @@ type cancelRead120 struct {
 	cancel context.CancelFunc
 }
 
+func (s *cancelRead120) AuthoritativeStorageSnapshot() {}
+
 func (s *cancelRead120) Snapshot(ctx context.Context) (Snapshot, error) {
 	if s.cancel != nil {
 		s.cancel()
@@ -272,6 +276,8 @@ type failingSnapshotGeneric120 struct {
 	Storage
 	fail error
 }
+
+func (s *failingSnapshotGeneric120) AuthoritativeStorageSnapshot() {}
 
 func (s *failingSnapshotGeneric120) Snapshot(context.Context) (Snapshot, error) {
 	return Snapshot{}, s.fail

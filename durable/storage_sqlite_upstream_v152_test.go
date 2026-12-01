@@ -704,15 +704,37 @@ func TestSourceV152SQLitePrunedDocumentAllowsHarnessReopen(t *testing.T) {
 func TestSourceV152FreshSQLitePreservesConfiguredLimits(t *testing.T) {
 	limits := DefaultLimits()
 	limits.MaxPage = 23
-	limits.MaxStringBytes += 1
-	store, err := OpenSQLite(filepath.Join(t.TempDir(), "limits.sqlite"), SQLiteOptions{Limits: &limits})
+	limits.MaxStringBytes++
+	path := filepath.Join(t.TempDir(), "limits.sqlite")
+	writer, err := OpenSQLite(path, SQLiteOptions{Limits: &limits})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close(bg)
-	got, err := store.Limits()
+	got, err := writer.Limits()
 	if err != nil || got != limits {
-		t.Fatalf("configured source limits changed: got %+v want %+v err=%v", got, limits, err)
+		t.Fatalf("writer source limits changed: got %+v want %+v err=%v", got, limits, err)
+	}
+	if err := writer.Close(bg); err != nil {
+		t.Fatal(err)
+	}
+	viewer, err := OpenSQLite(path, SQLiteOptions{Limits: &limits})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err = viewer.Limits()
+	if err != nil || got != limits {
+		t.Fatalf("viewer source limits changed: got %+v want %+v err=%v", got, limits, err)
+	}
+	if err := viewer.Close(bg); err != nil {
+		t.Fatal(err)
+	}
+	defaultStore, err := OpenSQLite(filepath.Join(t.TempDir(), "limits-default.sqlite"), SQLiteOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer defaultStore.Close(bg)
+	if got, err := defaultStore.Limits(); err != nil || got != DefaultLimits() {
+		t.Fatalf("default policy witness changed: got %+v err=%v", got, err)
 	}
 }
 

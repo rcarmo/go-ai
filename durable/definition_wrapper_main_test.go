@@ -17,6 +17,8 @@ type mainDefinitionProjection struct {
 	reads   int
 }
 
+func (a *mainDefinitionProjection) AuthoritativeStorageSnapshot() {}
+
 func (a *mainDefinitionProjection) Snapshot(ctx context.Context) (Snapshot, error) {
 	a.reads++
 	if a.failure != nil {

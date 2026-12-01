@@ -187,6 +187,8 @@ type endedPublicationScopeStorage struct {
 	scope func(context.Context, func()) <-chan struct{}
 }
 
+func (w *endedPublicationScopeStorage) AuthoritativeStorageSnapshot() {}
+
 func (w *endedPublicationScopeStorage) Snapshot(ctx context.Context) (Snapshot, error) {
 	return testStorageProjection(w.Storage).Snapshot(ctx)
 }

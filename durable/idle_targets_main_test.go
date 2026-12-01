@@ -56,6 +56,8 @@ type mainIdleTargetsAdapter struct {
 	failure error
 }
 
+func (a *mainIdleTargetsAdapter) AuthoritativeStorageSnapshot() {}
+
 func (a *mainIdleTargetsAdapter) Snapshot(ctx context.Context) (Snapshot, error) {
 	if a.failure != nil {
 		return Snapshot{}, a.failure

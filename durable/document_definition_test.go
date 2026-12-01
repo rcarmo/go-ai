@@ -741,3 +741,95 @@ func TestDocumentDefinitionHistoricalMigrationDocumentBudget(t *testing.T) {
 		})
 	}
 }
+
+func TestDefinitionCacheGatedByRequestedVersionAndStorageShape(t *testing.T) {
+	sqliteStore(t, func(t *testing.T, b sqliteFixture) {
+		id := mint(t, b.store)
+		apply(t, b.store, Write{Op: "put-document", Document: &Document{ID: id, Scope: "session", Kind: "test.definition-version", Version: 1, Value: JSON{"value": "v1"}}})
+		store := &definitionReadCountingStorage{Storage: b.store}
+		s, err := OpenSession(store)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.Close(bg)
+		v1, err := DefineDocument(DefinitionOptions{Kind: "test.definition-version", Scope: "session", Version: 1, Initial: func(JSON) (JSON, error) { return JSON{}, nil }, CheckpointWhen: func(JSON, []Operation, CheckpointInfo) (bool, error) { return false, nil }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range 2 {
+			value, found, err := detachedDefinitionSnapshot(s, bg, v1, 0, nil)
+			if err != nil || !found || value["value"] != "v1" {
+				t.Fatal(value, found, err)
+			}
+		}
+		s.taskBookkeeping(func() {
+			if len(s.definitionCache) != 1 {
+				t.Fatal("same-version definition cache not warm", len(s.definitionCache))
+			}
+		})
+		v2, err := DefineDocument(DefinitionOptions{Kind: "test.definition-version", Scope: "session", Version: 2, Initial: func(JSON) (JSON, error) { return JSON{}, nil }, Migrate: func(value JSON, _ uint64) (JSON, error) { value["migrated"] = true; return value, nil }, CheckpointWhen: func(JSON, []Operation, CheckpointInfo) (bool, error) { return false, nil }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		value, found, err := detachedDefinitionSnapshot(s, bg, v2, 0, nil)
+		if err != nil || !found || value["migrated"] != true {
+			t.Fatal("changed-version read reused v1 cache", value, found, err)
+		}
+		if store.finds.Load() < 2 || store.reads.Load() < 2 {
+			t.Fatal("changed-version read bypassed exact storage shape", store.finds.Load(), store.reads.Load())
+		}
+		store.alter.Store(true)
+		if _, found, err := detachedDefinitionSnapshot(s, bg, v2, 0, nil); err == nil || found {
+			t.Fatal("changed-version storage shape replaced with stale cache", found, err)
+		}
+	})
+}
+
+type definitionReadCountingStorage struct {
+	Storage
+	finds atomic.Int64
+	reads atomic.Int64
+	alter atomic.Bool
+}
+
+func (s *definitionReadCountingStorage) FindDocument(ctx context.Context, address DocumentAddress, point DocumentPoint) (Document, bool, error) {
+	s.finds.Add(1)
+	return s.Storage.FindDocument(ctx, address, point)
+}
+func (s *definitionReadCountingStorage) DocumentAt(ctx context.Context, id ID, point DocumentPoint) (Document, bool, error) {
+	s.reads.Add(1)
+	d, found, err := s.Storage.DocumentAt(ctx, id, point)
+	if s.alter.Load() && found {
+		d.Version = 3
+	}
+	return d, found, err
+}
+
+func TestDefinitionChangedVersionHeldFlushErrorDoesNotFallBackToCache(t *testing.T) {
+	sqliteStore(t, func(t *testing.T, b sqliteFixture) {
+		f := openMainDeadlineSession(t, b, nil)
+		old, next := mainDeferredLifecycleDefinitions(t)
+		mainDeferredLifecycleAppend(t, f.session, old, 1, "held")
+		if len(f.session.heldDocuments) != 1 {
+			t.Fatal("expected held changed document", len(f.session.heldDocuments))
+		}
+		core := f.session.core
+		original := core.appendFrame
+		refusal := reject("held definition flush rejected")
+		f.session.taskBookkeeping(func() {
+			<-core.line
+			core.appendFrame = func(byte, uint64, uint64, []byte) error { return refusal }
+			core.leave()
+		})
+		defer f.session.taskBookkeeping(func() { core.appendFrame = original })
+		value, found, err := detachedDefinitionSnapshot(f.session, bg, next, 1, nil)
+		var rejected *StorageRejected
+		if err == nil || !errors.As(err, &rejected) || found {
+			t.Fatal("changed-version read bypassed held flush failure", value, found, err)
+		}
+		if len(f.session.heldDocuments) != 1 || !equalJSONValue(f.session.heldDocuments[f.doc].record.Value, JSON{"text": "held"}) {
+			t.Fatal("failed held flush changed process-owned cache", f.session.heldDocuments)
+		}
+		// No UnloadDocuments call: the held value itself is the flush witness.
+	})
+}

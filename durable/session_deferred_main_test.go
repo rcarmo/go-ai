@@ -402,6 +402,8 @@ func TestMainSessionDeferredCancellationAndAdapterAdmission(t *testing.T) {
 
 type mainDeferredAdapter struct{ Storage }
 
+func (a *mainDeferredAdapter) AuthoritativeStorageSnapshot() {}
+
 func (a *mainDeferredAdapter) Snapshot(ctx context.Context) (Snapshot, error) {
 	return testStorageProjection(a.Storage).Snapshot(ctx)
 }

@@ -107,6 +107,8 @@ type mainSQLiteSnapshotAdapter struct {
 	failure error
 }
 
+func (s *mainSQLiteSnapshotAdapter) AuthoritativeStorageSnapshot() {}
+
 func (s *mainSQLiteSnapshotAdapter) Snapshot(ctx context.Context) (Snapshot, error) {
 	s.reads.Add(1)
 	if s.failure != nil {

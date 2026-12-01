@@ -432,6 +432,8 @@ type v150PublicationScopeStorage struct {
 	completion <-chan struct{}
 }
 
+func (w *v150PublicationScopeStorage) AuthoritativeStorageSnapshot() {}
+
 func (w *v150PublicationScopeStorage) Snapshot(ctx context.Context) (Snapshot, error) {
 	return testStorageProjection(w.Storage).Snapshot(ctx)
 }
@@ -998,11 +1000,32 @@ func TestSourceV160SessionPositiveTaskReadMemoIsScoped(t *testing.T) {
 	if _, err := s.Commit(bg, readTwice); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Commit(bg, readTwice); err != nil {
+	store.record.State.Checkpoint = JSON{"epoch": 2}
+	_, err = s.Commit(bg, func(tx *Tx) (any, error) {
+		got, found, err := tx.Task(record.ID)
+		if err != nil || !found {
+			return nil, err
+		}
+		got.State.Checkpoint = JSON{"caller-mutation": true}
+		return got, nil
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if store.reads.Load() != 2 {
-		t.Fatalf("positive task reads=%d; want once per Tx", store.reads.Load())
+	if store.record.State.Checkpoint.(JSON)["caller-mutation"] != nil {
+		t.Fatal("caller mutation escaped the first Tx")
+	}
+	if _, err := s.Commit(bg, func(tx *Tx) (any, error) {
+		got, found, err := tx.Task(record.ID)
+		if err != nil || !found || submissionEntryID(generationObject(got.State.Checkpoint)["epoch"]) != 2 || generationObject(got.State.Checkpoint)["caller-mutation"] != nil {
+			return nil, fmt.Errorf("memo escaped caller detachment: %+v %v %v", got, found, err)
+		}
+		return nil, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if store.reads.Load() != 3 {
+		t.Fatalf("positive task reads=%d; want once per Tx after mutation boundary", store.reads.Load())
 	}
 }
 
