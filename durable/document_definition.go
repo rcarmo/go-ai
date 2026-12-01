@@ -224,30 +224,26 @@ func (s *Session) loadCurrentDefinition(ctx context.Context, def *DocumentDefini
 			}
 			break
 		}
-		snapshotBacked := false
-		if overridesStorageProjection(s.store) && !overridesStorageMethod(s.store, "FindDocument") && !overridesStorageMethod(s.store, "DocumentAt") {
-			state, err := s.guardedStorage().Snapshot(ctx)
+		if projection, ok := authoritativeStorageProjection(s.store); ok {
+			state, err := projection.Snapshot(ctx)
 			if err != nil {
 				return Document{}, nil, false, err
 			}
 			record, found = findDocumentState(state, address, CurrentDocumentPoint())
-			if !found {
-				return Document{}, nil, false, nil
+			if found {
+				record, err = s.reloadHeldDefinition(ctx, def, record)
+				if err != nil {
+					return Document{}, nil, false, err
+				}
 			}
-			if record, err = s.reloadHeldDefinition(ctx, def, record); err != nil {
-				return Document{}, nil, false, err
-			}
-			snapshotBacked = true
-		} else if !overridesStorageProjection(s.store) {
+		} else {
 			key := definitionCacheKey{address}
-			if cached, ok := s.definitionCache[key]; ok {
-				value, err := copyReadonlyDocument(cached.value, s.limits)
-				return cached.record, value, err == nil, err
+			if cached, ok := s.definitionCache[key]; ok && cached.valueVersion == def.options.Version && cached.record.Version == def.options.Version {
+				if err := checkDefinition(def, cached.record); err == nil {
+					value, err := copyReadonlyDocument(cached.value, s.limits)
+					return cached.record, value, err == nil, err
+				}
 			}
-		}
-		// A public Snapshot adapter is authoritative for every read. Caching by
-		// address or version would let a native image bypass changed wrapper data.
-		if !snapshotBacked {
 			storage := s.guardedStorage()
 			point := CurrentDocumentPoint()
 			addressRecord, ok, err := storage.FindDocument(ctx, address, point)
