@@ -162,6 +162,8 @@ func TestM1bTerminalAndExplicitUnsupported(t *testing.T) {
 				case "nilmessage":
 					ch <- &goai.DoneEvent{}
 				case "duplicate":
+					// Pinned pi-ai event-stream.ts:42-52 is terminal after the first
+					// completion and ignores later pushes; exercise a misbehaving source.
 					ch <- m
 					ch <- m
 				case "tool":
@@ -170,7 +172,7 @@ func TestM1bTerminalAndExplicitUnsupported(t *testing.T) {
 					ch <- m
 				case "deferred":
 					m.Message.StopReason = goai.StopReasonDeferred
-					m.Message.Deferred = &goai.DeferredHandle{ID: "SECRET_HANDLE"}
+					m.Message.Deferred = &goai.DeferredHandle{ID: "SECRET_HANDLE", PollAfterMs: 1}
 					ch <- m
 				case "invalidusage":
 					m.Message.Usage.Input = -1
@@ -188,18 +190,28 @@ func TestM1bTerminalAndExplicitUnsupported(t *testing.T) {
 			}
 			result := waitSubmission(t, sub)
 			want := "failed"
-			if mode == "normal" {
+			if mode == "normal" || mode == "duplicate" {
 				want = "done"
 			}
 			if result.Submission.Status != want {
 				t.Fatalf("%s got%s", mode, result.Submission.Status)
 			}
-			if mode == "error-usage" && (result.Message == nil || result.Message.Usage == nil || result.Message.Usage.TotalTokens != 5) {
-				t.Fatal("lost billed usage")
-			}
 			snapshot, e := h.Snapshot(bg)
 			if e != nil {
 				t.Fatal(e)
+			}
+			if mode == "error-usage" {
+				billed := false
+				for _, entry := range snapshot.Entries {
+					for _, receipt := range entry.Model {
+						if receipt.Role == goai.RoleAssistant && receipt.Usage != nil && receipt.Usage.TotalTokens == 5 {
+							billed = true
+						}
+					}
+				}
+				if !billed {
+					t.Fatal("lost billed usage from failed assistant receipt")
+				}
 			}
 			data, _ := json.Marshal(snapshot)
 			if strings.Contains(string(data), "SECRET_") {
