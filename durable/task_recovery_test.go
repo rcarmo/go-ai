@@ -561,6 +561,25 @@ func TestTaskRecoveryBuiltinHoldFinalFailureAndReopen(t *testing.T) {
 				}}
 				h = openHarness(t, store, options)
 				cleanupTaskGates(t, releaseChild)
+				prefixPublished := make(chan struct{}, 1)
+				observer, err := h.ObserveCommits(CommitObserver{Advance: func(_ context.Context, publication CommitPublication) error {
+					for index := range publication.Changes.Len() {
+						node, _ := publication.Changes.Index(index)
+						change := generationObject(node.Copy())
+						encoded, _ := json.Marshal(change)
+						if bytes.Contains(encoded, []byte(`"output":"stored-prefix"`)) && bytes.Contains(encoded, []byte(`"status":"running"`)) {
+							select {
+							case prefixPublished <- struct{}{}:
+							default:
+							}
+						}
+					}
+					return nil
+				}, End: func(WatchEnd) error { return nil }})
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer observer.Detach()
 				conv := root(t, h, ModelRef{model.Provider, model.ID})
 				appDocID := createAppDocument(t, conv)
 				sub, err := conv.Submit(bg, Input{Content: "hold", RequestID: "held"})
@@ -568,6 +587,7 @@ func TestTaskRecoveryBuiltinHoldFinalFailureAndReopen(t *testing.T) {
 					t.Fatal(err)
 				}
 				awaitTaskSignal(t, childEntered)
+				awaitTaskSignal(t, prefixPublished)
 				observeTaskState(t, h, toolID, "completing")
 				before, err := h.Snapshot(bg)
 				if err != nil {
@@ -590,6 +610,11 @@ func TestTaskRecoveryBuiltinHoldFinalFailureAndReopen(t *testing.T) {
 					// while its running output remains only presentation/progress state
 					// (harness/tool.ts:1155-1225).
 					t.Fatal("memo/output/receipt placement", cp, err)
+				}
+				live := mainContinueBoundaryDocument(t, before, conv.ID(), "pi.live")
+				slot := canonicalToolSlot(live, toolID)
+				if slot == nil || slot["status"] != "done" || slot["entry"] == nil {
+					t.Fatal("held completion lost terminal live slot/output receipt", slot)
 				}
 				var original func(byte, uint64, uint64, []byte) error
 				h.session.taskBookkeeping(func() { <-core.line; original = core.appendFrame; core.leave() })
@@ -672,6 +697,16 @@ func TestTaskRecoveryBuiltinHoldFinalFailureAndReopen(t *testing.T) {
 				}
 				if receipts != 1 {
 					t.Fatal("held receipt repeated", receipts)
+				}
+				finalTask := final.Tasks[toolID]
+				finalView, err := CanonicalTask(finalTask, second.session.limits)
+				if err != nil || finalView.State.Outcome == nil || finalView.State.Outcome.Result == nil {
+					t.Fatal("held terminal outcome missing", finalView, err)
+				}
+				entryID := submissionEntryID(generationObject(finalView.State.Outcome.Result.Value)["entryId"])
+				entry, found := final.Entries[entryID]
+				if !found || entry.ByTask != toolID || len(entry.Model) != 1 || entry.Model[0].Role != goai.RoleToolResult || goai.ContentText(entry.Model[0].Content) != "held-result" || finalView.Memos != nil {
+					t.Fatal("held outcome did not identify exact terminal receipt", entry, finalView)
 				}
 			})
 		}
@@ -6270,7 +6305,7 @@ func TestTaskRecoverySuccessfulValidatorIntentStoragePrefixAndReopen(t *testing.
 								continue
 							}
 							arguments := taskCheckpointMap(state["arguments"])
-							if arguments["repaired"] != "accepted host repair" {
+							if arguments["repaired"] != "accepted host repair" || state["result"] != nil || state["errorCode"] != nil || state["output"] != nil || state["diagnostics"] != nil {
 								return reject("invalid accepting-intent fixture")
 							}
 							if admissions.Add(1) == 1 {
@@ -6340,9 +6375,14 @@ func TestTaskRecoverySuccessfulValidatorIntentStoragePrefixAndReopen(t *testing.
 						}
 						state := taskCheckpointMap(checkpoint)
 						arguments := taskCheckpointMap(state["arguments"])
-						started := state["phase"] == "execute"
-						if started != confirmed || (confirmed && arguments["repaired"] != "accepted host repair") || (!confirmed && len(arguments) != 0) {
-							t.Fatal("confirmed accepting intent metadata", state)
+						wantPhase := "call"
+						if confirmed {
+							wantPhase = "execute"
+						}
+						// Upstream ToolTask v4 calls the preparation phase `call` and
+						// commits `execute` only after validation (tool.ts:145-190).
+						if task.Execution == nil || task.Execution.Native == nil || task.Execution.Native.Version != 4 || task.Execution.Native.State.Status != "pending" && task.Execution.Native.State.Status != "running" || state["phase"] != wantPhase || state["result"] != nil || state["errorCode"] != nil || state["output"] != nil || state["diagnostics"] != nil || (confirmed && arguments["repaired"] != "accepted host repair") || (!confirmed && len(arguments) != 0) {
+							t.Fatal("confirmed accepting intent metadata/scope", state, task.Execution)
 						}
 					}
 				}
@@ -6393,11 +6433,10 @@ func TestTaskRecoverySuccessfulValidatorIntentStoragePrefixAndReopen(t *testing.
 							checkpoint = taskCheckpointMap(task.Execution.Native.State.Checkpoint)
 						}
 						stateCheckpoint := taskCheckpointMap(checkpoint)
-						cp := toolCheckpoint{Arguments: taskCheckpointMap(stateCheckpoint["arguments"]), Started: stateCheckpoint["phase"] == "execute"}
-						// Progress belongs to pi.live, not the durable execution checkpoint.
-						if cp.Output != "" {
-							t.Fatal("presentation leaked into execution checkpoint", cp.Output)
+						if stateCheckpoint["phase"] != "execute" || stateCheckpoint["result"] != nil || stateCheckpoint["errorCode"] != nil || stateCheckpoint["output"] != nil || stateCheckpoint["diagnostics"] != nil || task.Execution == nil || task.Execution.Native == nil || task.Execution.Native.Version != 4 {
+							t.Fatal("executing native intent union", stateCheckpoint, task.Execution)
 						}
+						cp := toolCheckpoint{Arguments: taskCheckpointMap(stateCheckpoint["arguments"]), Started: true}
 						cp, presentationErr := toolPresentation(state, task, cp, second.session.limits)
 						started := cp.Started
 						memos := task.Execution.Native.Memos
@@ -7383,4 +7422,119 @@ func TestTaskRecoveryActiveDefinitionLossOrphansOnlyAfterRunReturn(t *testing.T)
 			t.Fatal("active definition loss", record, runs.Load(), aborts.Load())
 		}
 	})
+}
+
+func TestCanonicalToolOutcomeCallbackAdoptionFailureOracle(t *testing.T) {
+	for _, mode := range []string{"rejected", "uncertain-after"} {
+		t.Run(mode, func(t *testing.T) {
+			sqliteStore(t, func(t *testing.T, b sqliteFixture) {
+				var requests, effects, callbacks atomic.Int64
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					if requests.Add(1) == 1 {
+						taskHTTPRound(w, []string{"callback-adoption"})
+					} else {
+						taskHTTPRound(w, nil)
+					}
+				}))
+				defer server.Close()
+				model := fakeModel(goai.ApiOpenAICompletions)
+				model.BaseURL = server.URL
+				model.Headers = map[string]string{"Authorization": "Bearer durable-test"}
+				registry := NewRegistry()
+				var appDoc ID
+				if err := registry.Register(ToolRegistration{Definition: goai.Tool{Name: "callback-adoption", Parameters: json.RawMessage(`{"type":"object"}`)}, Implementation: "callback.adoption", Version: 1, ReplaySafe: true, Execute: func(context.Context, any, *ToolAPI) (ToolResult, error) {
+					effects.Add(1)
+					return ToolResult{Content: "known-prefix", Usage: &goai.Usage{Output: 2, TotalTokens: 2}, Commit: func(tx *Tx) error {
+						callbacks.Add(1)
+						doc, err := tx.documentRecord(appDoc)
+						if err != nil {
+							return err
+						}
+						return doc.Set(JSON{"sum": 7})
+					}}, nil
+				}}); err != nil {
+					t.Fatal(err)
+				}
+				options := Options{Registry: registry, Models: func(goai.Provider, string) *goai.Model { return model }}
+				h := openHarness(t, b.store, options)
+				conversation := root(t, h, ModelRef{model.Provider, model.ID})
+				appDoc = createAppDocument(t, conversation)
+				core := b.store.(*SQLiteStorage).storeCore
+				var original func(byte, uint64, uint64, []byte) error
+				h.session.taskBookkeeping(func() { <-core.line; original = core.appendFrame; core.leave() })
+				var attempts atomic.Int64
+				installTaskAppend(t, h, core, func(kind byte, ordinal, high uint64, payload []byte) error {
+					if kind == 2 {
+						var record commitRecord
+						if err := decodeStrict(payload, h.session.limits, h.session.limits.MaxFramePayloadBytes, &record); err != nil {
+							return err
+						}
+						for _, write := range record.Writes {
+							if write.Task == nil || write.Task.Kind != "pi.tool" || !taskHasDecidedOutcome(*write.Task) || attempts.Add(1) != 1 {
+								continue
+							}
+							if mode == "uncertain-after" && original != nil {
+								if err := original(kind, ordinal, high, payload); err != nil {
+									return err
+								}
+								return errors.New("uncertain callback outcome adoption")
+							}
+							return reject("callback outcome adoption rejected")
+						}
+					}
+					if original != nil {
+						return original(kind, ordinal, high, payload)
+					}
+					return nil
+				})
+				submission, err := conversation.Submit(bg, Input{Content: "adopt"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				ctx, cancel := context.WithTimeout(bg, 3*time.Second)
+				_, initialErr := submission.Wait(ctx)
+				cancel()
+				if initialErr == nil {
+					t.Fatal("storage adoption failure did not fence the active submission", mode)
+				}
+				_ = h.Close(bg)
+				second := openHarness(t, reopenStoreAfterHarnessClose(t, b.store), options)
+				if settled := waitSubmission(t, &SubmissionHandle{h: second, id: submission.ID()}); settled.Record.Status != "done" {
+					t.Fatal(settled)
+				}
+				state, err := second.Snapshot(bg)
+				if err != nil {
+					t.Fatal(err)
+				}
+				wantCallbacks := int64(1)
+				if mode == "rejected" {
+					wantCallbacks = 2
+				}
+				if callbacks.Load() != wantCallbacks || effects.Load() != wantCallbacks || requests.Load() != 2 {
+					t.Fatal("adoption failure replay scope", callbacks.Load(), effects.Load(), requests.Load())
+				}
+				wantSum := 7
+				if !equalJSONValue(state.Documents[appDoc].Value["sum"], wantSum) {
+					t.Fatal("application adoption", state.Documents[appDoc].Value["sum"], wantSum)
+				}
+				for _, task := range state.Tasks {
+					if task.Kind != "pi.tool" {
+						continue
+					}
+					view, err := CanonicalTask(task, second.session.limits)
+					if err != nil || view.State.Outcome == nil || view.State.Outcome.Result == nil {
+						t.Fatal(view, err)
+					}
+					entryID := submissionEntryID(generationObject(view.State.Outcome.Result.Value)["entryId"])
+					entry := state.Entries[entryID]
+					if entry.ID == 0 || entry.ByTask != task.ID || len(entry.Model) != 1 || goai.ContentText(entry.Model[0].Content) == "" {
+						t.Fatal("outcome did not retain result entry identity", entryID, entry)
+					}
+					if entry.Model[0].IsError {
+						t.Fatal("storage adoption failure was converted to a callback failure", entry.Model[0])
+					}
+				}
+			})
+		})
+	}
 }
