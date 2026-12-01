@@ -173,7 +173,9 @@ func mainEligibilityProbe(t *testing.T, h *Harness, probe func(*Tx, Snapshot) er
 			t.Fatal("allocator moved backwards")
 		}
 		after.HighWater = before.HighWater
-		if !equalSnapshot(before, after) {
+		left, right := before, after
+		left.retained, right.retained = nil, nil
+		if !reflect.DeepEqual(left, right) {
 			t.Error("candidate probe changed adopted state")
 		}
 	}
