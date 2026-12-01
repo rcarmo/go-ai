@@ -76,6 +76,9 @@ func nativeStreamingFields(v reflect.Value) bool {
 }
 func nativeJSONField(v reflect.Value, field jsonStructField) (reflect.Value, error) {
 	value := v.Field(field.index)
+	if v.Type() == reflect.TypeFor[Entry]() && field.name == "data" && v.FieldByName("Kind").String() == toolResultEntryKind {
+		return reflect.ValueOf(sourceToolArguments{value.Interface()}), nil
+	}
 	if v.Type() == nativeReceiptType && field.name == "content" {
 		r := v.Interface().(MessageReceipt)
 		if err := r.validateContent(); err != nil {

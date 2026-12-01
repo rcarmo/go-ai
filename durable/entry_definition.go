@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	goai "github.com/rcarmo/go-ai"
+	"github.com/rcarmo/go-ai/internal/jsonparse"
 )
 
 // EntryDefinition narrows by kind only; it owns no executable callback or schema.
@@ -155,7 +156,15 @@ func copyEntry(v Entry, l Limits) (Entry, error) {
 	}
 	v.Value = value
 	if v.HasData {
-		v.Data, e = ownJSONValue(v.Data, l)
+		if v.Kind == toolResultEntryKind {
+			data, encodeErr := encodeBounded(sourceToolArguments{v.Data}, l, l.MaxDocumentBytes)
+			if encodeErr != nil {
+				return Entry{}, encodeErr
+			}
+			v.Data, e = jsonparse.ParseJSONValue(string(data), true)
+		} else {
+			v.Data, e = ownJSONValue(v.Data, l)
+		}
 		if e != nil {
 			return Entry{}, e
 		}

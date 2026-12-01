@@ -2,6 +2,7 @@ package durable
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -678,7 +679,7 @@ func settleCanonicalTool(ctx context.Context, r *TaskRuntime, input canonicalToo
 			}
 		}
 	}
-	return r.Commit(ctx, func(tx *Tx, current TaskRecord) (*TaskState, error) {
+	err = r.Commit(ctx, func(tx *Tx, current TaskRecord) (*TaskState, error) {
 		now := r.harness.session.now()
 		if current.StartedAt != nil {
 			elapsed := now - *current.StartedAt
@@ -812,11 +813,19 @@ func settleCanonicalTool(ctx context.Context, r *TaskRuntime, input canonicalToo
 		// validation diagnostics for reopen/replay. Upstream's JS task value
 		// needs no separate marker because its strings retain code units.
 		checkpoint := toolCheckpoint{StreamingArguments: call.HasStreamingArguments(), Offer: reg.offer, CallID: call.ID, Assistant: input.Assistant, Arguments: JSON{}, ArgumentsError: call.ArgumentsError, Started: true, Output: owned.Content, Details: owned.DetailsValue, HasDetails: owned.HasDetails, Diagnostics: owned.Diagnostics, Result: nil}
+		preserveDiagnosticReceipt := true
 		for _, diagnostic := range owned.Diagnostics {
 			if diagnostic.Code != "" {
 				checkpoint.ErrorCode = diagnostic.Code
-				break
 			}
+			if diagnostic.argumentError && !utf8.ValidString(diagnostic.Message) {
+				preserveDiagnosticReceipt = false
+			}
+		}
+		// UTF-16 diagnostic witnesses belong to the committed entry. The private
+		// terminal mirror must stay generic-Go JSON for decorated storage reloads.
+		if !preserveDiagnosticReceipt {
+			checkpoint.Diagnostics = nil
 		}
 		switch arguments := call.Arguments.(type) {
 		case JSON:
@@ -824,8 +833,8 @@ func settleCanonicalTool(ctx context.Context, r *TaskRuntime, input canonicalToo
 		case map[string]any:
 			checkpoint.Arguments = JSON(arguments)
 		}
-		if len(content) > 0 {
-			result := MessageReceipt{Role: goai.RoleToolResult, ToolCallID: call.ID, ToolName: call.Name, Content: content, IsError: owned.IsError, Diagnostics: owned.Diagnostics, Details: owned.Details, DetailsValue: owned.DetailsValue, HasDetails: owned.HasDetails}
+		if len(content) > 0 && preserveDiagnosticReceipt {
+			result := MessageReceipt{Role: goai.RoleToolResult, ToolCallID: call.ID, ToolName: call.Name, Content: content, IsError: owned.IsError, ErrorCode: checkpoint.ErrorCode, Diagnostics: owned.Diagnostics, Details: owned.Details, DetailsValue: owned.DetailsValue, HasDetails: owned.HasDetails, Usage: owned.Usage}
 			checkpoint.Result = &result
 		}
 		raw, err := dtoObject(checkpoint, l)
@@ -834,6 +843,18 @@ func settleCanonicalTool(ctx context.Context, r *TaskRuntime, input canonicalToo
 		}
 		return &TaskState{checkpoint: raw, Status: "terminal", Outcome: outcome}, nil
 	})
+	var rejected *StorageRejected
+	if err != nil && owned.Commit != nil && errors.As(err, &rejected) && ctx.Err() == nil {
+		fallback := canonicalToolError("tool_outcome_rejected", "Tool result outcome was rejected")
+		fallback.Usage = owned.Usage
+		r.harness.session.taskBookkeeping(func() {
+			epoch := r.admissionEpoch
+			r.fallbackEpoch = &epoch
+		})
+		defer r.harness.session.taskBookkeeping(func() { r.fallbackEpoch = nil })
+		return settleCanonicalTool(ctx, r, input, call, reg, fallback, "completed", "", nil)
+	}
+	return err
 }
 
 var canonicalNestedCallDoc = &DocumentDefinition{options: DefinitionOptions{Kind: "pi.tool.nested-call", Version: 1, Scope: "task", Family: true, Initial: func(JSON) (JSON, error) { return JSON{}, nil }, CheckpointWhen: func(JSON, []Operation, CheckpointInfo) (bool, error) { return false, nil }}}

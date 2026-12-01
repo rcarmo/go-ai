@@ -45,9 +45,8 @@ func validateNativeFields(target any, l Limits) error {
 				return err
 			}
 		}
-		if v.Type() == nativeReceiptType && v.CanInterface() {
-			r := v.Interface().(MessageReceipt)
-			if err := restoreReceiptUTF16(&r, l); err != nil {
+		if v.Type() == nativeReceiptType && v.CanAddr() {
+			if err := restoreReceiptUTF16(v.Addr().Interface().(*MessageReceipt), l); err != nil {
 				return err
 			}
 		}
@@ -78,9 +77,8 @@ func validateNativeFields(target any, l Limits) error {
 					return err
 				}
 			}
-			if v.Type() == nativeToolCheckpointType && v.CanInterface() {
-				cp := v.Interface().(toolCheckpoint)
-				if err := restoreCheckpointDiagnosticRemarks(&cp); err != nil {
+			if v.Type() == nativeToolCheckpointType && v.CanAddr() {
+				if err := restoreCheckpointDiagnosticRemarks(v.Addr().Interface().(*toolCheckpoint)); err != nil {
 					return err
 				}
 			}
