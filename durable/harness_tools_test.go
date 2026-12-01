@@ -598,7 +598,8 @@ func TestM1cCloseNoncooperativeToolKeepsOwnershipAndRecoveryOutcome(t *testing.T
 	}
 	h2 := openHarness(t, s, options)
 	recovered, found, e := h2.Task(bg, toolID)
-	if e != nil || !found || recovered.Version != 3 || taskCheckpointMap(recovered.State.Checkpoint)["phase"] != "execute" || taskCheckpointMap(recovered.State.Checkpoint)["replay"] != "unsafe" {
+	// Pinned pi.tool is version 4 in v1.7.0 (harness/tool.ts:157-160).
+	if e != nil || !found || recovered.Version != 4 || taskCheckpointMap(recovered.State.Checkpoint)["phase"] != "execute" || taskCheckpointMap(recovered.State.Checkpoint)["replay"] != "unsafe" {
 		t.Fatal("unsafe execute intent lost on close", recovered, e)
 	}
 	resumed, e := h2.Submission(bg, sub.ID())
