@@ -150,9 +150,9 @@ func OpenSQLite(path string, options SQLiteOptions) (store *SQLiteStorage, err e
 	// Native compatibility stores intentionally contain the native frame namespace
 	// plus source-side projection tables. Early compatibility builds dropped the
 	// durable_schema marker, so metadata identifies those files on reopen too.
-	store.upstreamSchema = hasMarker && !hasNative
+	store.upstreamSchema = hasMarker && !hasNative || !options.ReadOnly && !hasMarker && !hasNative && !hasCompatibility
 	store.nativeCompatibility = hasNative && hasCompatibility
-	ensureCompatibility := !hasMarker && !hasNative && !hasCompatibility
+	ensureCompatibility := hasNative && !hasCompatibility
 	store.readOnly = options.ReadOnly
 	if options.ReadOnly || store.upstreamSchema {
 		if err = store.exec("PRAGMA busy_timeout=5000"); err != nil {

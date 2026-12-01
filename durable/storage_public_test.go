@@ -771,7 +771,7 @@ func TestV150SubmissionEmptyReasonSettlement(t *testing.T) {
 }
 
 func TestV150StorageEmptyBatchRollback(t *testing.T) {
-	store, err := newTestSQLite(t)
+	store, err := openFrameSQLiteFixture(t, filepath.Join(t.TempDir(), "empty.sqlite"), SQLiteOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -999,7 +999,10 @@ func TestV150StorageExplicitIDReplayRejectsForgedHighWater(t *testing.T) {
 func TestSQLiteRootConfigVersionCompatibility(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "state.db")
-	store, err := OpenSQLite(path, SQLiteOptions{})
+	// This guard covers the historical native frame config, not the v1.7.0
+	// fresh-file backend. Upstream fresh databases begin with durable_schema
+	// (storage/sqlite/schema.ts); explicit frame fixtures retain this legacy gate.
+	store, err := openFrameSQLiteFixture(t, path, SQLiteOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

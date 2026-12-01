@@ -327,7 +327,7 @@ func assertCompatibleMirrorDocument(t *testing.T, store *SQLiteStorage, id ID) {
 
 func TestStorageIncompleteLegacyMirrorRepairsFromNativeState(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "incomplete-mirror.sqlite")
-	store, err := OpenSQLite(path, SQLiteOptions{})
+	store, err := openFrameSQLiteFixture(t, path, SQLiteOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -371,7 +371,7 @@ func TestStorageIncompleteLegacyMirrorRepairsFromNativeState(t *testing.T) {
 
 func TestStorageLegacyRepairSkipsUnrepresentableSubmission(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "unrepresentable-submission.sqlite")
-	store, err := OpenSQLite(path, SQLiteOptions{})
+	store, err := openFrameSQLiteFixture(t, path, SQLiteOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -416,7 +416,7 @@ func TestStorageLegacyRepairSkipsUnrepresentableSubmission(t *testing.T) {
 
 func TestStorageLegacyCompatibilityReopenKeepsMirror(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "old-compat.sqlite")
-	store, err := OpenSQLite(path, SQLiteOptions{})
+	store, err := openFrameSQLiteFixture(t, path, SQLiteOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -446,7 +446,7 @@ func TestStorageLegacyCompatibilityReopenKeepsMirror(t *testing.T) {
 	}
 	defer frameOnly.Close(bg)
 	var metadata int
-	if err := frameOnly.db.QueryRowContext(bg, `SELECT count(*) FROM sqlite_schema WHERE name='durable_metadata'`).Scan(&metadata); err != nil || metadata != 0 {
+	if err := frameOnly.db.QueryRowContext(bg, `SELECT count(*) FROM sqlite_schema WHERE name='durable_metadata'`).Scan(&metadata); err != nil || metadata != 1 {
 		t.Fatal(metadata, err)
 	}
 }
@@ -479,7 +479,7 @@ func (f *settlementRollbackFault) ExecContext(ctx context.Context, text string, 
 func TestStorageNativeRollbackFailureCannotCommit(t *testing.T) {
 	for _, scenario := range []string{"insert", "projection"} {
 		t.Run(scenario, func(t *testing.T) {
-			store, err := OpenSQLite(filepath.Join(t.TempDir(), "rollback-fault.sqlite"), SQLiteOptions{})
+			store, err := openFrameSQLiteFixture(t, filepath.Join(t.TempDir(), "rollback-fault.sqlite"), SQLiteOptions{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -557,7 +557,7 @@ func (f *nativeFrameInsertFault) ExecContext(ctx context.Context, text string, a
 }
 
 func TestStorageNativeInsertFaultRollsBackAndRetries(t *testing.T) {
-	store, err := OpenSQLite(filepath.Join(t.TempDir(), "insert-fault.sqlite"), SQLiteOptions{})
+	store, err := openFrameSQLiteFixture(t, filepath.Join(t.TempDir(), "insert-fault.sqlite"), SQLiteOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

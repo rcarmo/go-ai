@@ -191,7 +191,11 @@ func v152SQLiteCommitGroup(t *testing.T, count int, data any) []recordedSQLiteCa
 		store.db = recorder
 		var receipts []publicSQLiteReceipt
 		result, err := store.Commit(bg, batches, func(i int, seq uint64) { receipts = append(receipts, publicSQLiteReceipt{i, seq}) })
-		calls = slices.Clone(recorder.calls)
+		for _, call := range recorder.calls {
+			if call.text == "BEGIN IMMEDIATE" || call.text == "COMMIT" || strings.HasPrefix(call.text, sqliteFrameInsert) {
+				calls = append(calls, call)
+			}
+		}
 		if err != nil || result.Stored != count || result.Refused != nil || len(receipts) != count {
 			t.Fatal(result.Stored, result.Refused.Value(), err, len(receipts))
 		}

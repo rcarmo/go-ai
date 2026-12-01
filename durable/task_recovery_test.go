@@ -2177,11 +2177,14 @@ func TestTaskRecoveryToolDecidingHoldRejectedUncertainAndReopen(t *testing.T) {
 			t.Run(backendName+"/"+failure, func(t *testing.T) {
 
 				directory := t.TempDir() + "/private"
+				if err := os.MkdirAll(directory, 0700); err != nil {
+					t.Fatal(err)
+				}
 				open := func() Storage {
 					var store Storage
 					var err error
 
-					store, err = openSQLiteTestDirectory(directory, SQLiteOptions{})
+					store, err = openFrameSQLiteFixture(t, directory+"/state.sqlite", SQLiteOptions{})
 
 					if err != nil {
 						t.Fatal(err)

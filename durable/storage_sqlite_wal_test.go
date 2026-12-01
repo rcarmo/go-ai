@@ -12,7 +12,7 @@ import (
 func TestSourceV152SQLiteAutocheckpointAndCloseTruncateWAL(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "wal.sqlite")
 	pages := 1
-	writer, err := OpenSQLite(path, SQLiteOptions{WALAutoCheckpointPages: &pages})
+	writer, err := openFrameSQLiteFixture(t, path, SQLiteOptions{WALAutoCheckpointPages: &pages})
 	if err != nil {
 		t.Fatal(err)
 	}

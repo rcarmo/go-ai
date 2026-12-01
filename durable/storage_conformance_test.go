@@ -633,7 +633,7 @@ func TestPublicLowLevelJSONAndEnvelopeBounds(t *testing.T) {
 }
 
 func TestPrivateCandidateCOWPreservesPublicDetachAndRollback(t *testing.T) {
-	sqliteStore(t, func(t *testing.T, b sqliteFixture) {
+	sqliteFrameStoreFresh(t, func(t *testing.T, b sqliteFixture) {
 		s := b.store
 		doc, task, sub, ent := mint(t, s), mint(t, s), mint(t, s), mint(t, s)
 		value := JSON{"nested": JSON{"v": "base"}, "items": []any{JSON{"v": "base"}}}
