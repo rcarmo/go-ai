@@ -232,27 +232,45 @@ func TestMainBoundaryEligibilityInheritedCancellationBeforePlacement(t *testing.
 						if ending.ID == 0 || ending.Execution == nil || ending.Execution.Native == nil {
 							t.Fatal("canonical active generation missing")
 						}
-						cpObject := taskCheckpointMap(ending.Execution.Native.State.Checkpoint)
 						status := publicSubmission(before.Submissions[queued.ID()])
 						inbox := mainEligibilityDoc(t, before, c.ID(), "pi.inbox")
 						items, ok := inbox.Value["items"].([]any)
 						if status.Status != "queued" || status.Entry != 0 || status.Answer != 0 || !ok || len(items) != 1 || submissionEntryID(generationObject(items[0])["id"]) != queued.ID() {
 							t.Fatal("B must be a genuine, unplaced inbox item", status, inbox.Value)
 						}
-						generationRows := 0
-						for _, task := range before.Tasks {
-							if task.Kind == "pi.generation" && !terminalStatus(task.Status) {
-								generationRows++
-							}
+						if before.Conversations[c.ID()].Owner != parent || taskAborted(before.Tasks[parent]) != marked || taskBelowCancelled(before, ending) != marked || len(h.scheduler.ownedLive(before, ending.ID)) != 0 {
+							t.Fatal("inherited parent mark must be the only B eligibility difference", ending)
 						}
-						if generationRows != 1 || ending.Conversation != c.ID() || cpObject["phase"] != "prepare" || before.Conversations[c.ID()].Owner != parent || taskAborted(before.Tasks[parent]) != marked || taskBelowCancelled(before, ending) != marked {
-							t.Fatal("inherited cancellation must fence the canonical inbox without a B placeholder", generationRows, ending, cpObject)
-						}
-						// Exercise the production handoff boundary for both variants. The
-						// inherited cancellation guard must reject before canonical.apply;
-						// this is deliberately not a hand-rolled unmarked-positive path.
-						if err := h.startQueuedRunBoundary(tx, c.ID(), ending.ID, false, boundaryDecision(ending, nil)); err != nil {
+						eligible, err := h.canonicalBoundaryEligible(tx, c.ID(), ending.ID, nil)
+						if err != nil {
 							return err
+						}
+						if lane == "start" {
+							if err := h.startQueuedRunBoundary(tx, c.ID(), ending.ID, false); err != nil {
+								return err
+							}
+						} else if eligible {
+							settings := h.resolvedSettings(RequestSettings{})
+							boundary, err := prepareCanonicalBoundary(tx, c.ID(), settings)
+							if err != nil {
+								return err
+							}
+							users, first, _, err := boundary.apply(tx, lane == "initial-follow-up", h.session.now())
+							if err != nil {
+								return err
+							}
+							liveDoc, live, err := canonicalGenerationLive(tx, &TaskRuntime{harness: h, conversation: c.ID()})
+							if err != nil {
+								return err
+							}
+							if len(users) > 0 {
+								if _, err := canonicalStartRun(tx, c.ID(), live, users, first, false); err != nil {
+									return err
+								}
+								if err := liveDoc.Set(live); err != nil {
+									return err
+								}
+							}
 						}
 						if err := tx.resolveSubmissionChanges(); err != nil {
 							return err
@@ -264,25 +282,36 @@ func TestMainBoundaryEligibilityInheritedCancellationBeforePlacement(t *testing.
 						afterInbox := mainEligibilityDoc(t, candidate, c.ID(), "pi.inbox").Value
 						live := mainEligibilityDoc(t, candidate, c.ID(), "pi.live").Value
 						if marked {
-							if !equalJSONValue(afterInbox, inbox.Value) || len(generationObject(live["run"])) != 0 {
-								t.Fatal("inherited cancellation placed B or installed a successor", afterInbox, live)
+							if len(candidate.Entries) != len(before.Entries) || !reflect.DeepEqual(candidate.Submissions[queued.ID()], before.Submissions[queued.ID()]) || !reflect.DeepEqual(candidate.Tasks[ending.ID], ending) || !equalJSONValue(afterInbox, inbox.Value) || len(generationObject(live["run"])) != 0 {
+								t.Fatal("inherited cancellation changed exact boundary records", candidate, before)
 							}
 							return nil
 						}
 						placed := tx.submissions[queued.ID()]
-						if placed.Status != "placed" || placed.Entry == 0 || !equalJSONValue(afterInbox["items"], []any{}) {
-							t.Fatal("positive selector did not consume exactly B", placed, afterInbox)
+						if placed.Status != "placed" || placed.Entry == 0 || placed.Answer != 0 || len(candidate.Entries) != len(before.Entries)+1 || !equalJSONValue(afterInbox["items"], []any{}) {
+							t.Fatal("positive selector did not place exactly B", placed, afterInbox)
 						}
-						fresh := 0
+						entry := candidate.Entries[placed.Entry]
+						var message MessageReceipt
+						if err := decodeEntryMessage(entry, tx.limits, &message); err != nil {
+							return err
+						}
+						if !isMessageEntry(entry) || message.Role != goai.RoleUser || message.ContentText == nil || *message.ContentText != "B" {
+							t.Fatal("positive selector placed the wrong body", entry, message)
+						}
+						var fresh []ID
 						for id, task := range candidate.Tasks {
 							if task.Kind == "pi.generation" {
 								if _, existed := before.Tasks[id]; !existed {
-									fresh++
+									fresh = append(fresh, id)
 								}
 							}
 						}
-						if fresh != 1 || submissionEntryID(generationObject(live["run"])["taskId"]) == ending.ID {
-							t.Fatal("positive selector did not create one fresh canonical successor", fresh, live)
+						run := generationObject(live["run"])
+						owner := submissionEntryID(run["taskId"])
+						inputs, _ := run["inputs"].([]any)
+						if len(fresh) != 1 || owner == 0 || owner == ending.ID || fresh[0] != owner || len(inputs) != 1 || submissionEntryID(inputs[0]) != queued.ID() || submissionEntryID(run["first"]) != placed.Entry || candidate.Tasks[owner].Conversation != c.ID() {
+							t.Fatal("live run did not identify the unique fresh successor with B and its first entry", fresh, run, placed)
 						}
 						return nil
 					})

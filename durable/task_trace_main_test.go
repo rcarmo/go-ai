@@ -165,8 +165,8 @@ func mainTaskTraceOptions(t *testing.T, data string) TaskOptions {
 
 // Pinned v1.7.0 harness-telemetry.test.ts:303-337: one shared queued run,
 // persisted first-parent/other-link, both phase links, and exactly two
-// generation tasks. Select the successor independently through B's placed
-// Entry.ByTask rather than assuming a trace field identifies a task.
+// generation tasks. Public task-page order supplies the same two generation
+// rows upstream; trace identity is then the asserted value, not a selector.
 func TestMainTaskTraceQueuedFirstInvocation(t *testing.T) {
 	sqliteStore(t, func(t *testing.T, b sqliteFixture) {
 		telemetry := newMainTaskTraceBackend(t)
