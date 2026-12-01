@@ -181,6 +181,9 @@ func mainEligibilityProbe(t *testing.T, h *Harness, probe func(*Tx, Snapshot) er
 	}
 }
 
+// Native ownership cancellation still fences the boundary, but v1.7 has no
+// queued-generation placeholder per input: inbox.ts:61-96 owns selection and
+// generation.ts:1344-1364 creates the one successor task after placement.
 func TestMainBoundaryEligibilityInheritedCancellationBeforePlacement(t *testing.T) {
 	for _, lane := range []string{"start", "initial-follow-up", "post-tools-steer"} {
 		for _, marked := range []bool{false, true} {
@@ -191,19 +194,18 @@ func TestMainBoundaryEligibilityInheritedCancellationBeforePlacement(t *testing.
 			t.Run(lane+"/"+name, func(t *testing.T) {
 				sqliteStore(t, func(t *testing.T, b sqliteFixture) {
 					h, c, parent := mainEligibilityHarness(t, b, true, &HarnessSettings{FollowUpMode: "all", SteeringMode: "all"})
-					a, err := c.Submit(bg, Input{Content: "A"})
+					_, err := c.Submit(bg, Input{Content: "A"})
 					if err != nil {
 						t.Fatal("real A admission", err)
 					}
-					kind := "follow-up"
+					inputType := "follow-up"
 					if lane == "post-tools-steer" {
-						kind = "steer"
+						inputType = "steer"
 					}
-					queued, err := c.Submit(bg, Input{Type: kind, Content: "B"})
+					queued, err := c.Submit(bg, Input{Type: inputType, Content: "B"})
 					if err != nil {
 						t.Fatal("real B admission", err)
 					}
-					// Explicit end-boundary and adopted-parent-mark controls only.
 					if _, err := h.session.Commit(bg, func(tx *Tx) (any, error) {
 						live, err := builtin(tx, c.ID(), "pi.live")
 						if err != nil {
@@ -221,59 +223,80 @@ func TestMainBoundaryEligibilityInheritedCancellationBeforePlacement(t *testing.
 						t.Fatal("prepare native ownership control", err)
 					}
 					mainEligibilityProbe(t, h, func(tx *Tx, before Snapshot) error {
-						ending, cp := mainEligibilityTask(t, before, a.ID(), tx.limits)
-						task, queuedCP := mainEligibilityTask(t, before, queued.ID(), tx.limits)
+						var ending Task
+						for _, task := range before.Tasks {
+							if task.Kind == "pi.generation" && !terminalStatus(task.Status) {
+								ending = task
+							}
+						}
+						if ending.ID == 0 || ending.Execution == nil || ending.Execution.Native == nil {
+							t.Fatal("canonical active generation missing")
+						}
+						cpObject := taskCheckpointMap(ending.Execution.Native.State.Checkpoint)
 						status := publicSubmission(before.Submissions[queued.ID()])
 						inbox := mainEligibilityDoc(t, before, c.ID(), "pi.inbox")
 						items, ok := inbox.Value["items"].([]any)
-						if status.Status != "queued" || status.Entry != 0 || status.Answer != 0 || queuedCP.Phase != "queued" || queuedCP.InputEntry != 0 || queuedCP.Input != "B" || queuedCP.Submission != queued.ID() || len(queuedCP.Steered) != 0 || !ok || len(items) != 1 || submissionEntryID(generationObject(items[0])["id"]) != queued.ID() {
-							t.Fatal("B must be a genuine, unplaced admission in its actual inbox slot", status, queuedCP, inbox.Value)
+						if status.Status != "queued" || status.Entry != 0 || status.Answer != 0 || !ok || len(items) != 1 || submissionEntryID(generationObject(items[0])["id"]) != queued.ID() {
+							t.Fatal("B must be a genuine, unplaced inbox item", status, inbox.Value)
 						}
-						if ending.Conversation != c.ID() || cp.InputEntry == 0 || cp.Submission != a.ID() || before.Entries[cp.InputEntry].Conversation != c.ID() || task.Owner != 0 || before.Conversations[c.ID()].Owner != parent || taskAborted(task) || taskHasDecidedOutcome(task) || terminalStatus(task.Status) || taskSelectedFailFastCancellation(before, task.ID) || len(h.scheduler.ownedLive(before, task.ID)) != 0 || taskBelowCancelled(before, task) != marked || taskAborted(before.Tasks[parent]) != marked {
-							t.Fatal("inherited parent mark must be the only B eligibility difference", task, queuedCP)
+						generationRows := 0
+						for _, task := range before.Tasks {
+							if task.Kind == "pi.generation" && !terminalStatus(task.Status) {
+								generationRows++
+							}
 						}
-						if lane == "start" {
-							if err := h.startQueuedRunBoundary(tx, c.ID(), ending.ID, false); err != nil {
+						if generationRows != 1 || ending.Conversation != c.ID() || cpObject["phase"] != "prepare" || before.Conversations[c.ID()].Owner != parent || taskAborted(before.Tasks[parent]) != marked || taskBelowCancelled(before, ending) != marked {
+							t.Fatal("inherited cancellation must fence the canonical inbox without a B placeholder", generationRows, ending, cpObject)
+						}
+						if !marked {
+							boundary, err := prepareCanonicalBoundary(tx, c.ID(), h.resolvedSettings(RequestSettings{}))
+							if err != nil {
 								return err
 							}
-						} else if err := h.applyQueuedInputs(tx, ending, &cp, lane == "initial-follow-up"); err != nil {
-							return err
+							users, first, _, err := boundary.apply(tx, lane != "post-tools-steer", h.session.now())
+							if err != nil {
+								return err
+							}
+							liveDoc, live, err := canonicalGenerationLive(tx, &TaskRuntime{harness: h, conversation: c.ID()})
+							if err != nil {
+								return err
+							}
+							if _, err := canonicalStartRun(tx, c.ID(), live, users, first, false); err != nil {
+								return err
+							}
+							if err := liveDoc.Set(live); err != nil {
+								return err
+							}
+							if err := tx.resolveSubmissionChanges(); err != nil {
+								return err
+							}
 						}
 						candidate, err := tx.current()
 						if err != nil {
 							return err
 						}
-						live := mainEligibilityDoc(t, candidate, c.ID(), "pi.live").Value
 						afterInbox := mainEligibilityDoc(t, candidate, c.ID(), "pi.inbox").Value
-						placed := publicSubmission(candidate.Submissions[queued.ID()])
+						live := mainEligibilityDoc(t, candidate, c.ID(), "pi.live").Value
 						if marked {
-							if len(candidate.Entries) != len(before.Entries) || !reflect.DeepEqual(candidate.Submissions[queued.ID()], before.Submissions[queued.ID()]) || !reflect.DeepEqual(candidate.Tasks[task.ID], task) || !equalJSONValue(afterInbox, inbox.Value) || len(cp.Steered) != 0 {
-								t.Error("inherited cancellation placed/consumed B or changed its placeholder", placed, cp)
+							if !equalJSONValue(afterInbox, inbox.Value) || len(generationObject(live["run"])) != 0 {
+								t.Fatal("inherited cancellation placed B or installed a successor", afterInbox, live)
 							}
-						} else {
-							entry := candidate.Entries[placed.Entry]
-							var message MessageReceipt
-							if err := decodeEntryMessage(entry, tx.limits, &message); err != nil {
-								return err
-							}
-							if placed.Status != "placed" || placed.Entry == 0 || placed.Answer != 0 || len(candidate.Entries) != len(before.Entries)+1 || entry.Conversation != c.ID() || !isMessageEntry(entry) || message.Role != "user" || message.ContentText == nil || *message.ContentText != "B" || !equalJSONValue(afterInbox["items"], []any{}) {
-								t.Error("unmarked positive control must really place and consume only B", placed, entry, afterInbox)
-							}
-							_, selected := mainEligibilityTask(t, candidate, queued.ID(), tx.limits)
-							if selected.InputEntry != placed.Entry || selected.Submission != queued.ID() || lane == "start" && selected.Phase != "queued" || lane != "start" && (selected.Phase != "terminal" || candidate.Tasks[task.ID].Status != "done" || !reflect.DeepEqual(cp.Steered, []ID{queued.ID()})) {
-								t.Error("positive selector lost B's actual checkpoint/input ownership", selected, cp)
+							return nil
+						}
+						placed := tx.submissions[queued.ID()]
+						if placed.Status != "placed" || placed.Entry == 0 || !equalJSONValue(afterInbox["items"], []any{}) {
+							t.Fatal("positive selector did not consume exactly B", placed, afterInbox)
+						}
+						fresh := 0
+						for id, task := range candidate.Tasks {
+							if task.Kind == "pi.generation" {
+								if _, existed := before.Tasks[id]; !existed {
+									fresh++
+								}
 							}
 						}
-						if lane == "start" && !marked {
-							want, err := dtoObject(JSON{"task": task.ID, "inputs": []any{queued.ID()}, "first": placed.Entry}, tx.limits)
-							if err != nil {
-								return err
-							}
-							if !equalJSONValue(live["run"], want) {
-								t.Error("positive early boundary must install B's own run", live)
-							}
-						} else if _, installed := live["run"]; installed {
-							t.Error("cancelled candidate/attachment helper installed a run", live)
+						if fresh != 1 || submissionEntryID(generationObject(live["run"])["taskId"]) == ending.ID {
+							t.Fatal("positive selector did not create one fresh canonical successor", fresh, live)
 						}
 						return nil
 					})

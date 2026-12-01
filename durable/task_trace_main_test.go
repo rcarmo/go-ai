@@ -230,11 +230,13 @@ func TestMainTaskTraceQueuedFirstInvocation(t *testing.T) {
 		}
 		var shared Task
 		for _, task := range state.Tasks {
-			if task.Kind == "pi.generation" && submissionEntryID(task.Checkpoint["submission"]) == second.ID() {
+			if task.Kind == "pi.generation" && reflect.DeepEqual(mainTraceRecordCarrier(t, task), map[string]string(secondTrace)) {
 				shared = task
 			}
 		}
 		if shared.ID == 0 {
+			// v1.7 generations belong to a run rather than one queued
+			// submission checkpoint; trace identity is the stable witness.
 			t.Fatal("shared task missing")
 		}
 		mainTaskTraceFields(t, shared, secondTrace, []goai.TelemetryCarrier{thirdTrace})
