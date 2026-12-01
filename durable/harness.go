@@ -1081,6 +1081,8 @@ func (h *Harness) InspectTasks(ctx context.Context) (TaskInspectionView, error) 
 					} else {
 						item.Migrates = snapshot.Task(task.Kind).Version() > view.Version
 					}
+				} else if definition := snapshot.Task(task.Kind); definition != nil {
+					item.Migrates = definition.Version() > view.Version
 				} else if task.Kind != "pi.generation" && task.Kind != "pi.tool" {
 					item.Kind = "blocked"
 					item.Reason = "legacy_raw_task"

@@ -191,6 +191,9 @@ func canonicalGenerationPrepare(ctx context.Context, task TaskRecord, r *TaskRun
 	if err != nil {
 		return r.hostCallbackFailure(err, "models")
 	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	if model == nil {
 		return canonicalGenerationNoModel(ctx, r, state.Model)
 	}
@@ -1526,10 +1529,13 @@ func canonicalGenerationAbort(ctx context.Context, task TaskRecord, r *TaskRunti
 				return nil, err
 			}
 		}
-		// An explicit generation abort settles every admitted input aborted,
-		// never as answered/done or generic failed/unanswered. Background
-		// reporters use this public submission outcome to suppress the report.
-		if err := canonicalEndRun(tx, live, r.taskID, 0, "aborted", nil, SubmissionSettlement{Status: "unanswered", Reason: "aborted"}); err != nil {
+		// Source generation.ts abort preserves an answer already committed in
+		// yield: only pre-answer phases settle the run unanswered/aborted.
+		if phase, _ := cp["phase"].(string); phase == "yield" {
+			if err := canonicalEndRun(tx, live, r.taskID, submissionEntryID(cp["answer"]), "", nil); err != nil {
+				return nil, err
+			}
+		} else if err := canonicalEndRun(tx, live, r.taskID, 0, "aborted", nil, SubmissionSettlement{Status: "unanswered", Reason: "aborted"}); err != nil {
 			return nil, err
 		}
 		if err := doc.Set(live); err != nil {
