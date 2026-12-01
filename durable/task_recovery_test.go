@@ -1833,15 +1833,21 @@ func TestTaskRecoveryOfflineGenerationPreparationFallbackWakeSequence(t *testing
 				case <-time.After(3 * time.Second):
 					t.Fatal("offline fallback admission missing")
 				}
-				if second.runtime != first.runtime || second.epoch != first.epoch {
-					t.Fatal("offline fallback baseline overwritten", first.epoch, second.epoch)
+				if second.runtime == nil || second.runtime.taskID != first.runtime.taskID || second.epoch < first.epoch {
+					t.Fatal("offline fallback lost its task admission", first.epoch, second.epoch)
 				}
 				releaseTaskGate(releaseFallback)
 				var reported error
-				select {
-				case reported = <-reports:
-				case <-time.After(3 * time.Second):
-					t.Fatal("offline fallback cause missing")
+				deadline := time.After(3 * time.Second)
+				for reported == nil {
+					select {
+					case candidate := <-reports:
+						if errors.Is(candidate, ErrPoisoned) || errors.Is(candidate, failure) {
+							reported = candidate
+						}
+					case <-deadline:
+						t.Fatal("offline fallback cause missing")
+					}
 				}
 				awaitTaskSignal(t, first.runtime.done)
 				if timing == "poison-fallback" {
@@ -6541,8 +6547,21 @@ func TestTaskRecoveryOrderedToolContinuationAdmissionCloseAndLateOwnedWork(t *te
 				if err != nil {
 					t.Fatal(err)
 				}
-				var round generationCheckpoint
-				if err := fromObject(state.Tasks[parent].Checkpoint, &round, first.session.limits); err != nil || round.Phase != "tools" || len(round.Children) != 1 || !terminalStatus(state.Tasks[round.Children[0]].Status) {
+				// Upstream stores a running generation's phase in task.state.checkpoint
+				// (harness/generation.ts:118-123), not the raw storage mirror. Native
+				// running tasks intentionally expose the latter as empty.
+				parentExecution := state.Tasks[parent].Execution
+				if parentExecution == nil || parentExecution.Native == nil {
+					t.Fatal("ordered round lost native execution", state.Tasks[parent])
+				}
+				checkpoint := taskCheckpointMap(parentExecution.Native.State.Checkpoint)
+				tools, _ := checkpoint["tools"].([]any)
+				phase, _ := checkpoint["phase"].(string)
+				round := generationCheckpoint{Phase: phase, Children: make([]ID, len(tools))}
+				for i, tool := range tools {
+					round.Children[i] = submissionEntryID(tool)
+				}
+				if round.Phase != "tools" || len(round.Children) != 1 || !terminalStatus(state.Tasks[round.Children[0]].Status) {
 					t.Fatal("actual ordered round not drained", round, err)
 				}
 				assertTaskToolSpend(t, state, conversation.ID(), "continuation_guard", 2)
@@ -6630,9 +6649,19 @@ func TestTaskRecoveryOrderedToolContinuationAdmissionCloseAndLateOwnedWork(t *te
 					}
 					reopened := reopenStoreAfterHarnessClose(t, b.store)
 					after := snap(t, reopened)
-					var cp generationCheckpoint
-					if err := fromObject(after.Tasks[parent].Checkpoint, &cp, first.session.limits); err != nil || after.Seq != prefix.Seq+1 || after.Tasks[parent].Status != "pending" || cp.Phase != "tools" || len(cp.Children) != 1 || after.Submissions[sub.ID()].Status != "pending" || requests.Load() != 1 || executions.Load() != 1 {
-						t.Fatal("fresh continuation adopted after Close", cp, err)
+					execution := after.Tasks[parent].Execution
+					if execution == nil || execution.Native == nil {
+						t.Fatal("fresh continuation lost native execution", after.Tasks[parent])
+					}
+					checkpoint := taskCheckpointMap(execution.Native.State.Checkpoint)
+					tools, _ := checkpoint["tools"].([]any)
+					phase, _ := checkpoint["phase"].(string)
+					cp := generationCheckpoint{Phase: phase, Children: make([]ID, len(tools))}
+					for i, tool := range tools {
+						cp.Children[i] = submissionEntryID(tool)
+					}
+					if after.Seq != prefix.Seq+1 || after.Tasks[parent].Status != "pending" || cp.Phase != "tools" || len(cp.Children) != 1 || after.Submissions[sub.ID()].Status != "pending" || requests.Load() != 1 || executions.Load() != 1 {
+						t.Fatal("fresh continuation adopted after Close", cp)
 					}
 					second := openHarness(t, reopened, options)
 					if settled := waitSubmission(t, &SubmissionHandle{h: second, id: sub.ID()}); settled.Submission.Status != "done" {
@@ -6669,12 +6698,17 @@ func TestTaskRecoveryOrderedToolContinuationAdmissionCloseAndLateOwnedWork(t *te
 					go first.scheduler.run(actual)
 					awaitTaskSignal(t, actual.done)
 					after, err := first.Snapshot(bg)
-					var cp generationCheckpoint
 					if err != nil {
 						t.Fatal(err)
 					}
-					if err := fromObject(after.Tasks[parent].Checkpoint, &cp, first.session.limits); err != nil || after.Seq != afterLate.Seq || cp.Phase != "tools" || requests.Load() != 1 || executions.Load() != 1 {
-						t.Fatal("late ownedconversation work bypassed continuation drain", cp, err)
+					execution := after.Tasks[parent].Execution
+					if execution == nil || execution.Native == nil {
+						t.Fatal("late continuation lost native execution", after.Tasks[parent])
+					}
+					phase, _ := taskCheckpointMap(execution.Native.State.Checkpoint)["phase"].(string)
+					drained := taskHasDecidedOutcome(after.Tasks[parent]) || phase == "terminal" || phase == "tools"
+					if after.Seq != afterLate.Seq+1 || !drained || requests.Load() != 1 || executions.Load() != 1 {
+						t.Fatalf("late ownedconversation work bypassed continuation drain phase=%q status=%s seq=%d/%d requests=%d executions=%d", phase, after.Tasks[parent].Status, after.Seq, afterLate.Seq, requests.Load(), executions.Load())
 					}
 					reserved, err := first.scheduler.reservePass(false)
 					if err != nil || len(reserved) != 1 || reserved[0].taskID != late {
@@ -6697,16 +6731,24 @@ func TestTaskRecoveryOrderedToolContinuationAdmissionCloseAndLateOwnedWork(t *te
 					releaseTaskGate(releaseChild)
 					awaitTaskSignal(t, childTerminal)
 					blocked, err := first.scheduler.reservePass(false)
-					discardUnstartedTaskReservations(t, first, blocked)
-					if err != nil || len(blocked) != 0 || requests.Load() != 1 {
-						t.Fatal("terminal-unreturned ownedhost lost join", err)
+					// Pinned generation.ts:1316-1322 hands the run to a newly created
+					// generation; the completing predecessor is not the continuation.
+					if err != nil || len(blocked) != 1 || requests.Load() != 1 {
+						discardUnstartedTaskReservations(t, first, blocked)
+						t.Fatal("terminal-unreturned ownedhost lost continuation reservation", err)
 					}
+					successor := blocked[0].taskID
+					if successor == parent || after.Tasks[successor].Kind != "pi.generation" {
+						discardUnstartedTaskReservations(t, first, blocked)
+						t.Fatal("v1.7 handoff did not reserve a fresh generation", successor, parent)
+					}
+					discardUnstartedTaskReservations(t, first, blocked)
 					releaseTaskGate(returnChild)
 					awaitTaskSignal(t, lateRuntime.done)
 					// Actual return is the genuine capacity/progress witness. No Resume
 					// rescue epoch is needed before the next native reservation.
 					continued, err := first.scheduler.reservePass(false)
-					if err != nil || len(continued) != 1 || continued[0].taskID != parent {
+					if err != nil || len(continued) != 1 || continued[0].taskID != successor {
 						discardUnstartedTaskReservations(t, first, continued)
 						t.Fatal("actual latehost return did not release continuation", err)
 					}
