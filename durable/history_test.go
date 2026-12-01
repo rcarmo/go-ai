@@ -199,33 +199,63 @@ func TestHistoryAncestryFailureAtomicAndTxForwardReferences(t *testing.T) {
 				}
 				before := snap(t, s)
 				if mode == "future-head" || mode == "foreign-head" {
-					// Upstream v1.7.0 storage/sqlite/commit.ts:364-371 persists entry
-					// heads as opaque optional IDs; it performs no ancestry-resolution
-					// refusal. Exercise that stale raw-Storage expectation in isolation
-					// so the same test's later Session visibility probe stays clean.
-					probe, err := OpenSQLite(filepath.Join(t.TempDir(), "raw-links.sqlite"), SQLiteOptions{})
+					// Upstream v1.7.0 storage/sqlite/commit.ts:364-371 stores raw entry
+					// heads without ancestry resolution. Exercise the public Commit path
+					// and verify exact round-trip after reopen; Session below owns visibility.
+					path := filepath.Join(t.TempDir(), "raw-links.sqlite")
+					probe, err := OpenSQLite(path, SQLiteOptions{})
 					if err != nil {
 						t.Fatal(err)
 					}
-					defer probe.Close(bg)
-					seedRootConversation(t, probe)
-					var high ID
+					writes := []StorageWrite{{Type: "conversation", Value: Conversation{ID: 1}}, {Type: "conversation", Value: Conversation{ID: child, Parent: 1, ParentAt: cut}}, {Type: "conversation", Value: Conversation{ID: other}}, {Type: "entry", Value: Entry{ID: cut, Conversation: 1, Kind: "note", Value: JSON{}}}}
 					for _, write := range ws {
-						switch {
-						case write.Conversation != nil && write.Conversation.ID > high:
-							high = write.Conversation.ID
-						case write.Entry != nil && write.Entry.ID > high:
-							high = write.Entry.ID
+						if write.Op == "append-entry" && write.Entry != nil {
+							writes = append(writes, StorageWrite{Type: "entry", Value: *write.Entry})
 						}
 					}
-					for probe.state.HighWater < uint64(high) {
-						if _, err := probe.MintID(bg); err != nil {
-							t.Fatal(err)
+					result, err := probe.Commit(bg, [][]StorageWrite{writes}, nil)
+					if err != nil || result.Stored != 1 || result.Refused != nil {
+						t.Fatal(result, err)
+					}
+					wanted := map[ID]ID{}
+					for _, write := range writes {
+						if write.Type == "entry" {
+							e, _ := recordValue[Entry](write.Value)
+							wanted[e.ID] = e.Head
 						}
 					}
-					apply(t, probe, entry(cut, JSON{}))
-					if _, err := probe.Apply(bg, Batch{Writes: ws}); err != nil {
-						t.Fatalf("upstream raw entry link refused: %v", err)
+					assertHeads := func(store *SQLiteStorage) {
+						t.Helper()
+						for entryID, head := range wanted {
+							stored, found, err := store.Entry(bg, entryID)
+							if err != nil || !found || stored.Entry.Head != head {
+								t.Fatal(stored, found, err, entryID, head)
+							}
+						}
+					}
+					assertHeads(probe)
+					if err := probe.Close(bg); err != nil {
+						t.Fatal(err)
+					}
+					probe, err = OpenSQLite(path, SQLiteOptions{})
+					if err != nil {
+						t.Fatal(err)
+					}
+					assertHeads(probe)
+					if session, err := OpenSession(probe); err != nil {
+						t.Fatal(err)
+					} else {
+						_, err = session.Commit(bg, func(tx *Tx) (any, error) {
+							marker, mintErr := tx.mintID()
+							if mintErr != nil {
+								return nil, mintErr
+							}
+							return nil, tx.appendEntryRecord(Entry{ID: marker, Conversation: child, Kind: "note", Value: JSON{}, Head: ID(MaxID)})
+						})
+						if err == nil {
+							t.Fatal("Session visibility accepted future head")
+						}
+						_ = session.Close(bg)
 					}
 					return
 				}

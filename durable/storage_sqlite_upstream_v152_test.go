@@ -701,6 +701,21 @@ func TestSourceV152SQLitePrunedDocumentAllowsHarnessReopen(t *testing.T) {
 	}
 }
 
+func TestSourceV152FreshSQLitePreservesConfiguredLimits(t *testing.T) {
+	limits := DefaultLimits()
+	limits.MaxPage = 23
+	limits.MaxStringBytes += 1
+	store, err := OpenSQLite(filepath.Join(t.TempDir(), "limits.sqlite"), SQLiteOptions{Limits: &limits})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close(bg)
+	got, err := store.Limits()
+	if err != nil || got != limits {
+		t.Fatalf("configured source limits changed: got %+v want %+v err=%v", got, limits, err)
+	}
+}
+
 func TestSourceV152FreshSQLiteUsesOriginalTables(t *testing.T) {
 	for _, prefix := range []string{"", "tenant_"} {
 		t.Run(prefix, func(t *testing.T) {
