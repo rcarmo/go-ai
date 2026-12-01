@@ -329,6 +329,9 @@ func nativeDocumentAddress(record DocumentCreate, version uint64, value JSON) (D
 // Storage admission is definition-free: builtin names, versions, inputs and
 // opaque checkpoints gain execution meaning only in the Harness.
 func nativeTask(record TaskRecord, l Limits) (Task, error) {
+	if record.Input == nil || !record.Input.Present {
+		return Task{}, reject("task record input is absent")
+	}
 	if record.Version == 0 || record.Version > MaxID {
 		return Task{}, reject("native task execution version")
 	}

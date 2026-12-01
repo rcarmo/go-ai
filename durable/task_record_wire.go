@@ -24,6 +24,9 @@ func (record TaskRecord) MarshalJSON() ([]byte, error) {
 }
 
 func publicTaskRecordJSON(record TaskRecord) (map[string]any, error) {
+	if record.Input == nil || !record.Input.Present {
+		return nil, reject("task record input is absent")
+	}
 	var state map[string]any
 	if record.State.OpaqueTerminal != nil {
 		if !validStorageTerminal(record.State) {
@@ -47,10 +50,7 @@ func publicTaskRecordJSON(record TaskRecord) (map[string]any, error) {
 			memos[key] = value.Value
 		}
 	}
-	out := map[string]any{"id": record.ID, "conversationId": record.Conversation, "kind": record.Kind, "version": record.Version, "background": record.Background, "abortRequested": record.AbortRequested, "state": state}
-	if record.Input != nil && record.Input.Present {
-		out["input"] = record.Input.Value
-	}
+	out := map[string]any{"id": record.ID, "conversationId": record.Conversation, "kind": record.Kind, "version": record.Version, "input": record.Input.Value, "background": record.Background, "abortRequested": record.AbortRequested, "state": state}
 	if record.Owner != 0 {
 		out["owner"] = record.Owner
 	}
@@ -196,21 +196,18 @@ func (record *TaskRecord) UnmarshalJSON(data []byte) error {
 	if err := decodePublicJSON(data, &wire); err != nil {
 		return err
 	}
-	if len(wire.State) == 0 {
-		return reject("task record state absent")
+	if len(wire.Input) == 0 || len(wire.State) == 0 {
+		return reject("task record input or state absent")
 	}
-	var input *TaskValue
-	if len(wire.Input) != 0 {
-		var raw any
-		if err := decodePublicJSON(wire.Input, &raw); err != nil {
-			return err
-		}
-		raw, err := ownJSONValue(raw, maximumDurableLimits())
-		if err != nil {
-			return err
-		}
-		input = &TaskValue{Present: true, Value: raw}
+	var rawInput any
+	if err := decodePublicJSON(wire.Input, &rawInput); err != nil {
+		return err
 	}
+	rawInput, err := ownJSONValue(rawInput, maximumDurableLimits())
+	if err != nil {
+		return err
+	}
+	input := &TaskValue{Present: true, Value: rawInput}
 	state, err := parsePublicTaskState(wire.State)
 	if err != nil || (state.Status == "terminal" && state.Outcome != nil && state.Outcome.Status == "") {
 		if raw, ok := parseOpaqueTerminalStorage(wire.State); ok {
