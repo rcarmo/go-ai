@@ -8,6 +8,7 @@ import (
 	goai "github.com/rcarmo/go-ai"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 
 	"reflect"
 	"strings"
@@ -197,6 +198,37 @@ func TestHistoryAncestryFailureAtomicAndTxForwardReferences(t *testing.T) {
 					ws = append(ws, Write{Op: "append-entry", Entry: &Entry{ID: mint(t, s), Conversation: other, Kind: "note", Value: JSON{}, Head: cut}})
 				}
 				before := snap(t, s)
+				if mode == "future-head" || mode == "foreign-head" {
+					// Upstream v1.7.0 storage/sqlite/commit.ts:364-371 persists entry
+					// heads as opaque optional IDs; it performs no ancestry-resolution
+					// refusal. Exercise that stale raw-Storage expectation in isolation
+					// so the same test's later Session visibility probe stays clean.
+					probe, err := OpenSQLite(filepath.Join(t.TempDir(), "raw-links.sqlite"), SQLiteOptions{})
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer probe.Close(bg)
+					seedRootConversation(t, probe)
+					var high ID
+					for _, write := range ws {
+						switch {
+						case write.Conversation != nil && write.Conversation.ID > high:
+							high = write.Conversation.ID
+						case write.Entry != nil && write.Entry.ID > high:
+							high = write.Entry.ID
+						}
+					}
+					for probe.state.HighWater < uint64(high) {
+						if _, err := probe.MintID(bg); err != nil {
+							t.Fatal(err)
+						}
+					}
+					apply(t, probe, entry(cut, JSON{}))
+					if _, err := probe.Apply(bg, Batch{Writes: ws}); err != nil {
+						t.Fatalf("upstream raw entry link refused: %v", err)
+					}
+					return
+				}
 				_, err := s.Apply(bg, Batch{Writes: ws})
 				rejected(t, err)
 				if !equalSnapshot(before, snap(t, s)) {
