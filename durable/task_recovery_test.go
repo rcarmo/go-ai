@@ -5172,6 +5172,10 @@ func TestTaskRecoveryGenerationHostCallbacksPreparationAndDispatchedReceipts(t *
 					outcomeMessage := code
 					wantAssistant := 1
 					if failure == "model-nil" {
+						// Pinned harness/generation.ts:308-309 and :670-683 classify
+						// an absent model as no_model; only resolver callback faults are
+						// model_unavailable.
+						code = "no_model"
 						outcomeMessage = fmt.Sprintf("Model %s/%s is not available", model.Provider, model.ID)
 						wantAssistant = 0
 					}
@@ -5189,7 +5193,8 @@ func TestTaskRecoveryGenerationHostCallbacksPreparationAndDispatchedReceipts(t *
 						if err != nil || task.Status != "failed" || view.State.Outcome.Status != "failed" || view.State.Outcome.Error.Message != outcomeMessage || cp.Phase != "terminal" {
 							t.Fatal("callback receipt disposition", view, cp, err)
 						}
-						if (cp.Model != nil) != (stage == "dispatched") || cp.Attempt != map[bool]uint64{true: 1, false: 0}[stage == "dispatched"] {
+						attempted := stage == "dispatched" && failure != "model-nil"
+						if (cp.Model != nil) != attempted || cp.Attempt != map[bool]uint64{true: 1, false: 0}[attempted] {
 							t.Fatal("preintent vs attempted metadata", cp)
 						}
 					}
