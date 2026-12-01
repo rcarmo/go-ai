@@ -80,7 +80,44 @@ func (h *Harness) startQueuedRunBoundary(tx *Tx, conversation, ending ID, keepFa
 			return nil
 		})
 	}
-	return nil
+	// v1.7 queues input submissions directly in the canonical inbox and does
+	// not create one generation placeholder per input. A legacy predecessor
+	// therefore needs to hand off to the canonical successor constructor.
+	inbox, err := builtin(tx, conversation, "pi.inbox")
+	if err != nil {
+		return err
+	}
+	inboxValue, err := inbox.Get()
+	if err != nil {
+		return err
+	}
+	items, _ := inboxValue["items"].([]any)
+	canonical := &canonicalBoundary{conversation: conversation, inbox: inbox, items: items, head: first, settings: h.resolvedSettings(RequestSettings{})}
+	if canonical.head == 0 {
+		candidate, err := tx.current()
+		if err != nil {
+			return err
+		}
+		for _, entry := range candidate.Entries {
+			if entry.Conversation == conversation && entry.ID > canonical.head {
+				canonical.head = entry.ID
+			}
+		}
+	}
+	users, canonicalFirst, _, err := canonical.apply(tx, true, h.session.now())
+	if err != nil {
+		return err
+	}
+	if len(users) == 0 {
+		return nil
+	}
+	if first == 0 {
+		first = canonicalFirst
+	}
+	if _, err := canonicalStartRun(tx, conversation, value, users, first, keepFailure); err != nil {
+		return err
+	}
+	return live.Set(value)
 }
 
 func removeRunInputs(tx *Tx, conversation ID, cp generationCheckpoint) error {

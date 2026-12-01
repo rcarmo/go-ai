@@ -368,7 +368,9 @@ func (c *ConversationHandle) admitSubmission(ctx context.Context, tx *Tx, input 
 		return 0, nil, err
 	}
 	run := generationObject(live["run"])
-	busy := run != nil
+	// Legacy preparation can own the conversation while recovering a queued
+	// task before it publishes pi.live.run. Admission must still observe it.
+	busy := h.conversationGenerationBusy(tx.state, c.id)
 	if kind == "input" && input.Type == "steer" && busy {
 		if trace := submitTraceFromContext(ctx); trace != nil && trace.extract != nil && trace.span.AddLink != nil {
 			record, found, err := tx.Task(submissionEntryID(run["taskId"]))
