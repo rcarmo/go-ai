@@ -372,8 +372,13 @@ func TestMainBoundaryEligibilityInheritedCancellationBeforePlacement(t *testing.
 							if generationRows != 2 || len(fresh) != 1 || owner == 0 || owner == ending.ID || fresh[0] != owner || len(inputs) != 1 || submissionEntryID(inputs[0]) != queued.ID() || submissionEntryID(run["first"]) != placed.Entry || freshTask.Conversation != c.ID() || freshCP["phase"] != "prepare" {
 								t.Fatal("live run did not identify the unique fresh successor with B and its first entry", generationRows, fresh, run, placed)
 							}
-						} else if generationRows != 1 || candidate.Tasks[ending.ID].Conversation != c.ID() {
-							t.Fatal("legacy selector changed generation ownership/count", generationRows, candidate.Tasks)
+						} else {
+							if generationRows != 1 || candidate.Tasks[ending.ID].Conversation != c.ID() {
+								t.Fatal("legacy selector changed generation ownership/count", generationRows, candidate.Tasks)
+							}
+							if _, installed := live["run"]; installed {
+								t.Fatal("legacy selector installed a separate live run", live["run"])
+							}
 						}
 						return nil
 					})
