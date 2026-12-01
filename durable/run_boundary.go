@@ -97,7 +97,25 @@ func (h *Harness) startQueuedRunBoundary(tx *Tx, conversation, ending ID, keepFa
 	} else if !itemsEligible {
 		return nil
 	}
-	canonical := &canonicalBoundary{conversation: conversation, inbox: inbox, items: items, head: first, settings: h.resolvedSettings(RequestSettings{})}
+	// This fallback executes only after final queued writes and the legacy
+	// placeholder loop found no owner. It applies solely to canonical inbox
+	// users; upstream scheduler.ts:2818-2831 exposes host settings to this
+	// boundary, while Go's existing legacy path additionally honors per-
+	// conversation queue-mode overrides (inbox.go:39-45), retained here for
+	// compatibility.
+	settings := h.resolvedSettings(RequestSettings{})
+	candidate, err := tx.current()
+	if err != nil {
+		return err
+	}
+	if doc, ok := agentDocument(candidate, conversation); ok {
+		var agent agentState
+		if err := fromObject(doc.Value, &agent, tx.limits); err != nil {
+			return err
+		}
+		settings = h.resolvedSettings(agent.Settings)
+	}
+	canonical := &canonicalBoundary{conversation: conversation, inbox: inbox, items: items, head: first, settings: settings}
 	if canonical.head == 0 {
 		candidate, err := tx.current()
 		if err != nil {

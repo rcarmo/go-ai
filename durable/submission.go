@@ -806,15 +806,13 @@ func (h *Harness) conversationGenerationBusy(state Snapshot, id ID) bool {
 
 func (h *Harness) legacyConversationGenerationBusy(state Snapshot, id ID) bool {
 	for _, task := range state.Tasks {
-		if task.Kind != "pi.generation" || task.Conversation != id || terminalStatus(task.Status) || taskHasDecidedOutcome(task) {
+		if task.Kind != "pi.generation" || task.Conversation != id || terminalStatus(task.Status) || taskHasDecidedOutcome(task) || !privateBuiltinTask(task, "pi.generation") {
 			continue
 		}
-		// Only actual legacy-owned execution or compatibility raw records count
-		// here. Canonical native queued placeholders are represented in the inbox.
+		// A compatibility row is busy only while an actual legacy host owns
+		// preparation. Idle/raw canonical or orphaned pending rows alone do not
+		// create run authority; reserved legacy execution does.
 		if h.scheduler.invocations[task.ID] != nil {
-			return true
-		}
-		if task.Execution == nil {
 			return true
 		}
 	}
