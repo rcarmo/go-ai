@@ -189,15 +189,13 @@ func canonicalGenerationPrepare(ctx context.Context, task TaskRecord, r *TaskRun
 	}
 	model, err := callModelResolver(r.harness.options.Models, state.Model)
 	if err != nil {
-		r.reportHostError(err, "models")
-		return canonicalGenerationFail(ctx, r, "invalid_preparation", "invalid_preparation")
+		return r.hostCallbackFailure(err, "models")
 	}
 	if model == nil {
 		return canonicalGenerationNoModel(ctx, r, state.Model)
 	}
 	if _, err := canonicalGenerationOptions(ctx, r, state.Model, taskCheckpointMap(task.State.Checkpoint)); err != nil {
-		r.reportHostError(err, "models")
-		return canonicalGenerationFail(ctx, r, "invalid_preparation", "invalid_preparation")
+		return r.hostCallbackFailure(err, "models")
 	}
 	cp := taskCheckpointMap(task.State.Checkpoint)
 	attempt := submissionEntryID(cp["attempt"])
@@ -358,8 +356,7 @@ func canonicalGenerationRequest(ctx context.Context, task TaskRecord, r *TaskRun
 	}
 	model, err := callModelResolver(r.harness.options.Models, ref)
 	if err != nil {
-		r.reportHostError(err, "models")
-		return canonicalGenerationFail(ctx, r, "model_unavailable", "model_unavailable")
+		return r.hostCallbackFailure(err, "models")
 	}
 	if model == nil {
 		return canonicalGenerationNoModel(ctx, r, ref)
@@ -431,8 +428,7 @@ func canonicalGenerationRequest(ctx context.Context, task TaskRecord, r *TaskRun
 	}
 	options, err := canonicalGenerationOptions(ctx, r, ref, cp)
 	if err != nil {
-		r.reportHostError(err, "models")
-		return canonicalGenerationFail(ctx, r, "request_options_unavailable", "request_options_unavailable")
+		return r.hostCallbackFailure(err, "models")
 	}
 	declarations := receiptMessage(MessageReceipt{Role: goai.RoleSystem, ToolsAdded: ReplayToolDeclarations(messages)})
 	conversation := &goai.Context{Tools: declarations.ToolsAdded, SystemPrompt: agent.SystemPrompt}
