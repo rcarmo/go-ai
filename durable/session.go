@@ -118,11 +118,11 @@ func OpenSessionWithOptions(store Storage, options SessionOptions) (*Session, er
 		if err := backing.claimDelegate(); err != nil {
 			return nil, err
 		}
+		l = backing.limits
 		if err := backing.enter(context.Background()); err != nil {
 			backing.releaseDelegate()
 			return nil, err
 		}
-		l = backing.limits
 		owned, err := cloneState(backing.state, l)
 		backing.leave()
 		if err != nil {
@@ -131,6 +131,7 @@ func OpenSessionWithOptions(store Storage, options SessionOptions) (*Session, er
 		}
 		options.ReadOnly = options.ReadOnly || backing.readOnly
 		core = newCore(l)
+		core.delegateBacking = backing
 		core.state, core.readHighWater = owned, owned.HighWater
 	} else {
 		image, err := readStorageProjection(context.Background(), store, l)

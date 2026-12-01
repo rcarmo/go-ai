@@ -102,7 +102,7 @@ func (s *Session) definitionValue(def *DocumentDefinition, d Document) (JSON, er
 	if err := checkDefinition(def, d); err != nil {
 		return nil, err
 	}
-	cacheable := s.hasNativeReadImage()
+	cacheable := s.hasAuthoritativeNativeReadImage()
 	if cacheable {
 		s.sweepDocumentCache()
 	}
@@ -211,19 +211,20 @@ func (s *Session) loadCurrentDefinition(ctx context.Context, def *DocumentDefini
 	var record Document
 	var found bool
 	var err error
-	if s.delegatedStorage {
-		s.sweepDocumentCache()
-		key := definitionCacheKey{address}
-		if cached, ok := s.definitionCache[key]; ok && cached.valueVersion == def.options.Version {
-			if err := checkDefinition(def, cached.record); err != nil {
-				return Document{}, nil, false, err
-			}
-			cached.lastUsed = s.now()
-			s.definitionCache[key] = cached
-			s.scheduleDocumentExpiry()
-			value, err := copyReadonlyDocument(cached.value, s.limits)
-			return cached.record, value, err == nil, err
+	if _, projects := s.store.(storageProjection); projects && s.delegatedStorage {
+		state, err := s.guardedStorage().Snapshot(ctx)
+		if err != nil {
+			return Document{}, nil, false, err
 		}
+		record, found = findDocumentState(state, address, CurrentDocumentPoint())
+		if found {
+			record, err = s.reloadHeldDefinition(ctx, def, record)
+		}
+	} else if s.delegatedStorage {
+		// A public Snapshot adapter is authoritative for every read. Caching by
+		// address or version would let a native image bypass changed wrapper data.
+		key := definitionCacheKey{address}
+		delete(s.definitionCache, key)
 		for _, held := range s.heldDocuments {
 			if documentAddress(held.record) != address {
 				continue
@@ -626,7 +627,7 @@ func (t *Tx) RetireDefinition(def *DocumentDefinition, owner ID, key *string) er
 // the last adopted tracker value, even while that address has an unpublished
 // writer, and does not send the caller's cancelled context through Storage.
 func (s *Session) cachedDefinitionSnapshot(ctx context.Context, def *DocumentDefinition, owner ID, key *string) (ReadonlyValue, bool, bool, error) {
-	if !s.hasNativeReadImage() {
+	if !s.hasAuthoritativeNativeReadImage() {
 		return nil, false, false, nil
 	}
 	if ctx == nil {

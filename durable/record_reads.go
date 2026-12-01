@@ -80,7 +80,7 @@ func (t *Tx) Task(id ID) (TaskRecord, bool, error) {
 		return TaskRecord{}, false, err
 	}
 	if t.session != nil && t.session.delegatedStorage {
-		return t.session.guardedStorage().Task(t.ctx, id)
+		return t.readColdTask(id)
 	}
 	task, ok := t.state.Tasks[id]
 	if !ok {
@@ -261,7 +261,7 @@ func (t *Tx) Conversation(id ID) (Conversation, bool, error) {
 		return Conversation{}, false, err
 	}
 	if t.session != nil && t.session.delegatedStorage {
-		return t.session.guardedStorage().Conversation(t.ctx, id)
+		return t.readColdConversation(id)
 	}
 	if t.session != nil && !t.session.hasAuthoritativeNativeReadImage() {
 		return t.readColdConversation(id)
