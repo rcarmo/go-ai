@@ -163,12 +163,13 @@ func canonicalGenerationPrepare(ctx context.Context, task TaskRecord, r *TaskRun
 	if err != nil {
 		return err
 	}
-	// Keep a single admission baseline across Go host callbacks and their
-	// error-receipt fallback. A registry wake may advance the scheduler epoch
-	// while RequestOptions is off-line, but both the callback and fallback
-	// remain one deciding attempt (session.go:424-430).
-	fallbackEpoch := r.admissionEpoch
-	r.fallbackEpoch = &fallbackEpoch
+	// Keep the line-owned admission baseline across Go host callbacks and
+	// their error-receipt fallback. Both the capture and installation/cleanup
+	// must run under taskBookkeeping, as in the legacy preparation path.
+	r.harness.session.taskBookkeeping(func() {
+		fallbackEpoch := r.admissionEpoch
+		r.fallbackEpoch = &fallbackEpoch
+	})
 	defer r.harness.session.taskBookkeeping(func() { r.fallbackEpoch = nil })
 	if state.Model.ID == "" {
 		return canonicalGenerationNoModel(ctx, r, state.Model)

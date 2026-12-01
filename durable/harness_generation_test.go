@@ -203,8 +203,37 @@ func TestM1bTerminalAndExplicitUnsupported(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
-			if mode == "duplicate" && (result.Message == nil || goai.ContentText(result.Message.Content) != "answer") {
-				t.Fatal("first duplicate terminal did not win exactly once", result.Message)
+			if mode == "duplicate" {
+				if result.Message == nil || goai.ContentText(result.Message.Content) != "answer" {
+					t.Fatal("first duplicate terminal did not win", result.Message)
+				}
+				matched := 0
+				for _, entry := range snapshot.Entries {
+					if entry.ByTask != result.Task.ID {
+						continue
+					}
+					for _, receipt := range entry.Model {
+						if receipt.Role != goai.RoleAssistant {
+							continue
+						}
+						matched++
+						text := goai.ContentText(receipt.Content)
+						if text == "ignored second terminal" {
+							t.Fatal("second terminal was persisted", receipt)
+						}
+						if text != "answer" {
+							t.Fatal("first terminal payload differs", receipt)
+						}
+					}
+				}
+				if matched != 1 {
+					t.Fatal("duplicate terminal appended more than one assistant receipt", matched)
+				}
+				usage, err := r.Usage(bg)
+				modelUsage, exists := usage.Models[string(ref.Provider)+"/"+ref.ID]
+				if err != nil || !exists || modelUsage.Input != 3 || modelUsage.Output != 2 || modelUsage.TotalTokens != 5 {
+					t.Fatal("duplicate terminal charged usage more than once", usage, err)
+				}
 			}
 			if mode == "error-usage" {
 				matched := 0
