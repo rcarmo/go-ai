@@ -115,13 +115,6 @@ func schemaSearchText(value any) string {
 		if text, ok := object["description"].(string); ok {
 			parts = append(parts, text)
 		}
-		for _, key := range []string{"anyOf", "oneOf", "allOf"} {
-			if variants, ok := object[key].([]any); ok {
-				for _, variant := range variants {
-					visit(variant)
-				}
-			}
-		}
 		if properties, ok := codemodeSchemaMap(object["properties"]); ok {
 			names := make([]string, 0, len(properties))
 			for name := range properties {
@@ -134,6 +127,13 @@ func schemaSearchText(value any) string {
 			}
 		}
 		visit(object["items"])
+		for _, key := range []string{"anyOf", "oneOf", "allOf"} {
+			if variants, ok := object[key].([]any); ok {
+				for _, variant := range variants {
+					visit(variant)
+				}
+			}
+		}
 	}
 	visit(value)
 	return strings.Join(parts, " ")
