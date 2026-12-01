@@ -1081,6 +1081,16 @@ func (h *Harness) InspectTasks(ctx context.Context) (TaskInspectionView, error) 
 					} else {
 						item.Migrates = snapshot.Task(task.Kind).Version() > view.Version
 					}
+				} else if definition := snapshot.Task(task.Kind); definition != nil {
+					// Raw legacy tasks are inspect-only unless the kind is an actual
+					// builtin compatibility adapter. Registered arbitrary task defs do
+					// not grant migration authority to a record with no Native execution.
+					if task.Kind == "pi.generation" || task.Kind == "pi.tool" {
+						item.Migrates = definition.Version() > view.Version
+					} else {
+						item.Kind = "blocked"
+						item.Reason = "legacy_raw_task"
+					}
 				} else if task.Kind != "pi.generation" && task.Kind != "pi.tool" {
 					item.Kind = "blocked"
 					item.Reason = "legacy_raw_task"

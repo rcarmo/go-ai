@@ -411,7 +411,7 @@ func TestReport140ModelHostFailuresReportAfterFallbackAdoption(t *testing.T) {
 					t.Fatal(err)
 				}
 				report := awaitReport140(t, events)
-				if report.info.Type != "task_faulted" || report.info.Reason != "threw" || report.info.Callback != "" || report.info.Task.Kind != "pi.generation" || report.info.Task.ConversationID != conversation.ID() {
+				if report.info.Type != "host_error" || report.info.Reason != "" || report.info.Callback != "models" || report.info.Task.Kind != "pi.generation" || report.info.Task.ConversationID != conversation.ID() {
 					t.Fatal(report)
 				}
 				waitSubmission(t, submission)

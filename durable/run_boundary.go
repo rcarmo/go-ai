@@ -80,7 +80,83 @@ func (h *Harness) startQueuedRunBoundary(tx *Tx, conversation, ending ID, keepFa
 			return nil
 		})
 	}
-	return nil
+	// v1.7 queues input submissions directly in the canonical inbox and does
+	// not create one generation placeholder per input. A legacy predecessor
+	// therefore needs to hand off to the canonical successor constructor.
+	inbox, err := builtin(tx, conversation, "pi.inbox")
+	if err != nil {
+		return err
+	}
+	inboxValue, err := inbox.Get()
+	if err != nil {
+		return err
+	}
+	items, _ := inboxValue["items"].([]any)
+	if itemsEligible, err := h.canonicalBoundaryEligible(tx, conversation, ending, decisions); err != nil {
+		return err
+	} else if !itemsEligible {
+		return nil
+	}
+	// This fallback executes only after final queued writes and the legacy
+	// placeholder loop found no owner. It applies solely to canonical inbox
+	// users; upstream scheduler.ts:2818-2831 exposes host settings to this
+	// boundary, while Go's existing legacy path additionally honors per-
+	// conversation queue-mode overrides (inbox.go:39-45), retained here for
+	// compatibility.
+	settings := h.resolvedSettings(RequestSettings{})
+	candidate, err := tx.current()
+	if err != nil {
+		return err
+	}
+	if doc, ok := agentDocument(candidate, conversation); ok {
+		var agent agentState
+		if err := fromObject(doc.Value, &agent, tx.limits); err != nil {
+			return err
+		}
+		settings = h.resolvedSettings(agent.Settings)
+	}
+	canonical := &canonicalBoundary{conversation: conversation, inbox: inbox, items: items, head: first, settings: settings}
+	if canonical.head == 0 {
+		candidate, err := tx.current()
+		if err != nil {
+			return err
+		}
+		for _, entry := range candidate.Entries {
+			if entry.Conversation == conversation && entry.ID > canonical.head {
+				canonical.head = entry.ID
+			}
+		}
+	}
+	users, canonicalFirst, _, err := canonical.apply(tx, true, h.session.now())
+	if err != nil {
+		return err
+	}
+	if len(users) == 0 {
+		return nil
+	}
+	if first == 0 {
+		first = canonicalFirst
+	}
+	if _, err := canonicalStartRun(tx, conversation, value, users, first, keepFailure); err != nil {
+		return err
+	}
+	return live.Set(value)
+}
+
+func (h *Harness) canonicalBoundaryEligible(tx *Tx, conversation, ending ID, decisions []Task) (bool, error) {
+	state, err := tx.current()
+	if err != nil {
+		return false, err
+	}
+	selection := boundarySelection(state, decisions)
+	endingTask, exists := selection.Tasks[ending]
+	if !exists {
+		endingTask = state.Tasks[ending]
+	}
+	if endingTask.ID != 0 && (taskAborted(endingTask) || taskBelowCancelled(selection, endingTask) || taskSelectedFailFastCancellation(selection, ending)) {
+		return false, nil
+	}
+	return true, nil
 }
 
 func removeRunInputs(tx *Tx, conversation ID, cp generationCheckpoint) error {

@@ -446,3 +446,111 @@ func TestMainBoundaryLegacyRecoveryBusyControl(t *testing.T) {
 		}
 	})
 }
+
+func TestMainConversationBusyIgnoresIdleNativeAndRawLegacyRows(t *testing.T) {
+	sqliteStore(t, func(t *testing.T, b sqliteFixture) {
+		h, c, _ := mainEligibilityHarness(t, b, false, nil)
+		idle, err := h.Snapshot(bg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if h.conversationGenerationBusy(idle, c.ID()) {
+			t.Fatal("idle conversation reported generation busy")
+		}
+		if _, err := c.Submit(bg, Input{Content: "native without run"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.session.Commit(bg, func(tx *Tx) (any, error) {
+			live, err := builtin(tx, c.ID(), "pi.live")
+			if err != nil {
+				return nil, err
+			}
+			if err := live.Update(func(value JSON) error { delete(value, "run"); return nil }); err != nil {
+				return nil, err
+			}
+			id, err := tx.mintID()
+			if err != nil {
+				return nil, err
+			}
+			cp, err := dtoObject(generationCheckpoint{Phase: "queued", Submission: id + 1, Input: "idle legacy"}, tx.limits)
+			if err != nil {
+				return nil, err
+			}
+			return nil, tx.putTaskRecord(Task{ID: id, Conversation: c.ID(), Kind: "pi.generation", Status: "pending", Checkpoint: cp})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		withoutRun, err := h.Snapshot(bg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if h.conversationGenerationBusy(withoutRun, c.ID()) {
+			t.Fatal("native generation or raw pending legacy row without active host reported busy")
+		}
+	})
+}
+
+func TestMainLegacyBoundaryRetainsConversationQueueMode(t *testing.T) {
+	sqliteStore(t, func(t *testing.T, b sqliteFixture) {
+		ref, options := setupFakeAPI(t, func(context.Context, *goai.Model, *goai.Context, *goai.StreamOptions) <-chan goai.Event {
+			t.Error("queue-mode probe dispatched provider")
+			ch := make(chan goai.Event)
+			close(ch)
+			return ch
+		})
+		h := openHarness(t, b.store, options)
+		conversation, err := h.Root(bg, AgentChange{Model: ref, Settings: RequestSettings{FollowUpMode: "all", SteeringMode: "one-at-a-time"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.scheduler.sealed.Store(true)
+		if _, err := conversation.Submit(bg, Input{Content: "A"}); err != nil {
+			t.Fatal(err)
+		}
+		bSub, err := conversation.Submit(bg, Input{Type: "follow-up", Content: "B"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cSub, err := conversation.Submit(bg, Input{Type: "follow-up", Content: "C"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.session.Commit(bg, func(tx *Tx) (any, error) {
+			live, err := builtin(tx, conversation.ID(), "pi.live")
+			if err != nil {
+				return nil, err
+			}
+			return nil, live.Update(func(value JSON) error { delete(value, "run"); return nil })
+		}); err != nil {
+			t.Fatal(err)
+		}
+		mainEligibilityProbe(t, h, func(tx *Tx, before Snapshot) error {
+			ending := Task{}
+			for _, task := range before.Tasks {
+				if task.Kind == "pi.generation" && !terminalStatus(task.Status) {
+					ending = task
+				}
+			}
+			if ending.ID == 0 {
+				t.Fatal("active predecessor missing")
+			}
+			if err := h.startQueuedRunBoundary(tx, conversation.ID(), ending.ID, false); err != nil {
+				return err
+			}
+			if err := tx.resolveSubmissionChanges(); err != nil {
+				return err
+			}
+			candidate, err := tx.current()
+			if err != nil {
+				return err
+			}
+			live := mainEligibilityDoc(t, candidate, conversation.ID(), "pi.live").Value
+			run := generationObject(live["run"])
+			inputs, _ := run["inputs"].([]any)
+			if len(inputs) != 2 || submissionEntryID(inputs[0]) != bSub.ID() || submissionEntryID(inputs[1]) != cSub.ID() || tx.submissions[bSub.ID()].Status != "placed" || tx.submissions[cSub.ID()].Status != "placed" {
+				t.Fatal("legacy handoff lost conversation FollowUpMode=all", run, tx.submissions)
+			}
+			return nil
+		})
+	})
+}

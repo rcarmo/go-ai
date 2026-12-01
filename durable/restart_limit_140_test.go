@@ -330,6 +330,10 @@ func TestRestartLimit140BuiltinGenerationAbortCutoffSettlesSubmission(t *testing
 		if _, err = h.session.taskCommit(bg, func(tx *Tx) error {
 			task := markTask(tx.state.Tasks[id])
 			task.Status = "running"
+			if task.Execution == nil || task.Execution.Native == nil {
+				return reject("canonical generation must retain native execution")
+			}
+			task.Execution.Native.State.Status = "running"
 			return tx.stage(Write{Op: "put-task", Task: &task})
 		}); err != nil {
 			t.Fatal(err)

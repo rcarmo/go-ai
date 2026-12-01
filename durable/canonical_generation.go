@@ -23,6 +23,19 @@ func GenerationTask() *TaskDefinition {
 	})
 	return canonicalGenerationDefinition
 }
+func canonicalGenerationStoredSettings(ctx context.Context, r *TaskRuntime) (RequestSettings, error) {
+	var raw agentState
+	err := r.harness.session.readTasks(ctx, func(state Snapshot) error {
+		if doc, ok := agentDocument(state, r.conversation); ok {
+			return fromObject(doc.Value, &raw, r.harness.session.limits)
+		}
+		return nil
+	})
+	if err != nil {
+		return RequestSettings{}, err
+	}
+	return r.harness.resolvedSettings(raw.Settings), nil
+}
 func canonicalGenerationAgent(ctx context.Context, r *TaskRuntime) (TaskAgent, agentState, error) {
 	agent, err := r.Agent(ctx)
 	if err != nil {
@@ -132,6 +145,18 @@ func canonicalGenerationFail(ctx context.Context, r *TaskRuntime, reason, messag
 		return &TaskState{Status: "terminal", Outcome: &TaskOutcome{Status: "failed", Error: &TaskOutcomeError{Message: message, Detail: &TaskValue{Present: true, Value: JSON{"reason": reason}}}}}, nil
 	})
 }
+func canonicalGenerationCallbackFailure(ctx context.Context, r *TaskRuntime, err error, reason, message string) error {
+	if failErr := canonicalGenerationFail(ctx, r, reason, message); failErr != nil {
+		return failErr
+	}
+	// A callback failure that durably became the generation's failed outcome is
+	// still a host_callback attribution, not a phase throw. Keep the exact
+	// callback category used by runtime.reportHostError (upstream generation.ts:
+	// 665-666 and report.go:98-115); if fallback adoption itself failed, the
+	// durable failure path above returns first and scheduler classification wins.
+	r.reportHostError(err, "models")
+	return nil
+}
 func canonicalGenerationNoModel(ctx context.Context, r *TaskRuntime, ref ModelRef) error {
 	message := "No model is configured"
 	if ref.ID != "" {
@@ -176,15 +201,16 @@ func canonicalGenerationPrepare(ctx context.Context, task TaskRecord, r *TaskRun
 	}
 	model, err := callModelResolver(r.harness.options.Models, state.Model)
 	if err != nil {
-		r.reportHostError(err, "models")
-		return canonicalGenerationFail(ctx, r, "invalid_preparation", "invalid_preparation")
+		return canonicalGenerationCallbackFailure(ctx, r, err, "invalid_preparation", "invalid_preparation")
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
 	}
 	if model == nil {
 		return canonicalGenerationNoModel(ctx, r, state.Model)
 	}
 	if _, err := canonicalGenerationOptions(ctx, r, state.Model, taskCheckpointMap(task.State.Checkpoint)); err != nil {
-		r.reportHostError(err, "models")
-		return canonicalGenerationFail(ctx, r, "invalid_preparation", "invalid_preparation")
+		return canonicalGenerationCallbackFailure(ctx, r, err, "invalid_preparation", "invalid_preparation")
 	}
 	cp := taskCheckpointMap(task.State.Checkpoint)
 	attempt := submissionEntryID(cp["attempt"])
@@ -240,8 +266,11 @@ func canonicalGenerationPrepare(ctx context.Context, task TaskRecord, r *TaskRun
 	if err != nil {
 		return err
 	}
-	// Rendering can await user code. Source settings are live getters at this
-	// decision, so the earlier agent snapshot must not freeze threshold policy.
+	// Rendering can await user code. Native Go timing deliberately resolves
+	// settings after rendering for compaction_current_retry_test.go:151-224.
+	// This is a Go host-timing contract, not upstream parity: pinned generation.ts
+	// captures settings before render at its prepare decision (lines 205-206,
+	// 240-250). Threshold policy below remains the existing native behavior.
 	policy := compactionPolicy(r.harness.resolvedSettings(RequestSettings{}), state.Model, state.Compaction)
 	blocking, background := false, false
 	if compacted == 0 && policy.Enabled && model.ContextWindow > 0 && compactionCut(view, policy.KeepRecentTokens) > 0 {
@@ -253,6 +282,13 @@ func canonicalGenerationPrepare(ctx context.Context, task TaskRecord, r *TaskRun
 		}
 		blocking = tokens > model.ContextWindow-policy.ReserveTokens
 		background = !blocking && policy.BackgroundTokens > 0 && tokens > model.ContextWindow-policy.ReserveTokens-policy.BackgroundTokens
+	}
+	// Resolve raw conversation overrides against host settings only after
+	// prompt rendering. Resolving TaskAgent's already-expanded snapshot here
+	// would persist pre-render temperature/compaction settings.
+	liveSettings, err := canonicalGenerationStoredSettings(ctx, r)
+	if err != nil {
+		return err
 	}
 	return r.Commit(ctx, func(tx *Tx, _ TaskRecord) (*TaskState, error) {
 		if blocking {
@@ -286,7 +322,7 @@ func canonicalGenerationPrepare(ctx context.Context, task TaskRecord, r *TaskRun
 		}
 		// The native checkpoint snapshot includes Go MaxTokens/Identity
 		// request-setting extensions; upstream identity remains process-local.
-		checkpoint := JSON{"phase": "request", "attempt": attempt, "model": JSON{"provider": string(state.Model.Provider), "modelId": state.Model.ID}, "thinkingLevel": string(state.ThinkingLevel), "streamOptions": generationStreamOptions(r.harness.resolvedSettings(state.Settings)), "cutoff": cutoff}
+		checkpoint := JSON{"phase": "request", "attempt": attempt, "model": JSON{"provider": string(state.Model.Provider), "modelId": state.Model.ID}, "thinkingLevel": string(state.ThinkingLevel), "streamOptions": generationStreamOptions(liveSettings), "cutoff": cutoff}
 		if compacted != 0 {
 			checkpoint["compacted"] = compacted
 		}
@@ -338,8 +374,7 @@ func canonicalGenerationRequest(ctx context.Context, task TaskRecord, r *TaskRun
 	}
 	model, err := callModelResolver(r.harness.options.Models, ref)
 	if err != nil {
-		r.reportHostError(err, "models")
-		return canonicalGenerationFail(ctx, r, "model_unavailable", "model_unavailable")
+		return canonicalGenerationCallbackFailure(ctx, r, err, "model_unavailable", "model_unavailable")
 	}
 	if model == nil {
 		return canonicalGenerationNoModel(ctx, r, ref)
@@ -411,8 +446,7 @@ func canonicalGenerationRequest(ctx context.Context, task TaskRecord, r *TaskRun
 	}
 	options, err := canonicalGenerationOptions(ctx, r, ref, cp)
 	if err != nil {
-		r.reportHostError(err, "models")
-		return canonicalGenerationFail(ctx, r, "request_options_unavailable", "request_options_unavailable")
+		return canonicalGenerationCallbackFailure(ctx, r, err, "request_options_unavailable", "request_options_unavailable")
 	}
 	declarations := receiptMessage(MessageReceipt{Role: goai.RoleSystem, ToolsAdded: ReplayToolDeclarations(messages)})
 	conversation := &goai.Context{Tools: declarations.ToolsAdded, SystemPrompt: agent.SystemPrompt}
@@ -1510,10 +1544,13 @@ func canonicalGenerationAbort(ctx context.Context, task TaskRecord, r *TaskRunti
 				return nil, err
 			}
 		}
-		// An explicit generation abort settles every admitted input aborted,
-		// never as answered/done or generic failed/unanswered. Background
-		// reporters use this public submission outcome to suppress the report.
-		if err := canonicalEndRun(tx, live, r.taskID, 0, "aborted", nil, SubmissionSettlement{Status: "unanswered", Reason: "aborted"}); err != nil {
+		// Source generation.ts abort preserves an answer already committed in
+		// yield: only pre-answer phases settle the run unanswered/aborted.
+		if phase, _ := cp["phase"].(string); phase == "yield" {
+			if err := canonicalEndRun(tx, live, r.taskID, submissionEntryID(cp["answer"]), "", nil); err != nil {
+				return nil, err
+			}
+		} else if err := canonicalEndRun(tx, live, r.taskID, 0, "aborted", nil, SubmissionSettlement{Status: "unanswered", Reason: "aborted"}); err != nil {
 			return nil, err
 		}
 		if err := doc.Set(live); err != nil {

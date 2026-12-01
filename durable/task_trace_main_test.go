@@ -163,10 +163,10 @@ func mainTaskTraceOptions(t *testing.T, data string) TaskOptions {
 	return o
 }
 
-// Complete selected source scenario f9a26365 harness-telemetry.test.ts:303-345:
-// one shared queued run, persisted first-parent/other-link, both phase links.
-// Native legacy placeholder tasks are selected by actual submission ID instead
-// of the source facade's second scan row; no task count assertion is removed.
+// Pinned v1.7.0 harness-telemetry.test.ts:303-337: one shared queued run,
+// persisted first-parent/other-link, both phase links, and exactly two
+// generation tasks. Public task-page order supplies the same two generation
+// rows upstream; trace identity is then the asserted value, not a selector.
 func TestMainTaskTraceQueuedFirstInvocation(t *testing.T) {
 	sqliteStore(t, func(t *testing.T, b sqliteFixture) {
 		telemetry := newMainTaskTraceBackend(t)
@@ -224,18 +224,18 @@ func TestMainTaskTraceQueuedFirstInvocation(t *testing.T) {
 		if err := h.WaitForIdle(bg); err != nil {
 			t.Fatal(err)
 		}
-		state, err := h.Snapshot(bg)
+		page, err := h.session.ScanTasks(bg, TaskQuery{Kind: "pi.generation"}, 10, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		var shared Task
-		for _, task := range state.Tasks {
-			if task.Kind == "pi.generation" && submissionEntryID(task.Checkpoint["submission"]) == second.ID() {
-				shared = task
-			}
+		if len(page.Items) != 2 {
+			t.Fatalf("generation count=%d", len(page.Items))
 		}
-		if shared.ID == 0 {
-			t.Fatal("shared task missing")
+		// Upstream scans exactly this row: the first run is items[0], the B/C
+		// shared successor is items[1]. This selection is independent of trace.
+		shared, err := nativeTask(page.Items[1], h.session.limits)
+		if err != nil {
+			t.Fatal(err)
 		}
 		mainTaskTraceFields(t, shared, secondTrace, []goai.TelemetryCarrier{thirdTrace})
 		canonical, err := CanonicalTask(shared, h.session.limits)
