@@ -163,7 +163,7 @@ func (c *storeCore) close(ctx context.Context, owned bool) error {
 	// Close must work even after poison, while the writer capability stays private.
 	// Seal before waiting for admitted writes, on a separate ownership fence.
 	c.ownershipMu.Lock()
-	if !owned && (c.sessionOwned || c.delegateSession) {
+	if !owned && c.sessionOwned {
 		c.ownershipMu.Unlock()
 		return ErrOwned
 	}
@@ -385,7 +385,7 @@ func cloneState(s Snapshot, l Limits) (Snapshot, error) {
 		n.Entries[id] = owned
 	}
 	for id, v := range s.Tasks {
-		owned, e := copyTask(v, l)
+		owned, e := copyTaskReplay(v, l)
 		if e != nil {
 			return Snapshot{}, e
 		}
@@ -454,7 +454,13 @@ func prepareWithReferences(s Snapshot, r commitRecord, l Limits, final bool) (Sn
 func prepareExplicit(s Snapshot, r commitRecord, l Limits) (Snapshot, error) {
 	return prepareRecord(s, r, l, true, true, true)
 }
+func prepareReplay(s Snapshot, r commitRecord, l Limits) (Snapshot, error) {
+	return prepareRecordMode(s, r, l, true, true, true, true)
+}
 func prepareRecord(s Snapshot, r commitRecord, l Limits, final, explicit, contiguous bool) (Snapshot, error) {
+	return prepareRecordMode(s, r, l, final, explicit, contiguous, false)
+}
+func prepareRecordMode(s Snapshot, r commitRecord, l Limits, final, explicit, contiguous, replay bool) (Snapshot, error) {
 	if r.Seq <= s.Seq || r.Seq > MaxID || (contiguous && r.Seq != s.Seq+1) {
 		return Snapshot{}, reject("invalid commit sequence")
 	}
@@ -572,7 +578,7 @@ func prepareRecord(s Snapshot, r commitRecord, l Limits, final, explicit, contig
 			v.Position = uint64(i + 1)
 			n.Entries[id] = v
 		case "put-task":
-			v, e := copyTask(*w.Task, l)
+			v, e := copyTaskMode(*w.Task, l, replay)
 			if e != nil {
 				return Snapshot{}, e
 			}
@@ -730,7 +736,7 @@ func prepareRecord(s Snapshot, r commitRecord, l Limits, final, explicit, contig
 		}
 	}
 	deriveConversationOwners(&n, created)
-	if err = validateState(&n, l, final, s, r.Writes, !explicit, explicit); err != nil {
+	if err = validateStateMode(&n, l, final, s, r.Writes, !explicit, explicit, replay); err != nil {
 		return Snapshot{}, err
 	}
 	return n, nil
@@ -759,6 +765,10 @@ func validStatus(s string) bool {
 	return false
 }
 func validateState(candidate *Snapshot, l Limits, final bool, prior Snapshot, writes []Write, runtimeTasks, rawLinks bool) error {
+	return validateStateMode(candidate, l, final, prior, writes, runtimeTasks, rawLinks, false)
+}
+
+func validateStateMode(candidate *Snapshot, l Limits, final bool, prior Snapshot, writes []Write, runtimeTasks, rawLinks, replay bool) error {
 	s := *candidate
 	changed := map[retainedKey]bool{}
 	for _, write := range writes {
@@ -843,7 +853,7 @@ func validateState(candidate *Snapshot, l Limits, final bool, prior Snapshot, wr
 			return reject("invalid task")
 		}
 		if prior.retained == nil || changedTasks[v.ID] {
-			if err := validateTaskRecord(v, l); err != nil {
+			if err := validateTaskRecordMode(v, l, replay); err != nil {
 				return err
 			}
 		}

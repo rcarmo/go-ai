@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 )
@@ -118,7 +119,7 @@ func (s *SQLiteStorage) beginUpstreamPublicGroup(batches [][]StorageWrite) (func
 func (s *SQLiteStorage) rollbackUpstream(cause error) error {
 	s.upstreamPublicTx = false
 	if rollback := s.execUpstream("ROLLBACK"); rollback != nil {
-		return errors.Join(cause, rollback)
+		return fmt.Errorf("durable: SQLite rollback failed: %v (after %v)", rollback, cause)
 	}
 	return &confirmedSQLiteAbort{cause: cause}
 }

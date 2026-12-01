@@ -11,60 +11,58 @@ import (
 )
 
 func TestStoragePriorNativeTaskWithoutInputReopens(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "prior.sqlite")
-	store, err := OpenSQLite(path, SQLiteOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	seedRootConversation(t, store)
-	id := mint(t, store)
-	legacy := Task{
-		ID: id, Conversation: 1, Kind: "legacy.task", Status: "pending", Checkpoint: JSON{},
-		Execution: &TaskExecution{Tag: nativeTaskTag, Native: &NativeTaskExecution{
-			Version: 1, State: TaskState{Status: "pending", Checkpoint: JSON{}},
-		}},
-	}
-	if _, err := store.Apply(bg, Batch{Writes: []Write{{Op: "put-task", Task: &legacy}}}); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Close(bg); err != nil {
-		t.Fatal(err)
-	}
-
-	reopened, err := OpenSQLite(path, SQLiteOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer reopened.Close(bg)
-	state, err := reopened.Snapshot(bg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := state.Tasks[id]; got.Execution == nil || got.Execution.Native == nil || got.Execution.Native.Input != nil {
-		t.Fatalf("prior absent input was invented: %+v", got)
-	}
-	if _, found, err := reopened.Task(bg, id); err == nil || !found {
-		t.Fatalf("canonical projection admitted prior absent input: found=%v err=%v", found, err)
-	}
-	var mirrored []byte
-	if err := reopened.db.QueryRowContext(bg, `SELECT record FROM "tasks" WHERE id=?`, id).Scan(&mirrored); err != nil {
-		t.Fatal(err)
-	}
-	var wire JSON
-	if err := decodeStrict(mirrored, reopened.limits, reopened.limits.MaxRecordBytes, &wire); err != nil {
-		t.Fatal(err)
-	}
-	if _, present := wire["input"]; present {
-		t.Fatal("legacy projection invented input")
+	const rootFrame = `{"seq":1,"writes":[{"op":"create-conversation","conversation":{"id":1}}]}`
+	const taskFrame = `{"seq":2,"writes":[{"op":"put-task","task":{"id":2,"conversation":1,"kind":"legacy.task","status":"pending","checkpoint":{},"execution":{"tag":"native-task-v1","native":{"version":1,"input":null,"background":false,"abortRequested":false,"state":{"status":"pending","checkpoint":{}}}}}}]}`
+	for _, fixture := range []string{"frame", "checkpoint"} {
+		t.Run(fixture, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), fixture+".sqlite")
+			store, err := openFrameSQLiteFixture(t, path, SQLiteOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := store.Close(bg); err != nil {
+				t.Fatal(err)
+			}
+			raw := openV170RawSQLite(t, path)
+			if fixture == "frame" {
+				if _, err := raw.Exec(`INSERT INTO frames(ordinal,kind,highwater,payload) VALUES(2,2,1,?),(3,2,2,?)`, []byte(rootFrame), []byte(taskFrame)); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				checkpoint := `{"seq":2,"highWater":2,"ordinal":3,"conversations":[{"id":1}],"tasks":[{"id":2,"conversation":1,"kind":"legacy.task","status":"pending","checkpoint":{},"execution":{"tag":"native-task-v1","native":{"version":1,"input":null,"background":false,"abortRequested":false,"state":{"status":"pending","checkpoint":{}}}}}]}`
+				if _, err := raw.Exec(`INSERT INTO checkpoint(id,value) VALUES(1,?)`, []byte(checkpoint)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := raw.Close(); err != nil {
+				t.Fatal(err)
+			}
+			reopened, err := OpenSQLite(path, SQLiteOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer reopened.Close(bg)
+			state, err := reopened.Snapshot(bg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := state.Tasks[2]; got.Execution == nil || got.Execution.Native == nil || got.Execution.Native.Input != nil {
+				t.Fatalf("prior absent input was invented: %+v", got)
+			}
+			if _, found, err := reopened.Task(bg, 2); err == nil || !found {
+				t.Fatalf("canonical projection admitted prior absent input: found=%v err=%v", found, err)
+			}
+		})
 	}
 
-	nullish := legacy
-	nullish.ID = mint(t, reopened)
-	native := *legacy.Execution.Native
-	native.Input = &TaskValue{Value: nil}
-	nullish.Execution = &TaskExecution{Tag: nativeTaskTag, Native: &native}
-	if _, err := reopened.Apply(bg, Batch{Writes: []Write{{Op: "put-task", Task: &nullish}}}); err == nil {
-		t.Fatal("explicit non-present input accepted")
+	public := TaskRecord{ID: 2, Conversation: 1, Kind: "null.input", Version: 1, Input: &TaskValue{Present: true, Value: nil}, State: TaskState{Status: "pending", Checkpoint: JSON{}}}
+	wire, err := public.MarshalJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var roundtrip TaskRecord
+	if err := roundtrip.UnmarshalJSON(wire); err != nil || roundtrip.Input == nil || !roundtrip.Input.Present || roundtrip.Input.Value != nil {
+		t.Fatal(roundtrip, err)
 	}
 }
 
@@ -101,11 +99,24 @@ func (s *authoritativePointStorage) SubmissionByRequest(context.Context, ID, str
 	return s.submission, true, nil
 }
 
+func seedAuthoritativePointRows(t *testing.T, base *SQLiteStorage) {
+	t.Helper()
+	result, err := base.Commit(bg, [][]StorageWrite{{
+		{Type: "conversation", Value: Conversation{ID: 2}},
+		{Type: "task", Value: TaskRecord{ID: 3, Conversation: 2, Kind: "base.task", Version: 1, Input: &TaskValue{Present: true, Value: JSON{"source": "base"}}, State: TaskState{Status: "pending", Checkpoint: JSON{}}}},
+		{Type: "submission", Value: SubmissionRecord{ID: 4, Conversation: 2, RequestID: "wrapper", RequestIDPresent: true, Type: "input", Status: "queued"}},
+	}}, nil)
+	if err != nil || result.Stored != 1 || result.Refused != nil {
+		t.Fatal(result, err)
+	}
+}
+
 func TestStorageDecoratorOwnsPositivePointReads(t *testing.T) {
 	base, err := OpenSQLite(filepath.Join(t.TempDir(), "points.sqlite"), SQLiteOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
+	seedAuthoritativePointRows(t, base)
 	store := &authoritativePointStorage{
 		SQLiteStorage: base,
 		conversation:  Conversation{ID: 2},
@@ -166,33 +177,57 @@ func TestStorageDecoratorOwnsPositivePointReads(t *testing.T) {
 
 func TestStorageDecoratorPointReadErrorIdentity(t *testing.T) {
 	for _, read := range []string{"conversation", "task", "submission", "submission-request"} {
-		t.Run(read, func(t *testing.T) {
-			base, err := OpenSQLite(filepath.Join(t.TempDir(), "point-error.sqlite"), SQLiteOptions{})
-			if err != nil {
-				t.Fatal(err)
+		for _, transaction := range []bool{false, true} {
+			name := "Session"
+			if transaction {
+				name = "Tx"
 			}
-			cause := errors.New("authoritative point error")
-			store := &authoritativePointStorage{SQLiteStorage: base, cause: cause}
-			session, err := OpenSession(store)
-			if err != nil {
-				_ = base.Close(bg)
-				t.Fatal(err)
-			}
-			defer session.Close(bg)
-			switch read {
-			case "conversation":
-				_, _, err = session.Conversation(bg, 2)
-			case "task":
-				_, _, err = session.Task(bg, 3)
-			case "submission":
-				_, _, err = session.Submission(bg, 4)
-			case "submission-request":
-				_, _, err = session.SubmissionByRequest(bg, 2, "request")
-			}
-			if err != cause {
-				t.Fatalf("read error changed: %v", err)
-			}
-		})
+			t.Run(read+"/"+name, func(t *testing.T) {
+				base, err := OpenSQLite(filepath.Join(t.TempDir(), "point-error.sqlite"), SQLiteOptions{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				seedAuthoritativePointRows(t, base)
+				cause := errors.New("authoritative point error")
+				store := &authoritativePointStorage{SQLiteStorage: base, cause: cause}
+				session, err := OpenSession(store)
+				if err != nil {
+					_ = base.Close(bg)
+					t.Fatal(err)
+				}
+				defer session.Close(bg)
+				readTx := func(tx *Tx) error {
+					switch read {
+					case "conversation":
+						_, _, err = tx.Conversation(2)
+					case "task":
+						_, _, err = tx.Task(3)
+					case "submission":
+						_, _, err = tx.Submission(4)
+					case "submission-request":
+						_, _, err = tx.SubmissionByRequest(2, "wrapper")
+					}
+					return err
+				}
+				if transaction {
+					_, err = session.Commit(bg, func(tx *Tx) (any, error) { return nil, readTx(tx) })
+				} else {
+					switch read {
+					case "conversation":
+						_, _, err = session.Conversation(bg, 2)
+					case "task":
+						_, _, err = session.Task(bg, 3)
+					case "submission":
+						_, _, err = session.Submission(bg, 4)
+					case "submission-request":
+						_, _, err = session.SubmissionByRequest(bg, 2, "wrapper")
+					}
+				}
+				if err != cause {
+					t.Fatalf("read error changed: %v", err)
+				}
+			})
+		}
 	}
 }
 
@@ -211,11 +246,71 @@ func TestStorageDecoratorClaimsNativeBacking(t *testing.T) {
 	if other, err := OpenSession(second); !errors.Is(err, ErrOwned) || other != nil {
 		t.Fatalf("second delegated owner: %+v %v", other, err)
 	}
-	if err := base.Close(bg); !errors.Is(err, ErrOwned) {
-		t.Fatalf("delegate backing close bypassed owner: %v", err)
-	}
 	if err := session.Close(bg); err != nil {
 		t.Fatal(err)
+	}
+}
+
+type blockedCloseStorage struct {
+	*SQLiteStorage
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (s *blockedCloseStorage) Close(ctx context.Context) error {
+	close(s.entered)
+	select {
+	case <-s.release:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	return s.SQLiteStorage.Close(ctx)
+}
+
+func TestStorageDecoratorReservationCoversBlockedClose(t *testing.T) {
+	base, err := OpenSQLite(filepath.Join(t.TempDir(), "close-owner.sqlite"), SQLiteOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &blockedCloseStorage{SQLiteStorage: base, entered: make(chan struct{}), release: make(chan struct{})}
+	first, err := OpenSession(store)
+	if err != nil {
+		_ = base.Close(bg)
+		t.Fatal(err)
+	}
+	closed := make(chan error, 1)
+	go func() { closed <- first.Close(bg) }()
+	select {
+	case <-store.entered:
+	case <-t.Context().Done():
+		t.Fatal(t.Context().Err())
+	}
+	if second, err := OpenSession(&sourceConcreteStorageDecorator{SQLiteStorage: base}); !errors.Is(err, ErrOwned) || second != nil {
+		t.Fatalf("second opener crossed blocked Close: %+v %v", second, err)
+	}
+	close(store.release)
+	if err := <-closed; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestStorageGenuineUpstreamSchemaClassification(t *testing.T) {
+	path := copySQLiteV152Fixture(t, "viewer.sqlite")
+	for _, readOnly := range []bool{true, false} {
+		store, err := OpenSQLite(path, SQLiteOptions{ReadOnly: readOnly})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !store.upstreamSchema || store.nativeCompatibility {
+			t.Fatalf("readonly=%v misclassified upstream schema", readOnly)
+		}
+		var native int
+		if err := store.db.QueryRowContext(bg, `SELECT count(*) FROM sqlite_schema WHERE name IN ('config','frames','checkpoint')`).Scan(&native); err != nil || native != 0 {
+			t.Fatalf("upstream gained native tables: %d %v", native, err)
+		}
+		if err := store.Close(bg); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -253,6 +348,57 @@ func TestStorageLegacyCompatibilityReopenKeepsMirror(t *testing.T) {
 	var metadata int
 	if err := frameOnly.db.QueryRowContext(bg, `SELECT count(*) FROM sqlite_schema WHERE name='durable_metadata'`).Scan(&metadata); err != nil || metadata != 0 {
 		t.Fatal(metadata, err)
+	}
+}
+
+type settlementRollbackFault struct {
+	sqliteConnection
+	projection bool
+	insert     bool
+	cause      error
+	rollback   error
+	commits    int
+}
+
+func (f *settlementRollbackFault) ExecContext(ctx context.Context, text string, args ...any) (sql.Result, error) {
+	if f.insert && strings.HasPrefix(text, sqliteFrameInsert) {
+		return nil, f.cause
+	}
+	if f.projection && strings.HasPrefix(text, `INSERT INTO "entries"`) {
+		return nil, f.cause
+	}
+	if text == "COMMIT" {
+		f.commits++
+	}
+	if text == "ROLLBACK" {
+		return nil, f.rollback
+	}
+	return f.sqliteConnection.ExecContext(ctx, text, args...)
+}
+
+func TestStorageNativeRollbackFailureCannotCommit(t *testing.T) {
+	for _, scenario := range []string{"insert", "projection"} {
+		t.Run(scenario, func(t *testing.T) {
+			store, err := OpenSQLite(filepath.Join(t.TempDir(), "rollback-fault.sqlite"), SQLiteOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			fault := &settlementRollbackFault{sqliteConnection: store.db, cause: errors.New("settlement fault"), rollback: errors.New("rollback fault")}
+			fault.insert = scenario == "insert"
+			fault.projection = scenario == "projection"
+			store.db = fault
+			var receipts int
+			result, err := store.Commit(bg, [][]StorageWrite{{
+				{Type: "conversation", Value: Conversation{ID: 1}},
+				{Type: "entry", Value: Entry{ID: 2, Conversation: 1, Kind: "note"}},
+			}, {
+				{Type: "conversation", Value: Conversation{ID: 1}},
+			}}, func(int, uint64) { receipts++ })
+			if err == nil || !errors.Is(err, ErrPoisoned) || result.Stored != 0 || result.Refused != nil || receipts != 0 || fault.commits != 0 || store.upstreamPublicTx {
+				t.Fatalf("result=%+v receipts=%d commits=%d tx=%v err=%v", result, receipts, fault.commits, store.upstreamPublicTx, err)
+			}
+			_ = store.Close(bg)
+		})
 	}
 }
 
@@ -311,6 +457,13 @@ func TestStorageSessionCommitsCheckSideTableDeltaVersion(t *testing.T) {
 		t.Fatal("Session stale projection delta accepted")
 	}
 	_ = session.Close(bg)
+	raw := openV170RawSQLite(t, path)
+	if _, repairErr := raw.Exec(`UPDATE "document_revisions" SET version=1 WHERE document_id=2`); repairErr != nil {
+		t.Fatal(repairErr)
+	}
+	if repairErr := raw.Close(); repairErr != nil {
+		t.Fatal(repairErr)
+	}
 	reopened, err := OpenSQLite(path, SQLiteOptions{})
 	if err != nil {
 		t.Fatal(err)

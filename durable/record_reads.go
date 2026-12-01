@@ -79,6 +79,9 @@ func (t *Tx) Task(id ID) (TaskRecord, bool, error) {
 	if err := checkReadIDs(id); err != nil {
 		return TaskRecord{}, false, err
 	}
+	if t.session != nil && t.session.delegatedStorage {
+		return t.session.guardedStorage().Task(t.ctx, id)
+	}
 	task, ok := t.state.Tasks[id]
 	if !ok {
 		if t.session != nil && t.session.delegatedStorage {
@@ -256,6 +259,9 @@ func (t *Tx) Conversation(id ID) (Conversation, bool, error) {
 	defer t.leave()
 	if err := checkReadIDs(id); err != nil {
 		return Conversation{}, false, err
+	}
+	if t.session != nil && t.session.delegatedStorage {
+		return t.session.guardedStorage().Conversation(t.ctx, id)
 	}
 	if t.session != nil && !t.session.hasAuthoritativeNativeReadImage() {
 		return t.readColdConversation(id)
@@ -435,6 +441,9 @@ func (t *Tx) Submission(id ID) (SubmissionRecord, bool, error) {
 		return SubmissionRecord{}, false, err
 	}
 	defer t.leave()
+	if t.session != nil && t.session.delegatedStorage {
+		return t.session.guardedStorage().Submission(t.ctx, id)
+	}
 	if t.session != nil && !t.session.hasAuthoritativeNativeReadImage() {
 		return t.session.guardedStorage().Submission(t.ctx, id)
 	}
@@ -449,6 +458,9 @@ func (t *Tx) SubmissionByRequest(conversation ID, request string) (SubmissionRec
 		return SubmissionRecord{}, false, err
 	}
 	defer t.leave()
+	if t.session != nil && t.session.delegatedStorage {
+		return t.session.guardedStorage().SubmissionByRequest(t.ctx, conversation, request)
+	}
 	if t.session != nil && !t.session.hasAuthoritativeNativeReadImage() {
 		return t.session.guardedStorage().SubmissionByRequest(t.ctx, conversation, request)
 	}

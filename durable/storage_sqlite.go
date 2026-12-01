@@ -150,8 +150,8 @@ func OpenSQLite(path string, options SQLiteOptions) (store *SQLiteStorage, err e
 	// Native compatibility stores intentionally contain the native frame namespace
 	// plus source-side projection tables. Early compatibility builds dropped the
 	// durable_schema marker, so metadata identifies those files on reopen too.
-	store.upstreamSchema = hasMarker && !hasNative && !hasCompatibility
-	store.nativeCompatibility = hasNative && (hasMarker || hasCompatibility)
+	store.upstreamSchema = hasMarker && !hasNative
+	store.nativeCompatibility = hasNative && hasCompatibility
 	ensureCompatibility := !hasMarker && !hasNative && !hasCompatibility
 	store.readOnly = options.ReadOnly
 	if options.ReadOnly || store.upstreamSchema {
@@ -212,7 +212,17 @@ func OpenSQLite(path string, options SQLiteOptions) (store *SQLiteStorage, err e
 	if err = store.readSQLitePrefix(); err != nil {
 		return nil, err
 	}
-	if !store.readOnly && !store.upstreamSchema && (ensureCompatibility || store.nativeCompatibility) {
+	if store.nativeCompatibility {
+		basis := newSQLiteWriteBasis()
+		for id, document := range store.state.Documents {
+			basis.documents[id] = true
+			basis.deltas[id] = document.Version != 0 || len(store.state.DocumentRevisions[id]) != 0
+		}
+		if err = store.checkUpstreamWriteBasis(store.state, basis); err != nil {
+			return nil, ErrCorrupt
+		}
+	}
+	if !store.readOnly && !store.upstreamSchema && (ensureCompatibility || hasNative && hasMarker) {
 		if err = store.ensureNativeCompatibilitySchema(); err != nil {
 			return nil, err
 		}
@@ -352,7 +362,7 @@ func (s *SQLiteStorage) replayFrames() error {
 			}
 			// A commit frame may raise the allocator only to its own highest
 			// explicit ID; any other high-water value is corruption.
-			next, err := prepareExplicit(s.state, record, s.limits)
+			next, err := prepareReplay(s.state, record, s.limits)
 			if err != nil || next.HighWater != uint64(high) {
 				return ErrCorrupt
 			}
@@ -387,21 +397,9 @@ func (s *SQLiteStorage) append(kind byte, ordinal, high uint64, payload []byte) 
 // not the backend authority: the config/frames/checkpoint namespace remains
 // the native durability authority and controls replay.
 func (s *SQLiteStorage) ensureNativeCompatibilitySchema() error {
-	// Early compatibility builds dropped durable_schema after creating the full
-	// source projection. Restore only the marker in that markerless old layout;
-	// rerunning its migrations would collide with the retained tables.
-	var marker, metadata int
-	if err := s.db.QueryRowContext(context.Background(), "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name=? COLLATE NOCASE), EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name=? COLLATE NOCASE)", s.prefix+"durable_schema", s.prefix+"durable_metadata").Scan(&marker, &metadata); err != nil {
-		return err
-	}
-	if metadata != 0 && marker == 0 {
-		if err := s.exec("CREATE TABLE " + s.upstreamTable("durable_schema") + " (singleton INTEGER PRIMARY KEY CHECK (singleton = 1), version INTEGER NOT NULL CHECK (version >= 0)) STRICT"); err != nil {
-			return err
-		}
-		if err := s.exec("INSERT INTO "+s.upstreamTable("durable_schema")+" (singleton,version) VALUES (1,?)", upstreamSQLiteSchemaVersion); err != nil {
-			return err
-		}
-	} else if err := s.migrateUpstreamSQLite(); err != nil {
+	// Fresh and marker-bearing native stores use the migration's resumable DDL.
+	// Older markerless dual layouts already exist and therefore bypass this call.
+	if err := s.migrateUpstreamSQLite(); err != nil {
 		return err
 	}
 	s.nativeCompatibility = true
@@ -477,21 +475,23 @@ func (s *SQLiteStorage) appendSeries(frames []storageFrame) error {
 		}
 	}
 	if err := s.insertFrames(frames); err != nil {
-		if rollback := s.exec("ROLLBACK"); rollback != nil {
-			return rollback
-		}
 		if preflight {
 			s.upstreamPublicTx = false
+		}
+		if rollback := s.exec("ROLLBACK"); rollback != nil {
+			return fmt.Errorf("durable: SQLite rollback failed: %v (after frame rejection: %v)", rollback, err)
+		}
+		if preflight {
 			return &confirmedSQLiteAbort{cause: reject("SQLite frame rejected")}
 		}
 		return reject("SQLite frame rejected")
 	}
 	if err := s.syncNativeCompatibilityPatch(frames, !preflight); err != nil {
-		if rollback := s.exec("ROLLBACK"); rollback != nil {
-			return rollback
-		}
 		if preflight {
 			s.upstreamPublicTx = false
+		}
+		if rollback := s.exec("ROLLBACK"); rollback != nil {
+			return fmt.Errorf("durable: SQLite rollback failed: %v (after %v)", rollback, err)
 		}
 		return &confirmedSQLiteAbort{cause: err}
 	}

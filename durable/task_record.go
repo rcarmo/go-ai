@@ -20,6 +20,17 @@ func privateBuiltinTask(task Task, kind string) bool {
 // strictly BEFORE the trusted DTO envelope can encode it. It also serves replay,
 // raw queries, image cloning and pre-admission publication through prepare.
 func copyTask(task Task, l Limits) (Task, error) {
+	return copyTaskMode(task, l, false)
+}
+
+// copyTaskReplay is restricted to already-durable frame/checkpoint recovery
+// and detachment. New writes and public task values continue through copyTask's
+// strict required-input rule.
+func copyTaskReplay(task Task, l Limits) (Task, error) {
+	return copyTaskMode(task, l, true)
+}
+
+func copyTaskMode(task Task, l Limits, replay bool) (Task, error) {
 	task.StartedAt = copyTaskTime(task.StartedAt)
 	task.EndedAt = copyTaskTime(task.EndedAt)
 	var err error
@@ -52,6 +63,8 @@ func copyTask(task Task, l Limits) (Task, error) {
 				if native.Input, err = copyTaskValue(native.Input, l); err != nil {
 					return Task{}, err
 				}
+			} else if !replay {
+				return Task{}, reject("task value requires explicit presence")
 			}
 			if native.Memos, err = copyTaskMemos(native.Memos, l); err != nil {
 				return Task{}, err
@@ -81,7 +94,7 @@ func copyTask(task Task, l Limits) (Task, error) {
 			return Task{}, reject("unsupported task execution tag")
 		}
 	}
-	if err = validateTaskRecord(task, l); err != nil {
+	if err = validateTaskRecordMode(task, l, replay); err != nil {
 		return Task{}, err
 	}
 	// Every mutable field above is independently detached and strict. Encode
@@ -308,6 +321,10 @@ func outcomeRawStatus(outcome *TaskOutcome) string {
 }
 
 func validateTaskRecord(task Task, l Limits) error {
+	return validateTaskRecordMode(task, l, false)
+}
+
+func validateTaskRecordMode(task Task, l Limits, replay bool) error {
 	if task.AbortReason != "" && (task.AbortReason != "restart" || !taskAborted(task)) {
 		return reject("invalid task abort reason")
 	}
@@ -339,7 +356,7 @@ func validateTaskRecord(task Task, l Limits) error {
 	switch task.Execution.Tag {
 	case nativeTaskTag:
 		native := task.Execution.Native
-		if native == nil || task.Execution.Builtin != nil || len(task.Checkpoint) != 0 && native.State.Status != "terminal" && native.State.Status != "completing" || native.Version == 0 || native.Version > MaxID || native.Input != nil && !native.Input.Present {
+		if native == nil || task.Execution.Builtin != nil || len(task.Checkpoint) != 0 && native.State.Status != "terminal" && native.State.Status != "completing" || native.Version == 0 || native.Version > MaxID || (!replay && (native.Input == nil || !native.Input.Present)) || native.Input != nil && !native.Input.Present {
 			return reject("invalid native task execution")
 		}
 		if len(task.Checkpoint) != 0 && native.State.Status != "terminal" && native.State.Status != "completing" && !equalJSONValue(task.Checkpoint, taskCheckpointMap(native.State.Checkpoint)) {

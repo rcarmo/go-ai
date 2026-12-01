@@ -81,9 +81,10 @@ func (s *SQLiteStorage) checkUpstreamWriteBasis(base Snapshot, b sqliteWriteBasi
 		}
 	}
 	docErr := errors.New("upstream SQLite document metadata changed externally")
-	if err := queryUpstreamParts(s, "SELECT record FROM "+s.upstreamTable("documents")+" WHERE id IN (SELECT value FROM json_each(?))", ids(b.documents), func(rows *sql.Rows) error {
+	if err := queryUpstreamParts(s, "SELECT record,(SELECT version FROM "+s.upstreamTable("document_revisions")+" WHERE document_id = "+s.upstreamTable("documents")+".id ORDER BY seq DESC LIMIT 1) FROM "+s.upstreamTable("documents")+" WHERE id IN (SELECT value FROM json_each(?))", ids(b.documents), func(rows *sql.Rows) error {
 		var raw []byte
-		if err := rows.Scan(&raw); err != nil {
+		var version sql.NullInt64
+		if err := rows.Scan(&raw, &version); err != nil {
 			return err
 		}
 		var r struct {
@@ -98,6 +99,17 @@ func (s *SQLiteStorage) checkUpstreamWriteBasis(base Snapshot, b sqliteWriteBasi
 		if !ok || d.CreatedAt != r.CreatedAt || d.RetiredAt != r.RetiredAt || !reflect.DeepEqual(storageDocumentCreate(d), &r.DocumentCreate) {
 			return docErr
 		}
+		if b.deltas[r.ID] {
+			var want uint64
+			if !d.Retired {
+				want = d.Version
+			} else if revisions := base.DocumentRevisions[r.ID]; len(revisions) > 0 {
+				want = revisions[len(revisions)-1].Version
+			}
+			if version.Valid != (want != 0) || uint64(version.Int64) != want {
+				return errors.New("upstream SQLite document version changed externally")
+			}
+		}
 		missing--
 		return nil
 	}); err != nil {
@@ -105,25 +117,6 @@ func (s *SQLiteStorage) checkUpstreamWriteBasis(base Snapshot, b sqliteWriteBasi
 	}
 	if missing != 0 {
 		return docErr
-	}
-	if err := queryUpstreamParts(s, "SELECT requested.value AS document_id, (SELECT version FROM "+s.upstreamTable("document_revisions")+" WHERE document_id = requested.value ORDER BY seq DESC LIMIT 1) AS version FROM json_each(?) AS requested", ids(b.deltas), func(rows *sql.Rows) error {
-		var id ID
-		var version sql.NullInt64
-		if err := rows.Scan(&id, &version); err != nil {
-			return err
-		}
-		var want uint64
-		if doc, ok := base.Documents[id]; ok && !doc.Retired {
-			want = doc.Version
-		} else if revisions := base.DocumentRevisions[id]; len(revisions) > 0 {
-			want = revisions[len(revisions)-1].Version
-		}
-		if version.Valid != (want != 0) || uint64(version.Int64) != want {
-			return errors.New("upstream SQLite document version changed externally")
-		}
-		return nil
-	}); err != nil {
-		return err
 	}
 	if len(b.addresses) == 0 {
 		return nil
