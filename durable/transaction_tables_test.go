@@ -2830,7 +2830,8 @@ func TestSubmitCreatesCanonicalGenerationExecution(t *testing.T) {
 			if task.Execution == nil || task.Execution.Native == nil {
 				t.Fatal("public admission still requires private generation execution")
 			}
-			if task.Execution.Native.Version != 2 || !equalJSONValue(task.Execution.Native.Input.Value, JSON{}) {
+			// Pinned harness/generation.ts:185 defines GenerationTask version 3.
+			if task.Execution.Native.Version != GenerationTask().Version() || !equalJSONValue(task.Execution.Native.Input.Value, JSON{}) {
 				t.Fatal(task)
 			}
 		}

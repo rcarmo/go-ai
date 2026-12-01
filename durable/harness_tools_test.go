@@ -1381,7 +1381,8 @@ func assertToolUsageReceipts(t *testing.T, h *Harness, state Snapshot, name stri
 			continue
 		}
 		public, found, err := h.Task(bg, task.ID)
-		if err != nil || !found || public.Version != 3 || public.State.Outcome == nil || public.State.Outcome.Result == nil {
+		// Pinned ToolTask v1.7.0 is version 4 (harness/tool.ts:158).
+		if err != nil || !found || public.Version != ToolTask().Version() || public.State.Outcome == nil || public.State.Outcome.Result == nil {
 			t.Fatal("public tool outcome absent", public, err)
 		}
 		result := generationObject(public.State.Outcome.Result.Value)
