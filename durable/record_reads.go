@@ -261,15 +261,12 @@ func (t *Tx) Conversation(id ID) (Conversation, bool, error) {
 		return Conversation{}, false, err
 	}
 	if t.session != nil && t.session.delegatedStorage {
-		return t.readColdConversation(id)
+		return t.session.guardedStorage().Conversation(t.ctx, id)
 	}
 	if t.session != nil && !t.session.hasAuthoritativeNativeReadImage() {
-		return t.readColdConversation(id)
+		return t.session.guardedStorage().Conversation(t.ctx, id)
 	}
 	record, found := t.state.Conversations[id]
-	if !found && t.session != nil && t.session.delegatedStorage {
-		return t.readColdConversation(id)
-	}
 	return record, found, nil
 }
 

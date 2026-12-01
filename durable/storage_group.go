@@ -286,12 +286,6 @@ func (c *storeCore) commitResolvedParts(ctx context.Context, count int, resolve 
 				return commitGroupResult{}, err
 			}
 			c.state = next
-			if c.delegateBacking != nil {
-				c.delegateBacking.state, c.delegateBacking.ordinal = next, frame.ordinal
-				c.delegateBacking.ownershipMu.Lock()
-				c.delegateBacking.readHighWater = next.HighWater
-				c.delegateBacking.ownershipMu.Unlock()
-			}
 			if receive != nil {
 				if err := receive(commitReceipt{index: index, seq: next.Seq, frame: frame}); err != nil {
 					return commitGroupResult{}, err
@@ -318,12 +312,6 @@ func (c *storeCore) commitResolvedParts(ctx context.Context, count int, resolve 
 			}
 		}
 		c.state, c.ordinal = base, ordinal
-		if c.delegateBacking != nil {
-			c.delegateBacking.state, c.delegateBacking.ordinal = base, ordinal
-			c.delegateBacking.ownershipMu.Lock()
-			c.delegateBacking.readHighWater = base.HighWater
-			c.delegateBacking.ownershipMu.Unlock()
-		}
 		if receive != nil {
 			firstSeq := base.Seq - uint64(len(frames)) + 1
 			for index := range frames {

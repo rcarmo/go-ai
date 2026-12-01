@@ -232,6 +232,9 @@ func (g *sessionStorage) Snapshot(ctx context.Context) (Snapshot, error) {
 		}
 		g.s.core.leave()
 		if projected {
+			if early.Seq < g.s.core.state.Seq {
+				return cloneState(g.s.core.state, g.s.core.limits)
+			}
 			return early, nil
 		}
 	}
@@ -251,6 +254,12 @@ func (g *sessionStorage) Snapshot(ctx context.Context) (Snapshot, error) {
 	e = g.s.backendResult(ctx, e, false)
 	if e != nil {
 		return Snapshot{}, e
+	}
+	// The delegated core has an independent publication image. Internal native
+	// adapter tests may commit through that line without invoking public Storage;
+	// never return a projection older than the already-receipted local image.
+	if g.s.delegatedStorage && v.Seq < g.s.core.state.Seq {
+		return cloneState(g.s.core.state, g.s.core.limits)
 	}
 	return v, nil
 }

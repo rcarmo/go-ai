@@ -102,12 +102,12 @@ func (s *Session) definitionValue(def *DocumentDefinition, d Document) (JSON, er
 	if err := checkDefinition(def, d); err != nil {
 		return nil, err
 	}
-	cacheable := s.hasAuthoritativeNativeReadImage()
+	cacheable := s.hasAuthoritativeNativeReadImage() || s.delegatedStorage && d.Version == def.options.Version
 	if cacheable {
 		s.sweepDocumentCache()
 	}
 	key := definitionCacheKey{documentAddress(d)}
-	if cached, ok := s.definitionCache[key]; cacheable && ok && cached.record.ID == d.ID && cached.valueVersion == def.options.Version {
+	if cached, ok := s.definitionCache[key]; cacheable && ok && cached.record.ID == d.ID && cached.valueVersion == def.options.Version && equalJSONValue(cached.record.Value, d.Value) {
 		cached.lastUsed = s.now()
 		s.definitionCache[key] = cached
 		s.scheduleDocumentExpiry()
@@ -151,7 +151,6 @@ func (s *Session) definitionValue(def *DocumentDefinition, d Document) (JSON, er
 		s.definitionCache = map[definitionCacheKey]definitionCacheValue{}
 	}
 	record := d
-	record.Value = nil
 	frozenValue := s.cachedReadonlyDocument(d.ID, def.options.Version)
 	if frozenValue == nil {
 		frozenValue = s.attachedReadonlyDocument(d.ID, def.options.Version, value)
@@ -211,20 +210,7 @@ func (s *Session) loadCurrentDefinition(ctx context.Context, def *DocumentDefini
 	var record Document
 	var found bool
 	var err error
-	if _, projects := s.store.(storageProjection); projects && s.delegatedStorage {
-		state, err := s.guardedStorage().Snapshot(ctx)
-		if err != nil {
-			return Document{}, nil, false, err
-		}
-		record, found = findDocumentState(state, address, CurrentDocumentPoint())
-		if found {
-			record, err = s.reloadHeldDefinition(ctx, def, record)
-		}
-	} else if s.delegatedStorage {
-		// A public Snapshot adapter is authoritative for every read. Caching by
-		// address or version would let a native image bypass changed wrapper data.
-		key := definitionCacheKey{address}
-		delete(s.definitionCache, key)
+	if s.delegatedStorage {
 		for _, held := range s.heldDocuments {
 			if documentAddress(held.record) != address {
 				continue
@@ -238,19 +224,44 @@ func (s *Session) loadCurrentDefinition(ctx context.Context, def *DocumentDefini
 			}
 			break
 		}
-		storage := s.guardedStorage()
-		point := CurrentDocumentPoint()
-		addressRecord, ok, err := storage.FindDocument(ctx, address, point)
-		if err != nil || !ok {
-			return Document{}, nil, false, err
+		snapshotBacked := false
+		if overridesStorageProjection(s.store) && !overridesStorageMethod(s.store, "FindDocument") && !overridesStorageMethod(s.store, "DocumentAt") {
+			state, err := s.guardedStorage().Snapshot(ctx)
+			if err != nil {
+				return Document{}, nil, false, err
+			}
+			record, found = findDocumentState(state, address, CurrentDocumentPoint())
+			if !found {
+				return Document{}, nil, false, nil
+			}
+			if record, err = s.reloadHeldDefinition(ctx, def, record); err != nil {
+				return Document{}, nil, false, err
+			}
+			snapshotBacked = true
+		} else if !overridesStorageProjection(s.store) {
+			key := definitionCacheKey{address}
+			if cached, ok := s.definitionCache[key]; ok {
+				value, err := copyReadonlyDocument(cached.value, s.limits)
+				return cached.record, value, err == nil, err
+			}
 		}
-		record, found, err = storage.DocumentAt(ctx, addressRecord.ID, point)
-		if err != nil {
-			return Document{}, nil, false, err
-		}
-		if !found {
-			//lint:ignore ST1005 Preserve the upstream diagnostic verbatim.
-			return Document{}, nil, false, fmt.Errorf("Current document %d (%s) cannot be read", addressRecord.ID, addressRecord.Kind)
+		// A public Snapshot adapter is authoritative for every read. Caching by
+		// address or version would let a native image bypass changed wrapper data.
+		if !snapshotBacked {
+			storage := s.guardedStorage()
+			point := CurrentDocumentPoint()
+			addressRecord, ok, err := storage.FindDocument(ctx, address, point)
+			if err != nil || !ok {
+				return Document{}, nil, false, err
+			}
+			record, found, err = storage.DocumentAt(ctx, addressRecord.ID, point)
+			if err != nil {
+				return Document{}, nil, false, err
+			}
+			if !found {
+				//lint:ignore ST1005 Preserve the upstream diagnostic verbatim.
+				return Document{}, nil, false, fmt.Errorf("Current document %d (%s) cannot be read", addressRecord.ID, addressRecord.Kind)
+			}
 		}
 	} else {
 		var state Snapshot
@@ -260,7 +271,9 @@ func (s *Session) loadCurrentDefinition(ctx context.Context, def *DocumentDefini
 		}
 		record, found = findDocumentState(state, address, CurrentDocumentPoint())
 		if found {
-			record, err = s.reloadHeldDefinition(ctx, def, record)
+			if record, err = s.reloadHeldDefinition(ctx, def, record); err != nil {
+				return Document{}, nil, false, err
+			}
 		}
 	}
 	if err != nil || !found {

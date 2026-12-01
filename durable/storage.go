@@ -21,7 +21,6 @@ type storeCore struct {
 	sessionOwned        bool
 	delegateSession     bool
 	delegateCloseAccess bool
-	delegateBacking     *storeCore
 	// ownershipMu also protects poison and the reservation scalar for Session
 	// read admission. It is never held across backend work.
 	ownershipMu          sync.Mutex

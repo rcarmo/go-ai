@@ -131,7 +131,6 @@ func OpenSessionWithOptions(store Storage, options SessionOptions) (*Session, er
 		}
 		options.ReadOnly = options.ReadOnly || backing.readOnly
 		core = newCore(l)
-		core.delegateBacking = backing
 		core.state, core.readHighWater = owned, owned.HighWater
 	} else {
 		image, err := readStorageProjection(context.Background(), store, l)
@@ -716,7 +715,7 @@ func (s *Session) taskSnapshot(ctx context.Context) (Snapshot, error) {
 
 func (s *Session) taskSnapshotView(ctx context.Context) (Snapshot, bool, error) {
 	if s.delegatedStorage {
-		if _, overridesSnapshot := s.store.(storageProjection); overridesSnapshot {
+		if overridesStorageProjection(s.store) {
 			state, err := s.guardedStorage().Snapshot(ctx)
 			return state, false, err
 		}
