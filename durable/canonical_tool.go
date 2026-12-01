@@ -704,8 +704,16 @@ func settleCanonicalTool(ctx context.Context, r *TaskRuntime, input canonicalToo
 			}
 		}
 		if owned.Commit != nil {
+			before := len(tx.writes)
 			if err := callToolOutcome(owned.Commit, tx); err != nil {
-				return nil, err
+				return nil, reject("application outcome callback failed")
+			}
+			// Only writes added by the application callback are subject to this
+			// scope. Usage staging above and the receipt below are runtime-owned.
+			for _, write := range tx.writes[before:] {
+				if (write.Op != "put-document" && write.Op != "retire-document") || write.Document == nil || strings.HasPrefix(write.Document.Kind, "pi.") || write.Document.Scope != "conversation" || write.Document.Owner != r.conversation {
+					return nil, reject("tool application mutation outside scope")
+				}
 			}
 		}
 		var settled JSON
@@ -766,9 +774,8 @@ func settleCanonicalTool(ctx context.Context, r *TaskRuntime, input canonicalToo
 			}
 			receipt := MessageReceipt{ImageChunks: owned.imageChunks, Role: goai.RoleToolResult, ToolCallID: call.ID, ToolName: call.Name, Content: content, IsError: owned.IsError, Diagnostics: owned.Diagnostics, Timestamp: now, DurationMs: duration, Details: details, DetailsValue: owned.DetailsValue, HasDetails: owned.HasDetails, Usage: owned.Usage}
 			for _, diagnostic := range owned.Diagnostics {
-				if diagnostic.argumentError {
-					receipt.ErrorCode = "invalid_arguments"
-					break
+				if receipt.ErrorCode == "" && diagnostic.Code != "" {
+					receipt.ErrorCode = diagnostic.Code
 				}
 			}
 			wire, err := dtoObject(receipt, l)
@@ -813,19 +820,10 @@ func settleCanonicalTool(ctx context.Context, r *TaskRuntime, input canonicalToo
 		// validation diagnostics for reopen/replay. Upstream's JS task value
 		// needs no separate marker because its strings retain code units.
 		checkpoint := toolCheckpoint{StreamingArguments: call.HasStreamingArguments(), Offer: reg.offer, CallID: call.ID, Assistant: input.Assistant, Arguments: JSON{}, ArgumentsError: call.ArgumentsError, Started: true, Output: owned.Content, Details: owned.DetailsValue, HasDetails: owned.HasDetails, Diagnostics: owned.Diagnostics, Result: nil}
-		preserveDiagnosticReceipt := true
 		for _, diagnostic := range owned.Diagnostics {
-			if diagnostic.Code != "" {
+			if checkpoint.ErrorCode == "" && diagnostic.Code != "" {
 				checkpoint.ErrorCode = diagnostic.Code
 			}
-			if diagnostic.argumentError && !utf8.ValidString(diagnostic.Message) {
-				preserveDiagnosticReceipt = false
-			}
-		}
-		// UTF-16 diagnostic witnesses belong to the committed entry. The private
-		// terminal mirror must stay generic-Go JSON for decorated storage reloads.
-		if !preserveDiagnosticReceipt {
-			checkpoint.Diagnostics = nil
 		}
 		switch arguments := call.Arguments.(type) {
 		case JSON:
@@ -833,7 +831,7 @@ func settleCanonicalTool(ctx context.Context, r *TaskRuntime, input canonicalToo
 		case map[string]any:
 			checkpoint.Arguments = JSON(arguments)
 		}
-		if len(content) > 0 && preserveDiagnosticReceipt {
+		if len(content) > 0 {
 			result := MessageReceipt{Role: goai.RoleToolResult, ToolCallID: call.ID, ToolName: call.Name, Content: content, IsError: owned.IsError, ErrorCode: checkpoint.ErrorCode, Diagnostics: owned.Diagnostics, Details: owned.Details, DetailsValue: owned.DetailsValue, HasDetails: owned.HasDetails, Usage: owned.Usage}
 			checkpoint.Result = &result
 		}
@@ -844,9 +842,8 @@ func settleCanonicalTool(ctx context.Context, r *TaskRuntime, input canonicalToo
 		return &TaskState{checkpoint: raw, Status: "terminal", Outcome: outcome}, nil
 	})
 	var rejected *StorageRejected
-	if err != nil && owned.Commit != nil && errors.As(err, &rejected) && ctx.Err() == nil {
-		fallback := canonicalToolError("tool_outcome_rejected", "Tool result outcome was rejected")
-		fallback.Usage = owned.Usage
+	if err != nil && owned.Commit != nil && ctx.Err() == nil && errors.As(err, &rejected) {
+		fallback := ToolResult{Content: owned.Content, Blocks: append([]goai.ContentBlock(nil), owned.Blocks...), IsError: true, Usage: owned.Usage, Diagnostics: []ToolDiagnostic{{Severity: "error", Code: "tool_outcome_rejected", Message: "Tool result outcome was rejected"}}}
 		r.harness.session.taskBookkeeping(func() {
 			epoch := r.admissionEpoch
 			r.fallbackEpoch = &epoch

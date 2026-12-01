@@ -1553,3 +1553,91 @@ func TestSourceToolAPICommitReturnsValuesAndAttributedEntry(t *testing.T) {
 		})
 	}
 }
+
+func TestCanonicalToolOutcomeCallbackFallbackMatrix(t *testing.T) {
+	for _, mode := range []string{"plain-error", "panic", "foreign-scope"} {
+		t.Run(mode, func(t *testing.T) {
+			var requests, effects, callbacks atomic.Int64
+			registry := NewRegistry()
+			var appDoc ID
+			if err := registry.Register(ToolRegistration{Definition: goai.Tool{Name: "outcome_fallback", Parameters: json.RawMessage(`{"type":"object"}`)}, Implementation: "outcome.fallback", Version: 1, ReplaySafe: true, Execute: func(context.Context, any, *ToolAPI) (ToolResult, error) {
+				effects.Add(1)
+				return ToolResult{Content: "known-prefix", Details: JSON{"must": "drop"}, Usage: &goai.Usage{Output: 2, TotalTokens: 2}, Commit: func(tx *Tx) error {
+					callbacks.Add(1)
+					switch mode {
+					case "panic":
+						panic("outcome panic")
+					case "plain-error":
+						return errors.New("outcome plain error")
+					default:
+						id, err := tx.mintID()
+						if err != nil {
+							return err
+						}
+						_, err = tx.createDocumentRecord(Document{ID: id, Scope: "conversation", Owner: 999, Kind: "app.foreign", Version: 1, Value: JSON{"leak": true}})
+						return err
+					}
+				}}, nil
+			}}); err != nil {
+				t.Fatal(err)
+			}
+			ref, options := setupFakeAPI(t, func(_ context.Context, _ *goai.Model, input *goai.Context, _ *goai.StreamOptions) <-chan goai.Event {
+				ch := make(chan goai.Event, 1)
+				if requests.Add(1) == 1 {
+					ch <- toolAnswer("fallback-call", "outcome_fallback", JSON{})
+				} else {
+					results := 0
+					for _, message := range input.Messages {
+						if message.Role != goai.RoleToolResult {
+							continue
+						}
+						results++
+						if !message.IsError || len(message.Content) < 2 || message.Content[0].Text != "known-prefix" || !strings.Contains(goai.ContentText(message.Content), "Tool result outcome was rejected") {
+							t.Error("fallback receipt lost confirmed prefix or retained success fields", message)
+						}
+					}
+					if results != 1 {
+						t.Error("fallback receipt count", results)
+					}
+					ch <- terminal("fallback answer")
+				}
+				close(ch)
+				return ch
+			})
+			options.Registry = registry
+			store, _ := newTestSQLite(t)
+			h := openHarness(t, store, options)
+			conversation := root(t, h, ref)
+			appDoc = createAppDocument(t, conversation)
+			submission, err := conversation.Submit(bg, Input{Content: "fallback"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if settled := waitSubmission(t, submission); settled.Record.Status != "done" {
+				t.Fatal(settled)
+			}
+			state, err := h.Snapshot(bg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if callbacks.Load() != 1 || effects.Load() != 1 || requests.Load() != 2 || !equalJSONValue(state.Documents[appDoc].Value["sum"], 0) {
+				t.Fatal("fallback duplicated callback/effect or leaked scope", callbacks.Load(), effects.Load(), requests.Load())
+			}
+			for _, task := range state.Tasks {
+				if task.Kind != "pi.tool" {
+					continue
+				}
+				view, err := CanonicalTask(task, h.session.limits)
+				if err != nil || view.State.Outcome == nil || view.State.Outcome.Result == nil {
+					t.Fatal(view, err)
+				}
+				entryID := submissionEntryID(generationObject(view.State.Outcome.Result.Value)["entryId"])
+				entry := state.Entries[entryID]
+				if entryID == 0 || entry.ByTask != task.ID || len(entry.Model) != 1 || entry.Model[0].ErrorCode != "tool_outcome_rejected" || entry.Model[0].Usage == nil || entry.Model[0].Usage.TotalTokens != 2 {
+					t.Fatal("fallback outcome receipt/spend identity", entryID, entry)
+				}
+			}
+			assertTaskToolSpend(t, state, conversation.ID(), "outcome_fallback", 2)
+		})
+	}
+}
