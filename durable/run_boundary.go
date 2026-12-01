@@ -92,6 +92,11 @@ func (h *Harness) startQueuedRunBoundary(tx *Tx, conversation, ending ID, keepFa
 		return err
 	}
 	items, _ := inboxValue["items"].([]any)
+	if itemsEligible, err := h.canonicalBoundaryEligible(tx, conversation, ending, decisions); err != nil {
+		return err
+	} else if !itemsEligible {
+		return nil
+	}
 	canonical := &canonicalBoundary{conversation: conversation, inbox: inbox, items: items, head: first, settings: h.resolvedSettings(RequestSettings{})}
 	if canonical.head == 0 {
 		candidate, err := tx.current()
@@ -118,6 +123,22 @@ func (h *Harness) startQueuedRunBoundary(tx *Tx, conversation, ending ID, keepFa
 		return err
 	}
 	return live.Set(value)
+}
+
+func (h *Harness) canonicalBoundaryEligible(tx *Tx, conversation, ending ID, decisions []Task) (bool, error) {
+	state, err := tx.current()
+	if err != nil {
+		return false, err
+	}
+	selection := boundarySelection(state, decisions)
+	endingTask, exists := selection.Tasks[ending]
+	if !exists {
+		endingTask = state.Tasks[ending]
+	}
+	if endingTask.ID != 0 && (taskAborted(endingTask) || taskBelowCancelled(selection, endingTask) || taskSelectedFailFastCancellation(selection, ending)) {
+		return false, nil
+	}
+	return true, nil
 }
 
 func removeRunInputs(tx *Tx, conversation ID, cp generationCheckpoint) error {

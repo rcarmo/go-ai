@@ -368,11 +368,12 @@ func (c *ConversationHandle) admitSubmission(ctx context.Context, tx *Tx, input 
 		return 0, nil, err
 	}
 	run := generationObject(live["run"])
-	// Legacy preparation can own the conversation while recovering a queued
-	// task before it publishes pi.live.run. Admission must still observe it.
-	busy := h.conversationGenerationBusy(tx.state, c.id)
+	// The canonical live run is the primary busy witness. Legacy reserved work
+	// is admitted only for the narrow active-compatibility case; a committed
+	// native nonterminal generation alone is not sufficient legacy evidence.
+	busy := len(run) != 0 || h.legacyConversationGenerationBusy(tx.state, c.id)
 	if kind == "input" && input.Type == "steer" && busy {
-		if trace := submitTraceFromContext(ctx); trace != nil && trace.extract != nil && trace.span.AddLink != nil {
+		if trace := submitTraceFromContext(ctx); trace != nil && trace.extract != nil && trace.span.AddLink != nil && submissionEntryID(run["taskId"]) != 0 {
 			record, found, err := tx.Task(submissionEntryID(run["taskId"]))
 			if err != nil {
 				return 0, nil, err
@@ -800,14 +801,20 @@ func (h *Harness) conversationGenerationBusy(state Snapshot, id ID) bool {
 			return true
 		}
 	}
-	// Legacy hosts can have request work without a run document. Queued work
-	// and already-decided held predecessors do not make admission busy.
+	return h.legacyConversationGenerationBusy(state, id)
+}
+
+func (h *Harness) legacyConversationGenerationBusy(state Snapshot, id ID) bool {
 	for _, task := range state.Tasks {
 		if task.Kind != "pi.generation" || task.Conversation != id || terminalStatus(task.Status) || taskHasDecidedOutcome(task) {
 			continue
 		}
-		var cp generationCheckpoint
-		if h.scheduler.invocations[task.ID] != nil || task.Status == "running" || fromObject(task.Checkpoint, &cp, h.session.limits) != nil || cp.Phase != "queued" {
+		// Only actual legacy-owned execution or compatibility raw records count
+		// here. Canonical native queued placeholders are represented in the inbox.
+		if h.scheduler.invocations[task.ID] != nil {
+			return true
+		}
+		if task.Execution == nil {
 			return true
 		}
 	}

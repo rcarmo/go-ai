@@ -149,8 +149,12 @@ func canonicalGenerationCallbackFailure(ctx context.Context, r *TaskRuntime, err
 	if failErr := canonicalGenerationFail(ctx, r, reason, message); failErr != nil {
 		return failErr
 	}
-	info := r.reportInfo("task_faulted", "threw")
-	r.report(err, info)
+	// A callback failure that durably became the generation's failed outcome is
+	// still a host_callback attribution, not a phase throw. Keep the exact
+	// callback category used by runtime.reportHostError (upstream generation.ts:
+	// 665-666 and report.go:98-115); if fallback adoption itself failed, the
+	// durable failure path above returns first and scheduler classification wins.
+	r.reportHostError(err, "models")
 	return nil
 }
 func canonicalGenerationNoModel(ctx context.Context, r *TaskRuntime, ref ModelRef) error {
@@ -262,8 +266,11 @@ func canonicalGenerationPrepare(ctx context.Context, task TaskRecord, r *TaskRun
 	if err != nil {
 		return err
 	}
-	// Rendering can await user code. Source settings are live getters at this
-	// decision, so the earlier agent snapshot must not freeze threshold policy.
+	// Rendering can await user code. Native Go timing deliberately resolves
+	// settings after rendering for compaction_current_retry_test.go:151-224.
+	// This is a Go host-timing contract, not upstream parity: pinned generation.ts
+	// captures settings before render at its prepare decision (lines 205-206,
+	// 240-250). Threshold policy below remains the existing native behavior.
 	policy := compactionPolicy(r.harness.resolvedSettings(RequestSettings{}), state.Model, state.Compaction)
 	blocking, background := false, false
 	if compacted == 0 && policy.Enabled && model.ContextWindow > 0 && compactionCut(view, policy.KeepRecentTokens) > 0 {
