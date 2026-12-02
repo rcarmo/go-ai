@@ -59,7 +59,11 @@ for(let i=0;i<4;i++)text("x".repeat(700000));`
 				if message.Role == goai.RoleToolResult && message.ToolName == "codemode" {
 					found = true
 					text := goai.ContentText(message.Content)
-					valid := strings.Contains(text, "Output:\npublic API + public API")
+					// Pinned durable/src/codemode/output.ts emits the header as
+					// a separate text block, including its trailing newline.
+					valid := len(message.Content) == 2 &&
+						message.Content[0].Type == "text" && strings.HasPrefix(message.Content[0].Text, "Script completed\nWall time ") && strings.HasSuffix(message.Content[0].Text, " seconds\nOutput:\n") &&
+						message.Content[1].Type == "text" && message.Content[1].Text == "public API + public API"
 					if large {
 						valid = len(text) < 65536 && strings.Contains(text, "Full output: /owned/output.txt")
 					}

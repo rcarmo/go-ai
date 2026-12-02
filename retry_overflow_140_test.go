@@ -47,13 +47,19 @@ func TestOverflow140RequestSizeAndStatusBoundaries(t *testing.T) {
 		`github-copilot API error (413): {"message":"failed to parse request","code":""}`,
 		"413 request rejected", "413: request rejected", "413",
 		"Prompt too long", "Range of input length should be [1, 1000]",
-		"400 status code (no body)", "413 status code (no body)",
+		"413 status code (no body)",
 	} {
 		if !IsContextOverflow(&Message{StopReason: StopReasonError, ErrorMessage: text}, 0) {
 			t.Errorf("expected overflow: %s", text)
 		}
 	}
-	for _, text := range []string{"429 status code (no body)", "error mentions 413 in response body", "4130 rejected", "rate limit: too many tokens"} {
+	// Pinned packages/ai/src/utils/overflow.ts treats opaque 400 as overflow
+	// only for Cerebras; explicit 413 remains provider-independent.
+	const bodyless400 = "400 status code (no body)"
+	if !IsContextOverflow(&Message{Provider: ProviderCerebras, StopReason: StopReasonError, ErrorMessage: bodyless400}, 0) {
+		t.Error("Cerebras bodyless 400 was not recognised")
+	}
+	for _, text := range []string{bodyless400, "429 status code (no body)", "error mentions 413 in response body", "4130 rejected", "rate limit: too many tokens"} {
 		if IsContextOverflow(&Message{StopReason: StopReasonError, ErrorMessage: text}, 0) {
 			t.Errorf("unexpected overflow: %s", text)
 		}

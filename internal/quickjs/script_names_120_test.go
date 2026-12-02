@@ -25,10 +25,15 @@ func TestQuickJS120ExplicitScriptNameAndCollision(t *testing.T) {
 	if result.Error != nil || string(result.Value) != `[{"ok":true},true]` || calls != 1 {
 		t.Fatal(result.Error, string(result.Value), calls)
 	}
-	other := tool
-	other.Name = "other-host-name"
+	otherCalls := 0
+	other := Tool{Name: "other-host-name", JSName: tool.JSName, Execute: func(context.Context, json.RawMessage) (json.RawMessage, error) {
+		otherCalls++
+		return json.RawMessage(`{"ok":false}`), nil
+	}}
+	// The pinned standalone prelude-source.ts keeps the first shared
+	// identifier. Durable admission separately rejects ambiguous aliases.
 	result = engine.Execute(context.Background(), `return tools.custom_name({n:7});`, Options{Timeout: 5 * time.Second, Tools: []Tool{tool, other}})
-	if result.Error == nil || result.Error.Kind != ErrorSandbox || calls != 1 {
-		t.Fatal("collision reached host", result.Error, calls)
+	if result.Error != nil || string(result.Value) != `{"ok":true}` || calls != 2 || otherCalls != 0 {
+		t.Fatal("collision did not dispatch only to the first host tool", result.Error, string(result.Value), calls, otherCalls)
 	}
 }
