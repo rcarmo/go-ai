@@ -6,7 +6,7 @@ This scan compares the **public API surface** of upstream pi v1.7.0 (`fb0fe82353
 
 - **Tool:** Gortex `v0.64.12-rcarmo.pre.2+d702d4f`, the [rcarmo/gortex](https://github.com/rcarmo/gortex/releases/tag/rcarmo-v0.64.12-pre.2) release binary for linux/arm64. Its SHA-256 was checked against `SHA256SUMS`.
 - **Graphs:**
-  - go-ai at `wip/audit-fix-1130`.
+  - go-ai at `20172f55d1fa` on `wip/audit-fix-1130`.
   - A subset of the pinned upstream: `packages/{durable,codemode,schema,ai}/{src,test}`.
   - Both were exported as GraphML with `gortex export --format graphml --no-synthetic`.
 - **Upstream public surface:** each `package.json` `exports` entry point resolves to its source file. Re-export chains (`export {…} from`, `export * from`, aliases) are followed to the defining declaration in the graph. Members of exported classes and interfaces are included, except private members, `#`/`_` names and constructors.
@@ -82,8 +82,8 @@ These upstream surfaces have **no Go counterpart** in the scan or in a manual se
 | Exported default policy constants (`DEFAULT_COMPACTION_POLICY`, `DEFAULT_PROGRESS_POLICY`, `DEFAULT_RETRY_POLICY`, `DEFAULT_IMAGE_LIMITS`) | Defaults live inside Go settings constructors. Not exported as named values. |
 | `schema` builders and checks (`builders.ts`, `checks.ts`, TypeBox-shaped API) | go-ai exposes JSON-Schema compile/validate (`CompileJSONSchema`) rather than the TypeBox builder API. Documented adaptation: 29 of 42 gaps are mentioned in docs. |
 
-## Conclusion
+## Open work
 
-The scan shows no unexplained **missing subsystem** in Durable outside the approved alternate-engine and host exclusions. One open item remains: the exported coding-tools bundle (`createCodingTools`/`CodingTools`). The Photon image adapters are replaced by native Go image fitting. Most other name gaps are Go renames, constructor or struct shapes, or deliberately unexported defaults.
+The sample identified the exported coding-tools bundle (`createCodingTools`/`CodingTools`) as an open API gap. Native Go image fitting replaces the Photon adapters in the sampled paths. Unreviewed graph rows may hide other gaps or renamed equivalents.
 
-This scan does not establish full compliance. Semantic parity remains governed by the assertion crosswalk (4,227 mapped, 3,964 partial, 284 unmatched) and the native test suites.
+Semantic evidence comes from the assertion crosswalk (4,227 mapped, 3,964 partial, 284 unmatched) and the native test suites. A direct test edge in Gortex does not measure which behaviour the test verifies.
