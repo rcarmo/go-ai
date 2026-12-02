@@ -1559,23 +1559,38 @@ func TestCanonicalToolOutcomeCallbackFallbackMatrix(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			var requests, effects, callbacks atomic.Int64
 			registry := NewRegistry()
-			var appDoc ID
-			if err := registry.Register(ToolRegistration{Definition: goai.Tool{Name: "outcome_fallback", Parameters: json.RawMessage(`{"type":"object"}`)}, Implementation: "outcome.fallback", Version: 1, ReplaySafe: true, Execute: func(context.Context, any, *ToolAPI) (ToolResult, error) {
+			var appDoc, foreignDoc ID
+			if err := registry.Register(ToolRegistration{Definition: goai.Tool{Name: "outcome_fallback", Parameters: json.RawMessage(`{"type":"object"}`)}, Implementation: "outcome.fallback", Version: 1, ReplaySafe: true, Execute: func(ctx context.Context, _ any, api *ToolAPI) (ToolResult, error) {
 				effects.Add(1)
-				return ToolResult{Content: "known-prefix", Details: JSON{"must": "drop"}, Usage: &goai.Usage{Output: 2, TotalTokens: 2}, Commit: func(tx *Tx) error {
+				if err := api.updateProgressWait(func(cp *toolCheckpoint, _ Limits) error {
+					cp.Output = "confirmed-prefix"
+					return nil
+				}); err != nil {
+					return ToolResult{}, err
+				}
+				return ToolResult{Content: "returned-marker", Details: JSON{"must": "drop"}, Control: &ToolControl{AddTools: []string{"must-drop"}}, Usage: &goai.Usage{Output: 2, TotalTokens: 2}, Commit: func(tx *Tx) error {
 					callbacks.Add(1)
+					local, err := tx.documentRecord(appDoc)
+					if err != nil {
+						return err
+					}
+					if err := local.Set(JSON{"sum": 9}); err != nil {
+						return err
+					}
 					switch mode {
 					case "panic":
 						panic("outcome panic")
 					case "plain-error":
 						return errors.New("outcome plain error")
 					default:
-						id, err := tx.mintID()
+						foreign, err := tx.documentRecord(foreignDoc)
 						if err != nil {
 							return err
 						}
-						_, err = tx.createDocumentRecord(Document{ID: id, Scope: "conversation", Owner: 999, Kind: "app.foreign", Version: 1, Value: JSON{"leak": true}})
-						return err
+						if err := foreign.Set(JSON{"sum": 99}); err == nil {
+							return errors.New("foreign document unexpectedly writable")
+						}
+						return nil
 					}
 				}}, nil
 			}}); err != nil {
@@ -1592,7 +1607,7 @@ func TestCanonicalToolOutcomeCallbackFallbackMatrix(t *testing.T) {
 							continue
 						}
 						results++
-						if !message.IsError || len(message.Content) < 2 || message.Content[0].Text != "known-prefix" || !strings.Contains(goai.ContentText(message.Content), "Tool result outcome was rejected") {
+						if !message.IsError || len(message.Content) < 2 || message.Content[0].Text != "confirmed-prefix" || strings.Contains(goai.ContentText(message.Content), "returned-marker") || !strings.Contains(goai.ContentText(message.Content), "Tool result outcome was rejected") {
 							t.Error("fallback receipt lost confirmed prefix or retained success fields", message)
 						}
 					}
@@ -1609,6 +1624,19 @@ func TestCanonicalToolOutcomeCallbackFallbackMatrix(t *testing.T) {
 			h := openHarness(t, store, options)
 			conversation := root(t, h, ref)
 			appDoc = createAppDocument(t, conversation)
+			other, err := h.Conversation(bg, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := other.Commit(bg, func(tx *Tx) (any, error) {
+				foreignDoc, err = tx.mintID()
+				if err != nil {
+					return nil, err
+				}
+				return tx.createDocumentRecord(Document{ID: foreignDoc, Scope: "conversation", Owner: other.ID(), Kind: "app.foreign", Version: 1, Value: JSON{"sum": 1}})
+			}); err != nil {
+				t.Fatal(err)
+			}
 			submission, err := conversation.Submit(bg, Input{Content: "fallback"})
 			if err != nil {
 				t.Fatal(err)
@@ -1620,7 +1648,7 @@ func TestCanonicalToolOutcomeCallbackFallbackMatrix(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if callbacks.Load() != 1 || effects.Load() != 1 || requests.Load() != 2 || !equalJSONValue(state.Documents[appDoc].Value["sum"], 0) {
+			if callbacks.Load() != 1 || effects.Load() != 1 || requests.Load() != 2 || !equalJSONValue(state.Documents[appDoc].Value["sum"], 0) || !equalJSONValue(state.Documents[foreignDoc].Value["sum"], 1) {
 				t.Fatal("fallback duplicated callback/effect or leaked scope", callbacks.Load(), effects.Load(), requests.Load())
 			}
 			for _, task := range state.Tasks {

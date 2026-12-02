@@ -1,7 +1,11 @@
 package durable
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	goai "github.com/rcarmo/go-ai"
@@ -12,30 +16,63 @@ func TestCanonicalToolMixedDiagnosticUTF16DecoratedReopen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	seedRootConversation(t, store)
-	ordinary := ToolDiagnostic{Severity: "warn", Code: "ordinary", Message: "first summary"}
-	invalid := ToolDiagnostic{Severity: "error", Code: "invalid_arguments", Message: toolUTF16Scalar(t, `"\ud800"`).WTF8(), argumentError: true}
-	block := goai.ContentBlock{}
-	block.SetToolArgumentDiagnostic(invalid.Message)
-	receipt := MessageReceipt{Role: goai.RoleToolResult, ToolCallID: "call", ToolName: "mixed", Content: []goai.ContentBlock{block}, IsError: true, ErrorCode: "invalid_arguments", Diagnostics: []ToolDiagnostic{ordinary, invalid}}
-	wire, err := dtoObject(receipt, store.limits)
+	bad := toolUTF16Scalar(t, `"\ud800"`).WTF8()
+	registry := NewRegistry()
+	if err := registry.Register(ToolRegistration{Definition: goai.Tool{Name: "mixed-diagnostic", Parameters: json.RawMessage(`{"type":"object"}`)}, Implementation: "mixed.diagnostic", Version: 1, ReplaySafe: true, Execute: func(context.Context, any, *ToolAPI) (ToolResult, error) {
+		return ToolResult{IsError: true, Content: "ordinary summary", Diagnostics: []ToolDiagnostic{{Severity: "warn", Code: "ordinary", Message: "first summary"}, {Severity: "error", Code: "invalid_arguments", Message: bad, argumentError: true}}}, nil
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	var requests int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests++
+		if requests == 1 {
+			taskHTTPRound(w, []string{"mixed-diagnostic"})
+			return
+		}
+		taskHTTPRound(w, nil)
+	}))
+	defer server.Close()
+	model := fakeModel(goai.ApiOpenAICompletions)
+	model.BaseURL = server.URL
+	model.Headers = map[string]string{"Authorization": "Bearer durable-test"}
+	h := openHarness(t, store, Options{Registry: registry, Models: func(goai.Provider, string) *goai.Model { return model }})
+	conversation := root(t, h, ModelRef{model.Provider, model.ID})
+	submission, err := conversation.Submit(bg, Input{Content: "mixed"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var storedReceipt MessageReceipt
-	if err := fromObject(wire, &storedReceipt, store.limits); err != nil {
-		t.Fatal(err)
-	}
-	entryID, err := store.MintID(bg)
+	waitSubmission(t, submission)
+	state, err := h.Snapshot(bg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	entry := Entry{ID: entryID, Conversation: 1, Kind: toolResultEntryKind, Model: []MessageReceipt{storedReceipt}, Data: JSON{"diagnostics": []any{JSON{"severity": "warn", "code": "ordinary", "message": "first summary"}, JSON{"severity": "error", "code": "invalid_arguments", "message": ""}}}, HasData: true, Value: wire}
-	if _, err := store.Apply(bg, Batch{Writes: []Write{{Op: "append-entry", Entry: &entry}}}); err != nil {
-		t.Fatal(err)
+	var toolID, entryID ID
+	for id, task := range state.Tasks {
+		if task.Kind != "pi.tool" {
+			continue
+		}
+		toolID = id
+		var cp toolCheckpoint
+		if err := fromObject(task.Checkpoint, &cp, h.session.limits); err != nil {
+			t.Fatal(err)
+		}
+		if cp.ErrorCode != "ordinary" || cp.Result == nil || cp.Result.ErrorCode != "invalid_arguments" || cp.Result.Diagnostics[1].Message != bad {
+			t.Fatal("checkpoint/receipt code split", cp)
+		}
+	}
+	if toolID == 0 {
+		t.Fatal("tool task missing")
+	}
+	if entryID == 0 {
+		for id, entry := range state.Entries {
+			if entry.ByTask == toolID {
+				entryID = id
+			}
+		}
 	}
 	path := store.path
-	if err := store.Close(bg); err != nil {
+	if err := h.Close(bg); err != nil {
 		t.Fatal(err)
 	}
 	reopen, err := OpenSQLite(path, SQLiteOptions{})
@@ -49,11 +86,11 @@ func TestCanonicalToolMixedDiagnosticUTF16DecoratedReopen(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, found, err := s.Entry(bg, entryID)
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || !found {
+		t.Fatal(got, found, err)
 	}
-	if !found || got.Entry.Model[0].ErrorCode != "invalid_arguments" || len(got.Entry.Model[0].Diagnostics) != 2 || got.Entry.Model[0].Diagnostics[0].Code != "ordinary" || got.Entry.Model[0].Diagnostics[1].Message != invalid.Message {
-		t.Fatal(got, found)
+	if got.Entry.Model[0].ErrorCode != "invalid_arguments" || len(got.Entry.Model[0].Diagnostics) != 2 || got.Entry.Model[0].Diagnostics[0].Code != "ordinary" || got.Entry.Model[0].Diagnostics[1].Message != bad {
+		t.Fatal(got)
 	}
 	if err := s.Close(bg); err != nil {
 		t.Fatal(err)
@@ -66,8 +103,7 @@ func TestNativeEntryDiagnosticIdentityRejectsMismatchedPublicData(t *testing.T) 
 	bad := toolUTF16Scalar(t, `"\ud800"`).WTF8()
 	entry := Entry{ID: 2, Conversation: 1, Kind: toolResultEntryKind, HasData: true, Data: JSON{"diagnostics": []any{JSON{"severity": "error", "code": "ordinary", "message": bad}}}, Model: []MessageReceipt{{Role: goai.RoleToolResult, ErrorCode: "invalid_arguments", IsError: true, Diagnostics: []ToolDiagnostic{{Severity: "error", Code: "invalid_arguments", Message: bad, argumentError: true}}}}, publicDiagnosticData: true}
 	entry = nativeEntryDiagnosticData(entry)
-	data := generationObject(entry.Data)
-	if entry.Model[0].Diagnostics[0].argumentError != true || entry.Model[0].Diagnostics[0].Message != bad || generationObject(data["diagnostics"].([]any)[0])["message"] != bad {
+	if entry.Model[0].Diagnostics[0].argumentError != true || entry.Model[0].Diagnostics[0].Message != bad {
 		t.Fatal("mismatched Data identity influenced native diagnostic", entry)
 	}
 	store, err := newTestSQLite(t)
@@ -81,6 +117,15 @@ func TestNativeEntryDiagnosticIdentityRejectsMismatchedPublicData(t *testing.T) 
 	}
 	var public Entry
 	if err := public.UnmarshalJSON(wire); err == nil {
-		t.Fatal("mismatched public diagnostic was accepted")
+		t.Fatal("mismatched public diagnostic decoded")
+	}
+	result, err := store.Commit(bg, [][]StorageWrite{{{Type: "entry", Value: public}}}, func(int, uint64) { t.Fatal("refused entry emitted receipt") })
+	var refused *StorageRejected
+	if err != nil || result.Stored != 0 || !errors.As(result.Refused.AsError(), &refused) {
+		t.Fatal(result, result.Refused, err)
+	}
+	state, err := store.Snapshot(bg)
+	if err != nil || len(state.Entries) != 0 {
+		t.Fatal(state, err)
 	}
 }

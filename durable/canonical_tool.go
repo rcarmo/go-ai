@@ -825,10 +825,6 @@ func settleCanonicalTool(ctx context.Context, r *TaskRuntime, input canonicalToo
 		// needs no separate marker because its strings retain code units.
 		checkpoint := toolCheckpoint{StreamingArguments: call.HasStreamingArguments(), Offer: reg.offer, CallID: call.ID, Assistant: input.Assistant, Arguments: JSON{}, ArgumentsError: call.ArgumentsError, Started: true, Output: owned.Content, Details: owned.DetailsValue, HasDetails: owned.HasDetails, Diagnostics: owned.Diagnostics, Result: nil}
 		for _, diagnostic := range owned.Diagnostics {
-			if diagnostic.argumentError {
-				checkpoint.ErrorCode = "invalid_arguments"
-				break
-			}
 			if checkpoint.ErrorCode == "" && diagnostic.Code != "" {
 				checkpoint.ErrorCode = diagnostic.Code
 			}
@@ -840,7 +836,14 @@ func settleCanonicalTool(ctx context.Context, r *TaskRuntime, input canonicalToo
 			checkpoint.Arguments = JSON(arguments)
 		}
 		if len(content) > 0 {
-			result := MessageReceipt{Role: goai.RoleToolResult, ToolCallID: call.ID, ToolName: call.Name, Content: content, IsError: owned.IsError, ErrorCode: checkpoint.ErrorCode, Diagnostics: owned.Diagnostics, Details: owned.Details, DetailsValue: owned.DetailsValue, HasDetails: owned.HasDetails, Usage: owned.Usage}
+			receiptCode := checkpoint.ErrorCode
+			for _, diagnostic := range owned.Diagnostics {
+				if diagnostic.argumentError {
+					receiptCode = "invalid_arguments"
+					break
+				}
+			}
+			result := MessageReceipt{Role: goai.RoleToolResult, ToolCallID: call.ID, ToolName: call.Name, Content: content, IsError: owned.IsError, ErrorCode: receiptCode, Diagnostics: owned.Diagnostics, Details: owned.Details, DetailsValue: owned.DetailsValue, HasDetails: owned.HasDetails, Usage: owned.Usage}
 			checkpoint.Result = &result
 		}
 		raw, err := dtoObject(checkpoint, l)

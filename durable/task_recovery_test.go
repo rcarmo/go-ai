@@ -953,7 +953,9 @@ func TestTaskRecoveryToolOutcomePanicRollbackFallbackAndReopen(t *testing.T) {
 				if err := foreign.Set(JSON{"sum": 99}); err != nil {
 					return err
 				}
-				panic("private callback payload must not persist")
+				// The staged write is valid; settlement's ownership/scope guard is
+				// the rejection boundary. Do not hide that control behind a panic.
+				return nil
 			}}, nil
 		}}); err != nil {
 			t.Fatal(err)
@@ -7558,8 +7560,8 @@ func TestCanonicalToolOutcomeCallbackAdoptionFailureOracle(t *testing.T) {
 				}
 				if mode == "rejected" {
 					var rejected *StorageRejected
-					if !errors.As(initialErr, &rejected) {
-						t.Fatal("rejected adoption lost exact cause", initialErr)
+					if !errors.As(initialErr, &rejected) || rejected.Reason != "callback outcome adoption rejected" {
+						t.Fatal("rejected adoption lost exact cause", initialErr, rejected)
 					}
 				} else if !errors.Is(initialErr, ErrPoisoned) {
 					t.Fatal("uncertain adoption lost poison", initialErr)
@@ -7586,11 +7588,12 @@ func TestCanonicalToolOutcomeCallbackAdoptionFailureOracle(t *testing.T) {
 					t.Fatal("application adoption", state.Documents[appDoc].Value["sum"], wantSum)
 				}
 				receipts := 0
+				var toolID ID
 				for _, task := range state.Tasks {
 					if task.Kind != "pi.tool" {
 						continue
 					}
-					receipts++
+					toolID = task.ID
 					view, err := CanonicalTask(task, second.session.limits)
 					if err != nil || view.State.Outcome == nil || view.State.Outcome.Result == nil {
 						t.Fatal(view, err)
@@ -7604,9 +7607,15 @@ func TestCanonicalToolOutcomeCallbackAdoptionFailureOracle(t *testing.T) {
 						t.Fatal("storage adoption receipt/usage changed", entry.Model[0])
 					}
 				}
-				if receipts != 1 {
-					t.Fatal("tool receipt count", receipts)
+				for _, entry := range state.Entries {
+					if entry.ByTask == toolID && len(entry.Model) == 1 && entry.Model[0].Role == goai.RoleToolResult {
+						receipts++
+					}
 				}
+				if receipts != 1 {
+					t.Fatal("tool result entry count", receipts)
+				}
+				assertTaskToolSpend(t, state, conversation.ID(), "callback-adoption", 2)
 			})
 		})
 	}
