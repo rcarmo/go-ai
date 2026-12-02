@@ -326,7 +326,7 @@ func TestTaskLegacySchedulerToolFinalPrefixBoundAndNoReplay(t *testing.T) {
 	for _, outcome := range []string{"faulted", "orphaned"} {
 		for _, prefix := range []string{"prefix", "at-bound"} {
 			t.Run(outcome+"/"+prefix, func(t *testing.T) {
-				sqliteStore(t, func(t *testing.T, b sqliteFixture) {
+				sqliteFrameStoreFresh(t, func(t *testing.T, b sqliteFixture) {
 					h := taskTestHarness(t, b.store)
 					var parentID, toolID ID
 					text := "confirmed prefix"

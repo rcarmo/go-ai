@@ -728,14 +728,80 @@ func TestSourceV152FreshSQLitePreservesConfiguredLimits(t *testing.T) {
 	if err := viewer.Close(bg); err != nil {
 		t.Fatal(err)
 	}
-	defaultStore, err := OpenSQLite(path, SQLiteOptions{ReadOnly: true})
+	for _, readOnly := range []bool{false, true} {
+		defaultStore, err := OpenSQLite(path, SQLiteOptions{ReadOnly: readOnly})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := defaultStore.Limits(); err != nil || got != limits {
+			t.Fatalf("persisted policy lost on no-options reopen readonly=%v: got %+v err=%v", readOnly, got, err)
+		}
+		if err := defaultStore.Close(bg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	conflict := limits
+	conflict.MaxPage--
+	if store, err := OpenSQLite(path, SQLiteOptions{Limits: &conflict}); err == nil {
+		_ = store.Close(bg)
+		t.Fatal("explicit source-layout limits conflict accepted")
+	}
+	otherPrefix := filepath.Join(t.TempDir(), "prefix.sqlite")
+	other, err := OpenSQLite(otherPrefix, SQLiteOptions{Prefix: "tenant_", Limits: &limits})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer defaultStore.Close(bg)
-	if got, err := defaultStore.Limits(); err != nil || got != DefaultLimits() {
-		t.Fatalf("default policy witness changed: got %+v err=%v", got, err)
+	if err := other.Close(bg); err != nil {
+		t.Fatal(err)
 	}
+	plain, err := OpenSQLite(otherPrefix, SQLiteOptions{Prefix: "tenant_", ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := plain.Limits(); err != nil || got != limits {
+		t.Fatal("prefix policy leaked or changed", got, err)
+	}
+	if err := plain.Close(bg); err != nil {
+		t.Fatal(err)
+	}
+	var defaultPrefixRaw int
+	check := openV170RawSQLite(t, otherPrefix)
+	if err := check.QueryRow(`SELECT count(*) FROM sqlite_schema WHERE name='durable_schema'`).Scan(&defaultPrefixRaw); err != nil || defaultPrefixRaw != 0 {
+		t.Fatal("unconfigured prefix unexpectedly materialized", defaultPrefixRaw, err)
+	}
+	_ = check.Close()
+	if store, err := OpenSQLite(otherPrefix, SQLiteOptions{ReadOnly: true}); err == nil {
+		_ = store.Close(bg)
+		t.Fatal("missing prefix schema accepted")
+	} else if !errors.Is(err, ErrCorrupt) {
+		t.Fatal(err)
+	}
+	// A genuine raw upstream database has no Go policy side table. It remains
+	// read-only compatible without creating files/tables and uses DefaultLimits.
+	rawPath := copySQLiteV152Fixture(t, "viewer.sqlite")
+	var rawPolicy int
+	rawDB := openV170RawSQLite(t, rawPath)
+	if err := rawDB.QueryRow(`SELECT count(*) FROM sqlite_schema WHERE name='durable_limits'`).Scan(&rawPolicy); err != nil || rawPolicy != 0 {
+		t.Fatal(rawPolicy, err)
+	}
+	if err := rawDB.Close(); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := OpenSQLite(rawPath, SQLiteOptions{ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := raw.Limits(); err != nil || got != DefaultLimits() {
+		t.Fatal("raw upstream policy changed", got, err)
+	}
+	if err := raw.Close(bg); err != nil {
+		t.Fatal(err)
+	}
+	rawDB = openV170RawSQLite(t, rawPath)
+	if err := rawDB.QueryRow(`SELECT count(*) FROM sqlite_schema WHERE name='durable_limits'`).Scan(&rawPolicy); err != nil || rawPolicy != 0 {
+		t.Fatal("readonly raw open mutated schema", rawPolicy, err)
+	}
+	_ = rawDB.Close()
 }
 
 func TestSourceV152FreshSQLiteUsesOriginalTables(t *testing.T) {

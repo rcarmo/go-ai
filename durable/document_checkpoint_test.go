@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -15,11 +16,14 @@ func checkpointSQLite(t *testing.T, fn func(*testing.T, *Session, func() *Sessio
 		t.Run(name, func(t *testing.T) {
 
 			dir := filepath.Join(t.TempDir(), "private")
+			if err := os.MkdirAll(dir, 0700); err != nil {
+				t.Fatal(err)
+			}
 			open := func() *Session {
 				var store Storage
 				var err error
 
-				store, err = openSQLiteTestDirectory(dir, SQLiteOptions{})
+				store, err = openFrameSQLiteFixture(t, filepath.Join(dir, "store.sqlite"), SQLiteOptions{})
 
 				if err != nil {
 					t.Fatal(err)

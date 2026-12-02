@@ -68,7 +68,7 @@ func TestSession120FatalReadLatchedAndClosed(t *testing.T) {
 func TestSession120BackendMutationFailureIsFatalEvenRejected(t *testing.T) {
 	for _, operation := range []string{"commit", "mint", "caught-mint", "create-submission", "append-entry", "create-conversation", "create-task", "acquire-document", "caught-create-submission", "caught-append-entry", "caught-create-conversation", "caught-create-task", "caught-acquire-document"} {
 		t.Run(operation, func(t *testing.T) {
-			sqliteStore(t, func(t *testing.T, b sqliteFixture) {
+			sqliteFrameStoreFresh(t, func(t *testing.T, b sqliteFixture) {
 				seedRootConversation(t, b.store)
 				s, e := OpenSession(b.store)
 				if e != nil {

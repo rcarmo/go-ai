@@ -40,10 +40,10 @@ type sqliteConnection interface {
 type SQLiteOptions struct {
 	// ReadOnly opens an existing database without acquiring its writer lock.
 	ReadOnly bool
-	// Limits selects the admission budget for this open. Native frame stores
-	// persist it in config and reject conflicting reopen options; upstream-layout
-	// stores have no source limits field, so callers must supply the same policy
-	// on every writer/viewer open. Omitted source options use DefaultLimits.
+	// Limits overrides the admission budget on initial creation. Both native
+	// frame config and Go-created source-layout stores persist their limits;
+	// later opens use that persisted policy when omitted and reject an explicit
+	// conflict. Raw upstream files without a Go policy table use DefaultLimits.
 	Limits *Limits
 	// WALAutoCheckpointPages overrides SQLite's 1,000-page writer threshold.
 	// Zero disables automatic checkpoints. Readers ignore this option.
@@ -221,6 +221,11 @@ func OpenSQLite(path string, options SQLiteOptions) (store *SQLiteStorage, err e
 	}
 	if store.upstreamSchema && !options.ReadOnly {
 		if err = store.migrateUpstreamSQLite(); err != nil {
+			return nil, err
+		}
+	}
+	if store.upstreamSchema {
+		if err = store.readOrPersistUpstreamLimits(options.Limits); err != nil {
 			return nil, err
 		}
 	}

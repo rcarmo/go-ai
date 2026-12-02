@@ -4773,7 +4773,10 @@ func TestTaskRecoveryOpenFailurePrefixMixedMetadataPreserved(t *testing.T) {
 					var store Storage
 					var err error
 
-					store, err = openSQLiteTestDirectory(directory, SQLiteOptions{Limits: &l})
+					if err = os.MkdirAll(directory, 0700); err != nil {
+						t.Fatal(err)
+					}
+					store, err = openFrameSQLiteFixture(t, directory+"/store.sqlite", SQLiteOptions{Limits: &l})
 
 					if err != nil {
 						t.Fatal(err)
