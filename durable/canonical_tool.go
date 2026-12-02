@@ -667,17 +667,20 @@ func settleCanonicalTool(ctx context.Context, r *TaskRuntime, input canonicalToo
 			return err
 		}
 	}
-	// Abort every live nested child before waiting on any sibling.
+	// Every live directly-owned nested call, including those left by earlier
+	// attempts, must be marked before any sibling is joined.
 	children, err := r.OwnedTasks(ctx)
 	if err != nil {
 		return err
 	}
+	nestedIDs := make([]ID, 0, len(children))
 	for _, child := range children {
-		if child.Kind == "pi.tool" && generationObject(child.Input.Value)["kind"] == "nested" {
-			if _, err := r.harness.AbortTask(ctx, child.ID); err != nil {
-				return err
-			}
+		if child.Kind == "pi.tool" && child.Input != nil && generationObject(child.Input.Value)["kind"] == "nested" {
+			nestedIDs = append(nestedIDs, child.ID)
 		}
+	}
+	if err := r.abortOwnedNested(ctx, nestedIDs); err != nil {
+		return err
 	}
 	err = r.Commit(ctx, func(tx *Tx, current TaskRecord) (*TaskState, error) {
 		now := r.harness.session.now()
