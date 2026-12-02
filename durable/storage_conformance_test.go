@@ -573,9 +573,8 @@ func TestBootstrapIndependentDataBudgets(t *testing.T) {
 func TestSequenceAndOrdinalExhaustionBeforeIO(t *testing.T) {
 	for _, kind := range []string{"seq", "ordinal"} {
 		t.Run(kind, func(t *testing.T) {
-			s, dir := newSQLiteTestStore(t)
-			seedRootConversation(t, s)
-			_ = dir
+			s, _ := newFrameSQLiteTestStore(t)
+			defer s.Close(bg)
 			id := mint(t, s)
 			if kind == "seq" {
 				s.state.Seq = MaxID - 1
@@ -882,6 +881,17 @@ func newSQLiteTestStore(t *testing.T) (*SQLiteStorage, string) {
 	t.Helper()
 	dir := t.TempDir()
 	store, err := openSQLiteTestDirectory(dir, SQLiteOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seedRootConversation(t, store)
+	return store, dir
+}
+
+func newFrameSQLiteTestStore(t *testing.T) (*SQLiteStorage, string) {
+	t.Helper()
+	dir := t.TempDir()
+	store, err := openFrameSQLiteFixture(t, filepath.Join(dir, "store.sqlite"), SQLiteOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

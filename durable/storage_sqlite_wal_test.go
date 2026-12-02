@@ -26,7 +26,9 @@ func TestSourceV152SQLiteAutocheckpointAndCloseTruncateWAL(t *testing.T) {
 	if err := writer.db.QueryRowContext(bg, "PRAGMA journal_mode").Scan(&mode); err != nil || strings.ToLower(mode) != "wal" {
 		t.Fatal(mode, err)
 	}
-	if err := writer.db.QueryRowContext(bg, "PRAGMA synchronous").Scan(&synchronous); err != nil || synchronous != 1 {
+	if err := writer.db.QueryRowContext(bg, "PRAGMA synchronous").Scan(&synchronous); err != nil || synchronous != 2 {
+		// Go's writer durability contract uses FULL. The divergence from upstream
+		// Chord's NORMAL setting is deliberate (chord/src/sqlite/node.ts:220-222).
 		t.Fatal(synchronous, err)
 	}
 	seedRootConversation(t, writer)

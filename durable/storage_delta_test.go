@@ -174,7 +174,7 @@ func TestStorageDeltaBudgetAndSourceFence(t *testing.T) {
 func TestStorageDeltaSQLiteUncertainAndInvalidReplay(t *testing.T) {
 	for _, mode := range []string{"before", "after"} {
 		t.Run(mode, func(t *testing.T) {
-			s, dir := newSQLiteTestStore(t)
+			s, dir := newFrameSQLiteTestStore(t)
 			id := mint(t, s)
 			d := Document{ID: id, Scope: "session", Kind: "delta.uncertain", Version: 1, Value: JSON{"s": "a"}}
 			apply(t, s, putDocument(d))
@@ -214,7 +214,8 @@ func TestStorageDeltaSQLiteUncertainAndInvalidReplay(t *testing.T) {
 			}
 		})
 	}
-	s, dir := newSQLiteTestStore(t)
+	s, dir := newFrameSQLiteTestStore(t)
+	defer s.Close(bg)
 	id := mint(t, s)
 	d := Document{ID: id, Scope: "session", Kind: "delta.corrupt", Version: 1, Value: JSON{"s": "a"}}
 	apply(t, s, putDocument(d))

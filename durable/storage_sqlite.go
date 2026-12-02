@@ -166,7 +166,10 @@ func OpenSQLite(path string, options SQLiteOptions) (store *SQLiteStorage, err e
 			return nil, err
 		}
 		if !options.ReadOnly && store.upstreamSchema {
-			if err = store.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL"); err != nil {
+			// Go's public durability contract remains FULL even though upstream
+			// Chord opens its Node cache at NORMAL. Source layout compatibility
+			// must not weaken acknowledged durable writes in this adapter.
+			if err = store.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL"); err != nil {
 				return nil, err
 			}
 		}
