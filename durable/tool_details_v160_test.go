@@ -57,21 +57,35 @@ func TestSourceV160ToolResultExplicitNullDetails(t *testing.T) {
 				if settled := waitSubmission(t, sub).Submission; settled.Status != "done" || requests.Load() != 2 || effects.Load() != 1 {
 					t.Fatalf("settlement=%+v requests=%d effects=%d", settled, requests.Load(), effects.Load())
 				}
-				result := v160ToolResult(t, bg, c, "c1")
-				if result.IsError {
-					t.Fatalf("tool failed: %+v", result)
+				check := func(c *ConversationHandle) {
+					t.Helper()
+					result := v160ToolResult(t, bg, c, "c1")
+					if result.IsError || !result.HasDetails {
+						t.Fatalf("missing successful tool details: %+v", result)
+					}
+					// Upstream harness/tool.ts settledResult has one JSON-value
+					// property. The Go object accessor can mirror an object, but
+					// must not resurrect one when the tool explicitly returns null.
+					if tc.explicit && result.Details != nil || result.Details != nil && !equalJSONValue(result.Details, result.DetailsValue) {
+						t.Fatalf("receipt object accessor disagrees with settled details: %+v", result)
+					}
+					data, err := json.Marshal(result.DetailsValue)
+					if err != nil || string(data) != tc.want {
+						t.Fatalf("receipt details = %q, err=%v; want %q", data, err, tc.want)
+					}
 				}
-				// The Go receipt has a presence flag and a separate JSON-value
-				// arm. Check both so a missing value cannot pass as null.
-				if !result.HasDetails || result.Details != nil {
-					t.Fatalf("receipt details presence = %t, object arm = %+v; want the JSON-value arm", result.HasDetails, result.Details)
+				check(c)
+				if err := h.Close(bg); err != nil {
+					t.Fatal(err)
 				}
-				data, err := json.Marshal(result.DetailsValue)
+				h = openHarness(t, reopenStoreAfterHarnessClose(t, b.store), options)
+				reopened, err := h.Conversation(bg, c.ID())
 				if err != nil {
 					t.Fatal(err)
 				}
-				if got := string(data); got != tc.want {
-					t.Fatalf("receipt details = %q; want %q", got, tc.want)
+				check(reopened)
+				if requests.Load() != 2 || effects.Load() != 1 {
+					t.Fatal("reopen redispatched", requests.Load(), effects.Load())
 				}
 			})
 		})

@@ -28,8 +28,8 @@ func (r MessageReceipt) MarshalJSON() ([]byte, error) {
 }
 
 func (r *MessageReceipt) UnmarshalJSON(data []byte) error {
-	// Shadow content with its raw wire union; all remaining fields retain the
-	// receipt schema. Alias conversion removes methods, not schema validation.
+	// Decode the public message unions without changing the native witness
+	// fields. Alias conversion removes methods, not schema validation.
 	type plain MessageReceipt
 	value := plain{}
 	wire := struct {
@@ -37,6 +37,7 @@ func (r *MessageReceipt) UnmarshalJSON(data []byte) error {
 		Content      json.RawMessage `json:"content"`
 		ErrorMessage json.RawMessage `json:"errorMessage"`
 		Sections     json.RawMessage `json:"sections"`
+		Details      json.RawMessage `json:"details"`
 	}{plain: &value}
 	decode := func(data []byte, target any) error {
 		decoder := json.NewDecoder(bytes.NewReader(data))
@@ -74,6 +75,20 @@ func (r *MessageReceipt) UnmarshalJSON(data []byte) error {
 			for _, field := range fields {
 				value.SectionOrder = append(value.SectionOrder, field.name)
 			}
+		}
+	}
+	if len(wire.Details) != 0 {
+		var details any
+		if err := decode(wire.Details, &details); err != nil {
+			return err
+		}
+		if object, ok := details.(map[string]any); ok {
+			value.Details = JSON(object)
+		} else if value.Role != goai.RoleToolResult {
+			return reject("non-object details on a non-tool receipt")
+		} else if !value.HasDetails {
+			// Public tool results treat details as an optional JSON value.
+			value.DetailsValue, value.HasDetails = details, true
 		}
 	}
 	content := bytes.TrimSpace(wire.Content)

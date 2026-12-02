@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"unicode/utf8"
 
+	goai "github.com/rcarmo/go-ai"
 	"github.com/rcarmo/go-ai/internal/jsonparse"
 )
 
@@ -119,7 +120,8 @@ func entryModelJSON(messages []MessageReceipt, persistImages bool) ([]byte, erro
 			return nil, err
 		}
 		keepChunks := persistImages && len(receipt.ImageChunks) != 0
-		if receipt.ContentText != nil || keepChunks {
+		nullDetails := receipt.Role == goai.RoleToolResult && receipt.HasDetails && receipt.DetailsValue == nil
+		if receipt.ContentText != nil || keepChunks || nullDetails {
 			members, err := rangeObject(value, 0)
 			if err != nil {
 				return nil, err
@@ -134,6 +136,9 @@ func entryModelJSON(messages []MessageReceipt, persistImages bool) ([]byte, erro
 			}
 			if keepChunks {
 				object.field("imageChunks", receipt.ImageChunks)
+			}
+			if nullDetails {
+				object.raw("details", []byte("null"))
 			}
 			value, err = object.bytes()
 			if err != nil {
