@@ -218,6 +218,9 @@ func nativeEntryDiagnosticData(entry Entry) Entry {
 	for index, diagnostic := range entry.Model[0].Diagnostics {
 		if entry.publicDiagnosticData {
 			item := generationObject(diagnostics[index])
+			if item["severity"] != diagnostic.Severity || item["code"] != diagnostic.Code {
+				continue
+			}
 			var text string
 			switch value := item["message"].(type) {
 			case string:
@@ -235,7 +238,7 @@ func nativeEntryDiagnosticData(entry Entry) Entry {
 			continue
 		}
 		original := generationObject(diagnostics[index])
-		if original == nil {
+		if original == nil || original["severity"] != diagnostic.Severity || original["code"] != diagnostic.Code {
 			continue
 		}
 		value := JSON{}

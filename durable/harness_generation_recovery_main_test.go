@@ -461,7 +461,9 @@ func TestMainHarnessRecoveryCrashAfterConversion(t *testing.T) {
 					}
 					execution := write.Task.Execution.Native
 					checkpoint := taskCheckpointMap(execution.State.Checkpoint)
-					charged = execution.Version == 2 && checkpoint["phase"] == "retry" && submissionEntryID(checkpoint["attempt"]) == 1 && submissionEntryID(checkpoint["until"]) == ID(retryDeadline(clock.Load(), 2000)) && checkpoint["partial"] == nil && execution.State.Status == "sleeping"
+					// Pinned GenerationTask is v3 in harness/generation.ts:184-190;
+					// version 2 is historical native metadata.
+					charged = execution.Version == 3 && checkpoint["phase"] == "retry" && submissionEntryID(checkpoint["attempt"]) == 1 && submissionEntryID(checkpoint["until"]) == ID(retryDeadline(clock.Load(), 2000)) && checkpoint["partial"] == nil && execution.State.Status == "sleeping"
 				}
 				if !charged {
 					t.Error("partial conversion and interruption charge must share one stored batch")

@@ -141,6 +141,11 @@ func copyMessages(messages []MessageReceipt, l Limits) ([]MessageReceipt, error)
 	return owned, nil
 }
 func copyEntry(v Entry, l Limits) (Entry, error) {
+	// Public diagnostic data may mirror invalid UTF-16 only for matching
+	// typed invalid-arguments receipt fields. Normalize that qualified mirror
+	// before generic strict JSON ownership; arbitrary pi.tool-result data stays
+	// ordinary JSON and is rejected.
+	v = nativeEntryDiagnosticData(v)
 	var value JSON
 	var e error
 	if v.Value != nil {

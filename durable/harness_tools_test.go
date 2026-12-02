@@ -598,7 +598,8 @@ func TestM1cCloseNoncooperativeToolKeepsOwnershipAndRecoveryOutcome(t *testing.T
 	}
 	h2 := openHarness(t, s, options)
 	recovered, found, e := h2.Task(bg, toolID)
-	if e != nil || !found || recovered.Version != 3 || taskCheckpointMap(recovered.State.Checkpoint)["phase"] != "execute" || taskCheckpointMap(recovered.State.Checkpoint)["replay"] != "unsafe" {
+	// Pinned pi.tool is version 4 in v1.7.0 (harness/tool.ts:157-160).
+	if e != nil || !found || recovered.Version != 4 || taskCheckpointMap(recovered.State.Checkpoint)["phase"] != "execute" || taskCheckpointMap(recovered.State.Checkpoint)["replay"] != "unsafe" {
 		t.Fatal("unsafe execute intent lost on close", recovered, e)
 	}
 	resumed, e := h2.Submission(bg, sub.ID())
@@ -1549,6 +1550,130 @@ func TestSourceToolAPICommitReturnsValuesAndAttributedEntry(t *testing.T) {
 					t.Error("ended tool retained callback commit authority", value, err, called)
 				}
 			}
+		})
+	}
+}
+
+func TestCanonicalToolOutcomeCallbackFallbackMatrix(t *testing.T) {
+	for _, mode := range []string{"plain-error", "panic", "foreign-scope"} {
+		t.Run(mode, func(t *testing.T) {
+			var requests, effects, callbacks atomic.Int64
+			registry := NewRegistry()
+			var appDoc, foreignDoc ID
+			if err := registry.Register(ToolRegistration{Definition: goai.Tool{Name: "outcome_fallback", Parameters: json.RawMessage(`{"type":"object"}`)}, Implementation: "outcome.fallback", Version: 1, ReplaySafe: true, Execute: func(ctx context.Context, _ any, api *ToolAPI) (ToolResult, error) {
+				effects.Add(1)
+				if err := api.updateProgressWait(func(cp *toolCheckpoint, _ Limits) error {
+					cp.Output = "confirmed-prefix"
+					return nil
+				}); err != nil {
+					return ToolResult{}, err
+				}
+				return ToolResult{Content: "returned-marker", Details: JSON{"must": "drop"}, Control: &ToolControl{AddTools: []string{"must-drop"}}, Usage: &goai.Usage{Output: 2, TotalTokens: 2}, Commit: func(tx *Tx) error {
+					callbacks.Add(1)
+					local, err := tx.documentRecord(appDoc)
+					if err != nil {
+						return err
+					}
+					if err := local.Set(JSON{"sum": 9}); err != nil {
+						return err
+					}
+					switch mode {
+					case "panic":
+						panic("outcome panic")
+					case "plain-error":
+						return errors.New("outcome plain error")
+					default:
+						foreign, err := tx.documentRecord(foreignDoc)
+						if err != nil {
+							return err
+						}
+						if err := foreign.Set(JSON{"sum": 99}); err != nil {
+							t.Fatal("foreign document stage failed before scope guard", err)
+						}
+						if current, err := tx.current(); err != nil || !equalJSONValue(current.Documents[foreignDoc].Value, JSON{"sum": 99}) {
+							t.Fatal("foreign staged write missing", current, err)
+						}
+						return nil
+					}
+				}}, nil
+			}}); err != nil {
+				t.Fatal(err)
+			}
+			ref, options := setupFakeAPI(t, func(_ context.Context, _ *goai.Model, input *goai.Context, _ *goai.StreamOptions) <-chan goai.Event {
+				ch := make(chan goai.Event, 1)
+				if requests.Add(1) == 1 {
+					ch <- toolAnswer("fallback-call", "outcome_fallback", JSON{})
+				} else {
+					results := 0
+					for _, message := range input.Messages {
+						if message.Role != goai.RoleToolResult {
+							continue
+						}
+						results++
+						if !message.IsError || len(message.Content) < 2 || message.Content[0].Text != "confirmed-prefix" || strings.Contains(goai.ContentText(message.Content), "returned-marker") || !strings.Contains(goai.ContentText(message.Content), "Tool result outcome was rejected") {
+							t.Error("fallback receipt lost confirmed prefix or retained success fields", message)
+						}
+					}
+					if results != 1 {
+						t.Error("fallback receipt count", results)
+					}
+					ch <- terminal("fallback answer")
+				}
+				close(ch)
+				return ch
+			})
+			options.Registry = registry
+			store, _ := newTestSQLite(t)
+			h := openHarness(t, store, options)
+			conversation := root(t, h, ref)
+			appDoc = createAppDocument(t, conversation)
+			var otherID ID
+			if _, err := h.session.Commit(bg, func(tx *Tx) (any, error) {
+				var err error
+				otherID, err = tx.mintID()
+				if err != nil {
+					return nil, err
+				}
+				if err := tx.createConversationRecord(Conversation{ID: otherID}); err != nil {
+					return nil, err
+				}
+				foreignDoc, err = tx.mintID()
+				if err != nil {
+					return nil, err
+				}
+				return tx.createDocumentRecord(Document{ID: foreignDoc, Scope: "conversation", Owner: otherID, Kind: "app.foreign", Version: 1, Value: JSON{"sum": 1}})
+			}); err != nil {
+				t.Fatal(err)
+			}
+			submission, err := conversation.Submit(bg, Input{Content: "fallback"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if settled := waitSubmission(t, submission); settled.Record.Status != "done" {
+				t.Fatal(settled)
+			}
+			state, err := h.Snapshot(bg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if callbacks.Load() != 1 || effects.Load() != 1 || requests.Load() != 2 || !equalJSONValue(state.Documents[appDoc].Value["sum"], 0) || !equalJSONValue(state.Documents[foreignDoc].Value["sum"], 1) {
+				t.Fatal("fallback duplicated callback/effect or leaked scope", callbacks.Load(), effects.Load(), requests.Load())
+			}
+			for _, task := range state.Tasks {
+				if task.Kind != "pi.tool" {
+					continue
+				}
+				view, err := CanonicalTask(task, h.session.limits)
+				if err != nil || view.State.Outcome == nil || view.State.Outcome.Result == nil {
+					t.Fatal(view, err)
+				}
+				entryID := submissionEntryID(generationObject(view.State.Outcome.Result.Value)["entryId"])
+				entry := state.Entries[entryID]
+				if entryID == 0 || entry.ByTask != task.ID || len(entry.Model) != 1 || entry.Model[0].ErrorCode != "tool_outcome_rejected" || entry.Model[0].Usage == nil || entry.Model[0].Usage.TotalTokens != 2 {
+					t.Fatal("fallback outcome receipt/spend identity", entryID, entry)
+				}
+			}
+			assertTaskToolSpend(t, state, conversation.ID(), "outcome_fallback", 2)
 		})
 	}
 }

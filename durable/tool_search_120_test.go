@@ -238,8 +238,10 @@ func TestToolSearch120LoadsPersistsAndDoesNotExecuteDiscoveredTool(t *testing.T)
 	})
 }
 func TestToolSearch120SchemaTextAndInputValidation(t *testing.T) {
-	text := schemaSearchText(map[string]any{"description": "top", "properties": map[string]any{"issueNumber": map[string]any{"description": "identifier"}}, "anyOf": []any{map[string]any{"description": "alternative"}}})
-	if text != "top alternative issueNumber identifier" {
+	// Pinned durable/src/tool-search/tool-search.ts:38-58 visits $ref,
+	// description, properties, items, then union branches.
+	text := schemaSearchText(map[string]any{"description": "top", "properties": map[string]any{"issueNumber": map[string]any{"description": "identifier"}}, "items": map[string]any{"description": "array item"}, "anyOf": []any{map[string]any{"description": "alternative"}}})
+	if text != "top issueNumber identifier array item alternative" {
 		t.Fatal(text)
 	}
 	if _, e := ToolSearchRegistration(-1); e == nil {
