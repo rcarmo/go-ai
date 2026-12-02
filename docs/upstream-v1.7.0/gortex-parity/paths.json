@@ -1,0 +1,20 @@
+[
+  ["admission.boundary","harness/submissions.ts::admitSubmission","harness/inbox.ts::prepareBoundary","durable/submission.go::ConversationHandle.admitSubmission","durable/canonical_boundary.go::prepareCanonicalBoundary"],
+  ["admission.place-entry","harness/inbox.ts::applyBoundary","session/transaction.ts::Transaction.appendEntry","durable/canonical_boundary.go::canonicalBoundary.apply","durable/entry_draft.go::Tx.AppendEntry"],
+  ["admission.start-task","harness/generation.ts::startRun","session/transaction.ts::Transaction.createTask","durable/canonical_boundary.go::canonicalStartRun","durable/task_definition.go::Tx.CreateTask"],
+  ["generation.provider-stream","harness/generation.ts::phases.request@289","harness/generation.ts::streamResponse","durable/canonical_generation.go::canonicalGenerationRequest","registry.go::Stream"],
+  ["generation.publish-successor","harness/generation.ts::endAnsweredRun","harness/generation.ts::startRun","durable/canonical_generation.go::concludeCanonicalAnswer","durable/canonical_boundary.go::canonicalStartRun"],
+  ["tool.dispatch-to-settlement","harness/tool.ts::run","harness/tool.ts::settle","durable/canonical_tool.go::runCanonicalTool","durable/canonical_tool.go::settleCanonicalTool"],
+  ["tool.settlement-to-entry","harness/tool.ts::settle","harness/tool.ts::appendToolResult","durable/canonical_tool.go::settleCanonicalTool","durable/message_entry.go::Tx.appendMessage"],
+  ["session.commit-dispatch","session/session.ts::SessionImpl.commitWith","session/session.ts::SessionImpl.#runCommit","durable/session.go::Session.Commit","durable/session.go::Session.commitJob"],
+  ["sqlite.write-batch","storage/sqlite/storage.ts::SqliteStorage.commit","storage/sqlite/commit.ts::PendingWrites.flush","durable/storage_sqlite_upstream_write.go::SQLiteStorage.Commit","durable/storage_sqlite_upstream_write.go::SQLiteStorage.storeUpstreamSeries"],
+  ["codemode.drive-run","codemode/codemode.ts::CodemodeCall.execute","codemode/codemode.ts::CodemodeCall.pump","durable/codemode_runtime.go::TaskRuntime.runCodemodeWithCompletionQueue","durable/codemode_group_ops.go::settleGroupedCodemodeDrain"],
+  ["codemode.persist-delivery","codemode/codemode.ts::CodemodeCall.pump","harness/types.ts::ToolExecutionApi.commit","durable/codemode_runtime.go::TaskRuntime.runCodemodeWithCompletionQueue","durable/codemode_runtime.go::commitCodemodeJournal"],
+  ["codemode.deliver","codemode/codemode.ts::CodemodeCall.pump","packages/codemode/src/types.ts::CodemodeRun.deliver","durable/codemode_runtime.go::TaskRuntime.runCodemodeWithCompletionQueue","durable/codemode_sandbox.go::deliverCodemodeEvent"],
+  ["schema.prepare","packages/schema/src/validator.ts::compile","packages/schema/src/validator.ts::compileCheck","schema_validation_compile.go::CompileJSONSchema","schema_validation_external_resources.go::prepareStandaloneSchemaValue"],
+  ["provider.dispatch","packages/ai/src/compat.ts::stream","packages/ai/src/compat.ts::resolveApiProvider","registry.go::Stream","registry.go::streamRequest"],
+  ["tool.persist-intent","harness/tool.ts::phases.call@170","harness/tool.ts::commitIntent","durable/canonical_tool.go::canonicalToolCallPhase","durable/task_runtime.go::TaskRuntime.Commit"],
+  ["session.resolve-submissions","session/transaction.ts::Transaction.#assemble","session/transaction.ts::applySubmissionChange","durable/session.go::Session.commitJob","durable/submission_transaction.go::Tx.resolveSubmissionChanges"],
+  ["tool.abort-nested","harness/tool.ts::settle","packages/durable/src/types.ts::TaskRuntime.abortOwned","durable/canonical_tool.go::settleCanonicalTool","durable/harness.go::Harness.AbortTask"],
+  ["tool.clean-descendants","harness/tool.ts::settle","harness/live.ts::removeNestedSlots","durable/canonical_tool.go::settleCanonicalTool","durable/canonical_cleanup.go::canonicalSchedulerOutcome"]
+]

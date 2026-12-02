@@ -1,6 +1,6 @@
 # Gortex public-API parity scan (v1.7.0)
 
-This scan compares the **public API surface** of upstream pi v1.7.0 (`fb0fe823539f6d04850f6e34748c01f01f212e1f`) with go-ai, using the Gortex code graph. It measures **symbol-level correspondence only**. Behavioural parity is measured by the assertion crosswalk ([`../test-crosswalk.tsv`](../test-crosswalk.tsv)) and the native test suites, not by this scan.
+This scan compares the **public API surface** of upstream pi v1.7.0 (`fb0fe823539f6d04850f6e34748c01f01f212e1f`) with go-ai, using the Gortex code graph. It measures **symbol-level correspondence only**. The [comparative call-path audit](call-structure.md) traces the matched workflows and records the nested-tool gaps. Behavioural evidence comes from the [assertion crosswalk](../test-crosswalk.tsv) and the native test suites.
 
 ## Method
 
