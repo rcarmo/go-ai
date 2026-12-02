@@ -573,19 +573,8 @@ func TestBootstrapIndependentDataBudgets(t *testing.T) {
 func TestSequenceAndOrdinalExhaustionBeforeIO(t *testing.T) {
 	for _, kind := range []string{"seq", "ordinal"} {
 		t.Run(kind, func(t *testing.T) {
-			path, err := os.MkdirTemp("", "frame-exhaustion-*")
-			if err != nil {
-				t.Fatal(err)
-			}
-			dir := path
-			s, err := openFrameSQLiteFixture(t, filepath.Join(dir, "store.sqlite"), SQLiteOptions{})
-			if err != nil {
-				t.Fatal(err)
-			}
+			s, _ := newFrameSQLiteTestStore(t)
 			defer s.Close(bg)
-
-			seedRootConversation(t, s)
-			_ = dir
 			id := mint(t, s)
 			if kind == "seq" {
 				s.state.Seq = MaxID - 1

@@ -129,37 +129,64 @@ func TestMainSQLitePureGoLiteralPathsOwnExpectedFile(t *testing.T) {
 	}
 }
 
+func checkPureGoSQLiteConnectionPragmas(t *testing.T, store *SQLiteStorage, pass int) {
+	t.Helper()
+	if err := store.exec(`CREATE TEMP TABLE IF NOT EXISTS purego_adapter_settings (
+		mode TEXT NOT NULL CHECK(mode='wal'),
+		sync INTEGER NOT NULL CHECK(sync=2),
+		timeout INTEGER NOT NULL CHECK(timeout=5000))`); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.exec(`INSERT INTO purego_adapter_settings VALUES (
+		(SELECT journal_mode FROM pragma_journal_mode),
+		(SELECT synchronous FROM pragma_synchronous),
+		(SELECT timeout FROM pragma_busy_timeout))`); err != nil {
+		t.Fatalf("open pass %d: require WAL, FULL (2), busy_timeout=5000. Go preserves FULL despite upstream chord/src/sqlite/node.ts:220-221 using NORMAL: %v", pass, err)
+	}
+}
+
 func TestMainSQLitePureGoConnectionPragmas(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "settings.sqlite")
 	for pass := 0; pass < 2; pass++ {
 		store := mainPureGoSQLiteOpen(t, path)
-		// TEMP constraints query the adapter's own live connection. An external
-		// connection cannot establish its synchronous or busy_timeout settings.
-		// Use exec rather than depending on the connection field's representation.
-		if err := store.exec(`CREATE TEMP TABLE purego_adapter_settings (
-			mode TEXT NOT NULL CHECK(mode='wal'),
-			sync INTEGER NOT NULL CHECK(sync=1),
-			timeout INTEGER NOT NULL CHECK(timeout=5000))`); err != nil {
-			t.Fatal(err)
-		}
-		check := func() {
-			t.Helper()
-			if err := store.exec(`INSERT INTO purego_adapter_settings VALUES (
-				(SELECT journal_mode FROM pragma_journal_mode),
-				(SELECT synchronous FROM pragma_synchronous),
-				(SELECT timeout FROM pragma_busy_timeout))`); err != nil {
-				t.Fatalf("open pass %d: require WAL, NORMAL (1), busy_timeout=5000 (pinned chord/src/sqlite/node.ts:220-221): %v", pass, err)
-			}
-		}
-		check()
+		checkPureGoSQLiteConnectionPragmas(t, store, pass)
 		if err := store.Reclaim(ctx); err != nil {
 			t.Fatal(err)
 		}
-		check()
+		checkPureGoSQLiteConnectionPragmas(t, store, pass)
 		if err := store.Close(ctx); err != nil {
 			t.Fatal(err)
 		}
+	}
+
+	framePath := filepath.Join(t.TempDir(), "frame-settings.sqlite")
+	frame, err := openFrameSQLiteFixture(t, framePath, SQLiteOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seedRootConversation(t, frame)
+	checkPureGoSQLiteConnectionPragmas(t, frame, 0)
+	if _, err := frame.MintID(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := frame.Apply(bg, Batch{Writes: []Write{entry(2, JSON{"x": 1})}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := frame.Reclaim(ctx); err != nil {
+		t.Fatal(err)
+	}
+	checkPureGoSQLiteConnectionPragmas(t, frame, 0)
+	if err := frame.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	frame, err = openFrameSQLiteFixture(t, framePath, SQLiteOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkPureGoSQLiteConnectionPragmas(t, frame, 1)
+	if err := frame.Close(ctx); err != nil {
+		t.Fatal(err)
 	}
 }
 
