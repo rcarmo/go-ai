@@ -139,7 +139,7 @@ func TestMainSQLitePureGoConnectionPragmas(t *testing.T) {
 		// Use exec rather than depending on the connection field's representation.
 		if err := store.exec(`CREATE TEMP TABLE purego_adapter_settings (
 			mode TEXT NOT NULL CHECK(mode='wal'),
-			sync INTEGER NOT NULL CHECK(sync=2),
+			sync INTEGER NOT NULL CHECK(sync=1),
 			timeout INTEGER NOT NULL CHECK(timeout=5000))`); err != nil {
 			t.Fatal(err)
 		}
@@ -149,7 +149,7 @@ func TestMainSQLitePureGoConnectionPragmas(t *testing.T) {
 				(SELECT journal_mode FROM pragma_journal_mode),
 				(SELECT synchronous FROM pragma_synchronous),
 				(SELECT timeout FROM pragma_busy_timeout))`); err != nil {
-				t.Fatalf("open pass %d: require WAL, FULL (2), busy_timeout=5000: %v", pass, err)
+				t.Fatalf("open pass %d: require WAL, NORMAL (1), busy_timeout=5000 (pinned chord/src/sqlite/node.ts:220-221): %v", pass, err)
 			}
 		}
 		check()

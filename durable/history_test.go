@@ -425,7 +425,7 @@ func TestHistoryProductionHTTPInheritedContextAndHead(t *testing.T) {
 
 func TestHistoryUncertainSQLiteWinnerAndCorruptAncestry(t *testing.T) {
 	t.Run("uncertain-landed-fork", func(t *testing.T) {
-		s, dir := newSQLiteTestStore(t)
+		s, dir := newFrameSQLiteTestStore(t)
 		cut := mint(t, s)
 		apply(t, s, entry(cut, JSON{}))
 		child := mint(t, s)
@@ -454,7 +454,7 @@ func TestHistoryUncertainSQLiteWinnerAndCorruptAncestry(t *testing.T) {
 		requireHistory(t, r, EntryQuery{Conversation: child}, 1, nil, cut)
 	})
 	t.Run("valid-frame-invalid-ancestry", func(t *testing.T) {
-		s, dir := newSQLiteTestStore(t)
+		s, dir := newFrameSQLiteTestStore(t)
 		cut, child := mint(t, s), mint(t, s)
 		apply(t, s, entry(cut, JSON{}))
 		ordinal, high, seq := s.ordinal, s.state.HighWater, s.state.Seq
