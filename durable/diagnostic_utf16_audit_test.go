@@ -100,32 +100,39 @@ func TestCanonicalToolMixedDiagnosticUTF16DecoratedReopen(t *testing.T) {
 type utf16ReopenStorage struct{ Storage }
 
 func TestNativeEntryDiagnosticIdentityRejectsMismatchedPublicData(t *testing.T) {
-	bad := toolUTF16Scalar(t, `"\ud800"`).WTF8()
-	entry := Entry{ID: 2, Conversation: 1, Kind: toolResultEntryKind, HasData: true, Data: JSON{"diagnostics": []any{JSON{"severity": "error", "code": "ordinary", "message": bad}}}, Model: []MessageReceipt{{Role: goai.RoleToolResult, ErrorCode: "invalid_arguments", IsError: true, Diagnostics: []ToolDiagnostic{{Severity: "error", Code: "invalid_arguments", Message: bad, argumentError: true}}}}, publicDiagnosticData: true}
-	entry = nativeEntryDiagnosticData(entry)
-	if entry.Model[0].Diagnostics[0].argumentError != true || entry.Model[0].Diagnostics[0].Message != bad {
-		t.Fatal("mismatched Data identity influenced native diagnostic", entry)
-	}
 	store, err := newTestSQLite(t)
 	if err != nil {
 		t.Fatal(err)
 	}
 	seedRootConversation(t, store)
-	wire, err := json.Marshal(entry)
+	var valid Entry
+	if err := valid.UnmarshalJSON([]byte(sourceUnicodeDiagnosticEntryJSON)); err != nil {
+		t.Fatal(err)
+	}
+	positiveID, err := store.MintID(bg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var public Entry
-	if err := public.UnmarshalJSON(wire); err == nil {
-		t.Fatal("mismatched public diagnostic decoded")
+	mutatedID, err := store.MintID(bg)
+	if err != nil {
+		t.Fatal(err)
 	}
-	result, err := store.Commit(bg, [][]StorageWrite{{{Type: "entry", Value: public}}}, func(int, uint64) { t.Fatal("refused entry emitted receipt") })
+	valid.ID, valid.Conversation = positiveID, 1
+	positive, err := store.Commit(bg, [][]StorageWrite{{{Type: "entry", Value: valid}}}, nil)
+	if err != nil || positive.Stored != 1 || positive.Refused != nil {
+		t.Fatal(positive, err)
+	}
+	mutated := valid
+	mutated.ID = mutatedID
+	mutated.Data = JSON{"diagnostics": []any{JSON{"severity": "error", "code": "ordinary", "message": toolUTF16Scalar(t, `"\ud800"`).WTF8()}}}
+	var receipts int
+	result, err := store.Commit(bg, [][]StorageWrite{{{Type: "entry", Value: mutated}}}, func(int, uint64) { receipts++ })
 	var refused *StorageRejected
-	if err != nil || result.Stored != 0 || !errors.As(result.Refused.AsError(), &refused) {
-		t.Fatal(result, result.Refused, err)
+	if err != nil || result.Stored != 0 || !errors.As(result.Refused.AsError(), &refused) || receipts != 0 {
+		t.Fatal(result, result.Refused, err, receipts)
 	}
 	state, err := store.Snapshot(bg)
-	if err != nil || len(state.Entries) != 0 {
+	if err != nil || len(state.Entries) != 1 {
 		t.Fatal(state, err)
 	}
 }

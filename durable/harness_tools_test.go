@@ -1587,8 +1587,11 @@ func TestCanonicalToolOutcomeCallbackFallbackMatrix(t *testing.T) {
 						if err != nil {
 							return err
 						}
-						if err := foreign.Set(JSON{"sum": 99}); err == nil {
-							return errors.New("foreign document unexpectedly writable")
+						if err := foreign.Set(JSON{"sum": 99}); err != nil {
+							t.Fatal("foreign document stage failed before scope guard", err)
+						}
+						if current, err := tx.current(); err != nil || !equalJSONValue(current.Documents[foreignDoc].Value, JSON{"sum": 99}) {
+							t.Fatal("foreign staged write missing", current, err)
 						}
 						return nil
 					}
@@ -1624,16 +1627,21 @@ func TestCanonicalToolOutcomeCallbackFallbackMatrix(t *testing.T) {
 			h := openHarness(t, store, options)
 			conversation := root(t, h, ref)
 			appDoc = createAppDocument(t, conversation)
-			other, err := h.Conversation(bg, 1)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err := other.Commit(bg, func(tx *Tx) (any, error) {
+			var otherID ID
+			if _, err := h.session.Commit(bg, func(tx *Tx) (any, error) {
+				var err error
+				otherID, err = tx.mintID()
+				if err != nil {
+					return nil, err
+				}
+				if err := tx.createConversationRecord(Conversation{ID: otherID}); err != nil {
+					return nil, err
+				}
 				foreignDoc, err = tx.mintID()
 				if err != nil {
 					return nil, err
 				}
-				return tx.createDocumentRecord(Document{ID: foreignDoc, Scope: "conversation", Owner: other.ID(), Kind: "app.foreign", Version: 1, Value: JSON{"sum": 1}})
+				return tx.createDocumentRecord(Document{ID: foreignDoc, Scope: "conversation", Owner: otherID, Kind: "app.foreign", Version: 1, Value: JSON{"sum": 1}})
 			}); err != nil {
 				t.Fatal(err)
 			}
