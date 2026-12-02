@@ -2,6 +2,7 @@ package durable
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"testing"
@@ -11,15 +12,23 @@ type sourceDocumentStorage struct {
 	*SQLiteStorage
 	reads       []string
 	omitContent bool
+	findErr     error
+	loadErr     error
 }
 
 func (s *sourceDocumentStorage) FindDocument(ctx context.Context, address DocumentAddress, at DocumentPoint) (Document, bool, error) {
 	s.reads = append(s.reads, fmt.Sprintf("find %s/%d/%s", address.Scope, address.Owner, address.Kind))
+	if s.findErr != nil {
+		return Document{}, false, s.findErr
+	}
 	return s.SQLiteStorage.FindDocument(ctx, address, at)
 }
 
 func (s *sourceDocumentStorage) DocumentAt(ctx context.Context, id ID, at DocumentPoint) (Document, bool, error) {
 	s.reads = append(s.reads, fmt.Sprintf("load %d", id))
+	if s.loadErr != nil {
+		return Document{}, false, s.loadErr
+	}
 	if s.omitContent {
 		return Document{}, false, nil
 	}
@@ -84,4 +93,33 @@ func TestSourcePublicStorageLoadsColdDefinitionByAddressAndID(t *testing.T) {
 			t.Fatalf("address resolved but content was missing: %v, %v, %v; want %s", value, found, err, wantError)
 		}
 	})
+}
+
+func TestSourcePublicStorageDefinitionReadErrorsStayExact(t *testing.T) {
+	for _, stage := range []string{"find", "load"} {
+		t.Run(stage, func(t *testing.T) {
+			sqliteStore(t, func(t *testing.T, f sqliteFixture) {
+				store := &sourceDocumentStorage{SQLiteStorage: f.store.(*SQLiteStorage)}
+				s, err := OpenSession(store)
+				if err != nil {
+					t.Fatal(err)
+				}
+				def, _ := mainDeferredLifecycleDefinitions(t)
+				mainDeferredLifecycleAppend(t, s, def, 1, "held")
+				if err := s.UnloadDocuments(bg); err != nil {
+					t.Fatal(err)
+				}
+				cause := errors.New(stage + " document adapter fault")
+				if stage == "find" {
+					store.findErr = cause
+				} else {
+					store.loadErr = cause
+				}
+				if _, _, err := s.SnapshotDefinition(bg, def, 1, nil); err != cause {
+					t.Fatalf("%s error changed: %v", stage, err)
+				}
+				_ = s.Close(bg)
+			})
+		})
+	}
 }

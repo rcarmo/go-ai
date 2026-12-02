@@ -40,7 +40,11 @@ type sqliteConnection interface {
 type SQLiteOptions struct {
 	// ReadOnly opens an existing database without acquiring its writer lock.
 	ReadOnly bool
-	Limits   *Limits
+	// Limits selects the admission budget for this open. Native frame stores
+	// persist it in config and reject conflicting reopen options; upstream-layout
+	// stores have no source limits field, so callers must supply the same policy
+	// on every writer/viewer open. Omitted source options use DefaultLimits.
+	Limits *Limits
 	// WALAutoCheckpointPages overrides SQLite's 1,000-page writer threshold.
 	// Zero disables automatic checkpoints. Readers ignore this option.
 	WALAutoCheckpointPages *int
@@ -150,13 +154,21 @@ func OpenSQLite(path string, options SQLiteOptions) (store *SQLiteStorage, err e
 	// Native compatibility stores intentionally contain the native frame namespace
 	// plus source-side projection tables. Early compatibility builds dropped the
 	// durable_schema marker, so metadata identifies those files on reopen too.
-	store.upstreamSchema = hasMarker && !hasNative
+	store.upstreamSchema = hasMarker && !hasNative || !options.ReadOnly && !hasMarker && !hasNative && !hasCompatibility
 	store.nativeCompatibility = hasNative && hasCompatibility
-	ensureCompatibility := !hasMarker && !hasNative && !hasCompatibility
+	// Frame-only databases remain native-only. Compatibility side tables exist
+	// only in deliberately created dual-layout files and are never invented by
+	// opening an unrelated historical config/frames namespace.
+	ensureCompatibility := false
 	store.readOnly = options.ReadOnly
 	if options.ReadOnly || store.upstreamSchema {
 		if err = store.exec("PRAGMA busy_timeout=5000"); err != nil {
 			return nil, err
+		}
+		if !options.ReadOnly && store.upstreamSchema {
+			if err = store.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL"); err != nil {
+				return nil, err
+			}
 		}
 		if readVersion, err = store.sqliteDataVersion(); err != nil {
 			return nil, err

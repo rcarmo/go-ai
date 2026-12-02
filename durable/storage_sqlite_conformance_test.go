@@ -13,7 +13,7 @@ func TestSQLiteNativeConformance(t *testing.T) {
 	var current *SQLiteStorage
 	open := func() *SQLiteStorage {
 		t.Helper()
-		store, err := OpenSQLite(path, SQLiteOptions{})
+		store, err := openFrameSQLiteFixture(t, path, SQLiteOptions{})
 		if err != nil {
 			t.Fatal(err)
 		}

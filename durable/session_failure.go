@@ -216,12 +216,43 @@ type sessionStorage struct {
 // Snapshot callers hold the Session line. Native projections remain detached;
 // adapters retain their complete data/error contract through the original call.
 func (g *sessionStorage) Snapshot(ctx context.Context) (Snapshot, error) {
-	if g.s.hasNativeReadImage() && directSQLiteTaskSnapshot(g.s.store) {
-		image, err := g.s.taskSnapshot(ctx)
+	if projection, ok := authoritativeStorageProjection(g.Storage); ok {
+		early, err := projection.Snapshot(ctx)
 		if err != nil {
+			return Snapshot{}, g.s.backendResult(ctx, err, false)
+		}
+		// Join the writer admission fence without changing the adapter's result.
+		if err := g.s.core.enter(ctx); err != nil {
 			return Snapshot{}, err
 		}
-		return cloneState(image, g.s.core.limits)
+		g.s.core.leave()
+		// The decorator is authoritative for the public path. Its sequence is
+		// never replaced with the Session's private publication image.
+		return early, nil
+	}
+	if !g.s.delegatedStorage {
+		if g.s.hasNativeReadImage() && directSQLiteTaskSnapshot(g.s.store) {
+			image, err := g.s.taskSnapshot(ctx)
+			if err != nil {
+				return Snapshot{}, err
+			}
+			return cloneState(image, g.s.core.limits)
+		}
+		if g.s.readOnly {
+			if sqlite, ok := g.Storage.(*SQLiteStorage); ok {
+				v, err := sqlite.Snapshot(ctx)
+				if err != nil {
+					return Snapshot{}, g.s.backendResult(ctx, err, false)
+				}
+				return v, nil
+			}
+			v, err := readStorageProjection(ctx, g.Storage, g.s.limits)
+			if err != nil {
+				return Snapshot{}, g.s.backendResult(ctx, err, false)
+			}
+			return v, nil
+		}
+		return cloneState(g.s.memoryReadImage(), g.s.core.limits)
 	}
 	v, e := readStorageProjection(ctx, g.Storage, g.s.limits)
 	e = g.s.backendResult(ctx, e, false)

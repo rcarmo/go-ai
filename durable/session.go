@@ -118,11 +118,11 @@ func OpenSessionWithOptions(store Storage, options SessionOptions) (*Session, er
 		if err := backing.claimDelegate(); err != nil {
 			return nil, err
 		}
+		l = backing.limits
 		if err := backing.enter(context.Background()); err != nil {
 			backing.releaseDelegate()
 			return nil, err
 		}
-		l = backing.limits
 		owned, err := cloneState(backing.state, l)
 		backing.leave()
 		if err != nil {
@@ -715,7 +715,7 @@ func (s *Session) taskSnapshot(ctx context.Context) (Snapshot, error) {
 
 func (s *Session) taskSnapshotView(ctx context.Context) (Snapshot, bool, error) {
 	if s.delegatedStorage {
-		if _, overridesSnapshot := s.store.(storageProjection); overridesSnapshot {
+		if _, ok := authoritativeStorageProjection(s.store); ok {
 			state, err := s.guardedStorage().Snapshot(ctx)
 			return state, false, err
 		}

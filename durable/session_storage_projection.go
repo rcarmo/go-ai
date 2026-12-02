@@ -11,12 +11,26 @@ type storageProjection interface {
 	Snapshot(context.Context) (Snapshot, error)
 }
 
+// AuthoritativeSnapshotStorage is an explicit Go-only capability for a
+// decorator that intentionally supplies a whole authoritative projection.
+// Embedding *SQLiteStorage does not opt in accidentally: promoted Snapshot
+// methods remain native shortcuts, not public adapter authority.
+type AuthoritativeSnapshotStorage interface {
+	storageProjection
+	AuthoritativeStorageSnapshot()
+}
+
+func authoritativeStorageProjection(store Storage) (storageProjection, bool) {
+	projection, ok := store.(AuthoritativeSnapshotStorage)
+	return projection, ok
+}
+
 // readStorageProjection reconstructs the current validation tables. Storage
 // exposes exact entry sequences but no global head or document revision dump.
 // The greatest visible sequence is a lower bound until the first receipt;
 // never fabricate history. Point reads can still use the public Storage API.
 func readStorageProjection(ctx context.Context, store Storage, limits Limits) (Snapshot, error) {
-	if storage, ok := store.(storageProjection); ok {
+	if storage, ok := authoritativeStorageProjection(store); ok {
 		return storage.Snapshot(ctx)
 	}
 	image := initialState()

@@ -97,8 +97,11 @@ func TestMainBuiltinCanonicalPublicationsV150(t *testing.T) {
 	if generation == nil {
 		t.Error("missing generation publication")
 	} else {
-		if got := immutableViewMember(t, generation, "version").Number().String(); got != "2" {
-			t.Errorf("generation version=%s, want source2", got)
+		// Upstream v1.7.0: packages/durable/src/harness/generation.ts:183-190
+		// defines GenerationTask at version 3; the older v1.5 source fixture's 2
+		// is stale for this target.
+		if got := immutableViewMember(t, generation, "version").Number().String(); got != "3" {
+			t.Errorf("generation version=%s, want source3", got)
 		}
 		if value := immutableViewMember(t, generation, "input"); !equalJSONValue(value.Copy(), JSON{}) {
 			t.Error("generation input differs from source empty object")

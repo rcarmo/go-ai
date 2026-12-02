@@ -217,6 +217,8 @@ type mainWakeIndexAdapter struct {
 	failure error
 }
 
+func (a *mainWakeIndexAdapter) AuthoritativeStorageSnapshot() {}
+
 func (a *mainWakeIndexAdapter) Snapshot(ctx context.Context) (Snapshot, error) {
 	if a.failure != nil {
 		return Snapshot{}, a.failure

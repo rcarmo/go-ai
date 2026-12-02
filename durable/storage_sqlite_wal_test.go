@@ -21,6 +21,14 @@ func TestSourceV152SQLiteAutocheckpointAndCloseTruncateWAL(t *testing.T) {
 	if err := writer.db.QueryRowContext(bg, "PRAGMA wal_autocheckpoint").Scan(&threshold); err != nil || threshold != 1 {
 		t.Fatal(threshold, err)
 	}
+	var mode string
+	var synchronous int
+	if err := writer.db.QueryRowContext(bg, "PRAGMA journal_mode").Scan(&mode); err != nil || strings.ToLower(mode) != "wal" {
+		t.Fatal(mode, err)
+	}
+	if err := writer.db.QueryRowContext(bg, "PRAGMA synchronous").Scan(&synchronous); err != nil || synchronous != 1 {
+		t.Fatal(synchronous, err)
+	}
 	seedRootConversation(t, writer)
 	for i := 0; i < 20; i++ {
 		entry := Entry{ID: mint(t, writer), Conversation: 1, Kind: "note", HasData: true, Data: JSON{"text": strings.Repeat("x", 32<<10), "index": i}}

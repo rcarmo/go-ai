@@ -102,12 +102,13 @@ func (s *Session) definitionValue(def *DocumentDefinition, d Document) (JSON, er
 	if err := checkDefinition(def, d); err != nil {
 		return nil, err
 	}
-	cacheable := s.hasNativeReadImage()
+	_, authoritativeProjection := authoritativeStorageProjection(s.store)
+	cacheable := s.hasAuthoritativeNativeReadImage() || s.delegatedStorage && !authoritativeProjection
 	if cacheable {
 		s.sweepDocumentCache()
 	}
 	key := definitionCacheKey{documentAddress(d)}
-	if cached, ok := s.definitionCache[key]; cacheable && ok && cached.record.ID == d.ID && cached.valueVersion == def.options.Version {
+	if cached, ok := s.definitionCache[key]; cacheable && ok && cached.record.ID == d.ID && cached.valueVersion == def.options.Version && equalJSONValue(cached.record.Value, d.Value) {
 		cached.lastUsed = s.now()
 		s.definitionCache[key] = cached
 		s.scheduleDocumentExpiry()
@@ -151,7 +152,6 @@ func (s *Session) definitionValue(def *DocumentDefinition, d Document) (JSON, er
 		s.definitionCache = map[definitionCacheKey]definitionCacheValue{}
 	}
 	record := d
-	record.Value = nil
 	frozenValue := s.cachedReadonlyDocument(d.ID, def.options.Version)
 	if frozenValue == nil {
 		frozenValue = s.attachedReadonlyDocument(d.ID, def.options.Version, value)
@@ -212,18 +212,6 @@ func (s *Session) loadCurrentDefinition(ctx context.Context, def *DocumentDefini
 	var found bool
 	var err error
 	if s.delegatedStorage {
-		s.sweepDocumentCache()
-		key := definitionCacheKey{address}
-		if cached, ok := s.definitionCache[key]; ok && cached.valueVersion == def.options.Version {
-			if err := checkDefinition(def, cached.record); err != nil {
-				return Document{}, nil, false, err
-			}
-			cached.lastUsed = s.now()
-			s.definitionCache[key] = cached
-			s.scheduleDocumentExpiry()
-			value, err := copyReadonlyDocument(cached.value, s.limits)
-			return cached.record, value, err == nil, err
-		}
 		for _, held := range s.heldDocuments {
 			if documentAddress(held.record) != address {
 				continue
@@ -237,19 +225,44 @@ func (s *Session) loadCurrentDefinition(ctx context.Context, def *DocumentDefini
 			}
 			break
 		}
-		storage := s.guardedStorage()
-		point := CurrentDocumentPoint()
-		addressRecord, ok, err := storage.FindDocument(ctx, address, point)
-		if err != nil || !ok {
-			return Document{}, nil, false, err
-		}
-		record, found, err = storage.DocumentAt(ctx, addressRecord.ID, point)
-		if err != nil {
-			return Document{}, nil, false, err
-		}
-		if !found {
-			//lint:ignore ST1005 Preserve the upstream diagnostic verbatim.
-			return Document{}, nil, false, fmt.Errorf("Current document %d (%s) cannot be read", addressRecord.ID, addressRecord.Kind)
+		if _, ok := authoritativeStorageProjection(s.store); ok {
+			state, err := s.guardedStorage().Snapshot(ctx)
+			if err != nil {
+				return Document{}, nil, false, err
+			}
+			record, found = findDocumentState(state, address, CurrentDocumentPoint())
+			if found {
+				record, err = s.reloadHeldDefinition(ctx, def, record)
+				if err != nil {
+					return Document{}, nil, false, err
+				}
+			}
+		} else {
+			key := definitionCacheKey{address}
+			if cached, ok := s.definitionCache[key]; ok && cached.valueVersion == def.options.Version {
+				if err := checkDefinition(def, cached.record); err == nil {
+					cached.lastUsed = s.now()
+					s.definitionCache[key] = cached
+					s.sweepDocumentCache()
+					s.scheduleDocumentExpiry()
+					value, err := copyReadonlyDocument(cached.value, s.limits)
+					return cached.record, value, err == nil, err
+				}
+			}
+			storage := s.guardedStorage()
+			point := CurrentDocumentPoint()
+			addressRecord, ok, err := storage.FindDocument(ctx, address, point)
+			if err != nil || !ok {
+				return Document{}, nil, false, err
+			}
+			record, found, err = storage.DocumentAt(ctx, addressRecord.ID, point)
+			if err != nil {
+				return Document{}, nil, false, err
+			}
+			if !found {
+				//lint:ignore ST1005 Preserve the upstream diagnostic verbatim.
+				return Document{}, nil, false, fmt.Errorf("Current document %d (%s) cannot be read", addressRecord.ID, addressRecord.Kind)
+			}
 		}
 	} else {
 		var state Snapshot
@@ -259,7 +272,9 @@ func (s *Session) loadCurrentDefinition(ctx context.Context, def *DocumentDefini
 		}
 		record, found = findDocumentState(state, address, CurrentDocumentPoint())
 		if found {
-			record, err = s.reloadHeldDefinition(ctx, def, record)
+			if record, err = s.reloadHeldDefinition(ctx, def, record); err != nil {
+				return Document{}, nil, false, err
+			}
 		}
 	}
 	if err != nil || !found {
@@ -626,7 +641,7 @@ func (t *Tx) RetireDefinition(def *DocumentDefinition, owner ID, key *string) er
 // the last adopted tracker value, even while that address has an unpublished
 // writer, and does not send the caller's cancelled context through Storage.
 func (s *Session) cachedDefinitionSnapshot(ctx context.Context, def *DocumentDefinition, owner ID, key *string) (ReadonlyValue, bool, bool, error) {
-	if !s.hasNativeReadImage() {
+	if !s.hasAuthoritativeNativeReadImage() {
 		return nil, false, false, nil
 	}
 	if ctx == nil {

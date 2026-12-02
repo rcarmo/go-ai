@@ -3,6 +3,7 @@ package durable
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -13,6 +14,8 @@ type failingSnapshot120 struct {
 	*SQLiteStorage
 	fail error
 }
+
+func (s *failingSnapshot120) AuthoritativeStorageSnapshot() {}
 
 func (s *failingSnapshot120) Snapshot(ctx context.Context) (Snapshot, error) {
 	if s.fail != nil {
@@ -260,6 +263,8 @@ type cancelRead120 struct {
 	cancel context.CancelFunc
 }
 
+func (s *cancelRead120) AuthoritativeStorageSnapshot() {}
+
 func (s *cancelRead120) Snapshot(ctx context.Context) (Snapshot, error) {
 	if s.cancel != nil {
 		s.cancel()
@@ -272,6 +277,8 @@ type failingSnapshotGeneric120 struct {
 	Storage
 	fail error
 }
+
+func (s *failingSnapshotGeneric120) AuthoritativeStorageSnapshot() {}
 
 func (s *failingSnapshotGeneric120) Snapshot(context.Context) (Snapshot, error) {
 	return Snapshot{}, s.fail
@@ -365,4 +372,112 @@ func TestSession120HarnessFatalCauseReportedOnceOutsideLine(t *testing.T) {
 			t.Fatal("unrelated error suppressed", err, reports.Load())
 		}
 	})
+}
+
+func TestAuthoritativeSnapshotFirstCauseAndSessionFailure(t *testing.T) {
+	for _, surface := range []string{"snapshot", "definition", "task-view"} {
+		t.Run(surface, func(t *testing.T) {
+			cause := errors.New("opted adapter snapshot failure: " + surface)
+			store, err := newTestSQLite(t)
+			if err != nil {
+				t.Fatal(err)
+			}
+			seedRootConversation(t, store)
+			adapter := &mainAuthoritativeFailureStorage{Storage: store}
+			s, err := OpenSession(adapter)
+			if err != nil {
+				t.Fatal(err)
+			}
+			adapter.err = cause
+			var first error
+			switch surface {
+			case "snapshot":
+				_, first = s.Snapshot(bg)
+			case "definition":
+				def := mustDefinition(t, DefinitionOptions{Kind: "test.authoritative.failure", Scope: "session", Version: 1, Initial: func(JSON) (JSON, error) { return JSON{}, nil }, CheckpointWhen: func(JSON, []Operation, CheckpointInfo) (bool, error) { return false, nil }})
+				_, _, first = s.SnapshotDefinition(bg, def, 0, nil)
+			case "task-view":
+				first = s.readTasks(bg, func(Snapshot) error { return nil })
+			}
+			if first != cause {
+				t.Fatal("first authoritative failure cause changed", first, cause)
+			}
+			_, next := s.Snapshot(bg)
+			var failed *SessionFailed
+			if !errors.As(next, &failed) || failed.Cause != cause {
+				t.Fatal("subsequent read did not latch SessionFailed", next)
+			}
+			_ = s.Close(bg)
+		})
+	}
+}
+
+type mainAuthoritativeFailureStorage struct {
+	Storage
+	err error
+}
+
+func (s *mainAuthoritativeFailureStorage) AuthoritativeStorageSnapshot() {}
+func (s *mainAuthoritativeFailureStorage) Snapshot(context.Context) (Snapshot, error) {
+	return Snapshot{}, s.err
+}
+
+func TestSourceDirectSQLiteWriterPoisonAndReadOnlyRefresh(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "direct.sqlite")
+	writer, err := OpenSQLite(dir, SQLiteOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seedRootConversation(t, writer)
+	writerSession, err := OpenSession(writer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cause := errors.New("writer snapshot poison")
+	writerSession.store = &failingSnapshotGeneric120{Storage: writer, fail: cause}
+	if _, err := writerSession.Snapshot(bg); err != cause {
+		t.Fatal("writer first cause changed", err)
+	}
+	if _, err := writerSession.Snapshot(bg); err == nil || !errors.As(err, new(*SessionFailed)) {
+		t.Fatal("writer poison not latched", err)
+	}
+	_ = writerSession.Close(bg)
+	fresh, err := OpenSQLite(dir, SQLiteOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fresh.Close(bg)
+	viewer, err := OpenSQLite(dir, SQLiteOptions{ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer viewer.Close(bg)
+	reader, err := OpenSession(viewer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close(bg)
+	before, err := reader.Snapshot(bg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entryID, err := fresh.MintID(bg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := fresh.Commit(bg, [][]StorageWrite{{{Type: "entry", Value: Entry{ID: entryID, Conversation: 1, Kind: "note", Value: JSON{}}}}}, nil)
+	if err != nil || first.Stored != 1 {
+		t.Fatal(first, err)
+	}
+	afterEntry, err := reader.Snapshot(bg)
+	if err != nil || afterEntry.Seq != before.Seq+1 || len(afterEntry.Entries) != len(before.Entries)+1 || afterEntry.Entries[entryID].Kind != "note" {
+		t.Fatal("read-only SQLite snapshot lost entry commit content/seq", before.Seq, afterEntry.Seq, err)
+	}
+	if result, err := fresh.Commit(bg, [][]StorageWrite{{}}, nil); err != nil || result.Stored != 1 {
+		t.Fatal("empty external commit", result, err)
+	}
+	afterEmpty, err := reader.Snapshot(bg)
+	if err != nil || afterEmpty.Seq != afterEntry.Seq+1 || len(afterEmpty.Entries) != len(afterEntry.Entries) || !equalJSONValue(afterEmpty.Entries[entryID].Value, afterEntry.Entries[entryID].Value) {
+		t.Fatal("read-only SQLite snapshot lost empty commit sequence", afterEntry.Seq, afterEmpty.Seq, err)
+	}
 }

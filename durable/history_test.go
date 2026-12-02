@@ -8,6 +8,7 @@ import (
 	goai "github.com/rcarmo/go-ai"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 
 	"reflect"
 	"strings"
@@ -194,9 +195,98 @@ func TestHistoryAncestryFailureAtomicAndTxForwardReferences(t *testing.T) {
 				case "future-head":
 					ws[2].Entry.Head = ID(MaxID)
 				case "foreign-head":
-					ws = append(ws, Write{Op: "append-entry", Entry: &Entry{ID: mint(t, s), Conversation: other, Kind: "note", Value: JSON{}, Head: cut}})
+					foreign := mint(t, s)
+					ws = append(ws, Write{Op: "append-entry", Entry: &Entry{ID: foreign, Conversation: other, Kind: "note", Value: JSON{}}})
+					ws[2].Entry.Head = foreign
 				}
 				before := snap(t, s)
+				if mode == "future-head" || mode == "foreign-head" {
+					// Upstream v1.7.0 storage/sqlite/commit.ts:364-371 stores raw entry
+					// heads without ancestry resolution. Exercise the public Commit path
+					// and verify exact round-trip after reopen; Session below owns visibility.
+					path := filepath.Join(t.TempDir(), "raw-links.sqlite")
+					probe, err := OpenSQLite(path, SQLiteOptions{})
+					if err != nil {
+						t.Fatal(err)
+					}
+					writes := []StorageWrite{{Type: "conversation", Value: Conversation{ID: 1}}, {Type: "conversation", Value: Conversation{ID: child, Parent: 1, ParentAt: cut}}, {Type: "conversation", Value: Conversation{ID: other}}, {Type: "entry", Value: Entry{ID: cut, Conversation: 1, Kind: "note", Value: JSON{}}}}
+					for _, write := range ws {
+						if write.Op == "append-entry" && write.Entry != nil {
+							writes = append(writes, StorageWrite{Type: "entry", Value: *write.Entry})
+						}
+					}
+					var receiptIndex int
+					var receiptSeq uint64
+					result, err := probe.Commit(bg, [][]StorageWrite{writes}, func(index int, seq uint64) {
+						receiptIndex, receiptSeq = index, seq
+					})
+					if err != nil || result.Stored != 1 || result.Refused != nil || receiptIndex != 0 || receiptSeq != 1 {
+						t.Fatal("raw commit receipt index/sequence", result, receiptIndex, receiptSeq, err)
+					}
+					wanted := map[ID]ID{}
+					for _, write := range writes {
+						if write.Type == "entry" {
+							e, _ := recordValue[Entry](write.Value)
+							wanted[e.ID] = e.Head
+						}
+					}
+					assertHeads := func(store *SQLiteStorage) {
+						t.Helper()
+						for entryID, head := range wanted {
+							stored, found, err := store.Entry(bg, entryID)
+							if err != nil || !found || stored.Entry.Head != head || stored.CommitSeq != 1 {
+								t.Fatal("raw receipt/readback identity", stored, found, err, entryID, head)
+							}
+
+						}
+					}
+					assertHeads(probe)
+					if err := probe.Close(bg); err != nil {
+						t.Fatal(err)
+					}
+					probe, err = OpenSQLite(path, SQLiteOptions{})
+					if err != nil {
+						t.Fatal(err)
+					}
+					assertHeads(probe)
+					if session, err := OpenSession(probe); err != nil {
+						t.Fatal(err)
+					} else {
+						before, err := session.Snapshot(bg)
+						if err != nil {
+							t.Fatal(err)
+						}
+						head := ID(MaxID)
+						if mode == "foreign-head" {
+							for entryID, entry := range before.Entries {
+								if entry.Conversation == other {
+									head = entryID
+								}
+							}
+							if head == ID(MaxID) {
+								t.Fatal("foreign head fixture missing")
+							}
+						}
+						_, err = session.Commit(bg, func(tx *Tx) (any, error) {
+							marker, mintErr := tx.mintID()
+							if mintErr != nil {
+								return nil, mintErr
+							}
+							return nil, tx.appendEntryRecord(Entry{ID: marker, Conversation: child, Kind: "note", Value: JSON{}, Head: head})
+						})
+						var rejected *StorageRejected
+						if !errors.As(err, &rejected) || !strings.Contains(rejected.Reason, "not visible") {
+							t.Fatal("Session visibility rejection changed", mode, err)
+						}
+						after, readErr := session.Snapshot(bg)
+						after.HighWater = before.HighWater
+						if readErr != nil || !equalSnapshot(before, after) {
+							t.Fatal("rejected Session head mutated state", readErr)
+						}
+						_ = session.Close(bg)
+					}
+					return
+				}
 				_, err := s.Apply(bg, Batch{Writes: ws})
 				rejected(t, err)
 				if !equalSnapshot(before, snap(t, s)) {
