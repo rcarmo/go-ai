@@ -239,6 +239,13 @@ func (g *sessionStorage) Snapshot(ctx context.Context) (Snapshot, error) {
 			return cloneState(image, g.s.core.limits)
 		}
 		if g.s.readOnly {
+			if sqlite, ok := g.Storage.(*SQLiteStorage); ok {
+				v, err := sqlite.Snapshot(ctx)
+				if err != nil {
+					return Snapshot{}, g.s.backendResult(ctx, err, false)
+				}
+				return v, nil
+			}
 			v, err := readStorageProjection(ctx, g.Storage, g.s.limits)
 			if err != nil {
 				return Snapshot{}, g.s.backendResult(ctx, err, false)
