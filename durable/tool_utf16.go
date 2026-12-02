@@ -73,6 +73,18 @@ func (b *limitedJSON) checkpointJSONField(v reflect.Value, field jsonStructField
 		return b.receiptJSONField(v, field)
 	}
 
+	if field.name == "diagnostics" && v.Type() == nativeToolCheckpointType {
+		cp := v.Interface().(toolCheckpoint)
+		if cp.Result != nil && argumentDiagnosticReceipt(*cp.Result) {
+			diagnostics := append([]ToolDiagnostic(nil), cp.Diagnostics...)
+			for i := range diagnostics {
+				if diagnostics[i].argumentError && !utf8.ValidString(diagnostics[i].Message) {
+					diagnostics[i].Message = ""
+				}
+			}
+			return reflect.ValueOf(diagnostics), nil
+		}
+	}
 	args := v.FieldByName("Arguments").Interface().(JSON)
 	diagnostic := ""
 	if field := v.FieldByName("ArgumentsError"); field.IsValid() {

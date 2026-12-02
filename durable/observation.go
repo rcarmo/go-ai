@@ -294,6 +294,7 @@ func (s *Session) prepareWatchFrames(ctx context.Context, publication sessionPub
 		}
 		var value JSON
 		var operations []Operation
+		var changedRecord *Document
 		retired, changed := false, false
 		for _, change := range publication.Documents {
 			if change.Record.ID != incarnation && documentAddress(change.Record) != w.address {
@@ -318,6 +319,8 @@ func (s *Session) prepareWatchFrames(ctx context.Context, publication sessionPub
 			}
 			incarnation, version = change.Record.ID, change.Version
 			value, previous, changed = change.Value, change.Value, true
+			record := change.Record
+			changedRecord = &record
 		}
 		if !changed {
 			if ownerEnd {
@@ -327,6 +330,17 @@ func (s *Session) prepareWatchFrames(ctx context.Context, publication sessionPub
 		}
 		// One address delivery per publication, including retire+recreate. All
 		// copies and byte checks precede settlement; enqueue cannot fail a commit.
+		if changedRecord != nil && changedRecord.Kind == "pi.live" {
+			hadCarrier := hasCanonicalNestedSummaryCarrier(value)
+			projected, err := projectCanonicalNestedSummaries(value, s.limits)
+			if err != nil {
+				return nil, err
+			}
+			value = projected
+			if hadCarrier {
+				operations = scopeCanonicalNestedSummaryOperations([]Operation{{"r", mapOrNull(value)}})
+			}
+		}
 		public, e := copyObjectNullable(value, s.limits)
 		if e != nil {
 			return nil, e

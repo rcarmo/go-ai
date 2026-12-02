@@ -148,6 +148,15 @@ func (h *NestedToolHandle) waitCanonicalTool(ctx context.Context, record TaskRec
 			selected[key] = value
 		}
 	}
+	if witness, found := value["utf16Diagnostics"]; found {
+		var receipt MessageReceipt
+		wire := JSON{"role": goai.RoleToolResult, "content": []any{}, "isError": true, "errorCode": "invalid_arguments", "diagnostics": value["diagnostics"], "utf16Arguments": witness}
+		if err := fromObject(wire, &receipt, h.runtime.harness.session.limits); err != nil {
+			return ToolResult{}, err
+		}
+		fields.Diagnostics = receipt.Diagnostics
+		delete(selected, "diagnostics")
+	}
 	if err := fromObject(selected, &fields, h.runtime.harness.session.limits); err != nil {
 		return ToolResult{}, err
 	}

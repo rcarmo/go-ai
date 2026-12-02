@@ -124,6 +124,12 @@ func (s *Session) definitionValue(def *DocumentDefinition, d Document) (JSON, er
 	if err != nil {
 		return nil, err
 	}
+	if def == LiveDoc() {
+		value, err = projectCanonicalNestedSummaries(value, s.limits)
+		if err != nil {
+			return nil, err
+		}
+	}
 	if d.Version < def.options.Version {
 		value, err = def.options.Migrate(value, d.Version)
 		if err != nil {

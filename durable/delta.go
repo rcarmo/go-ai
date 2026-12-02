@@ -42,7 +42,7 @@ func ApplyOperations(value any, operations []Operation, limits Limits) (any, err
 		if err != nil {
 			return nil, err
 		}
-		return root, nil
+		return unwrapCanonicalNestedSummaryOperations(root), nil
 	}
 	for _, op := range ops {
 		root, err = applyOperation(root, op, limits)
@@ -53,7 +53,7 @@ func ApplyOperations(value any, operations []Operation, limits Limits) (any, err
 			return nil, err
 		}
 	}
-	return root, nil
+	return unwrapCanonicalNestedSummaryOperations(root), nil
 }
 
 func ownJSONValue(value any, l Limits) (any, error) {
