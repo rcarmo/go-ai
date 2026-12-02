@@ -304,15 +304,18 @@ func canonicalGenerationPrepare(ctx context.Context, task TaskRecord, r *TaskRun
 			return nil, err
 		}
 		for _, entry := range entries {
-			draft, err := inboxEntryDraft(entry, tx.limits)
+			// These system entries already own their content. Passing them
+			// through an untyped draft map loses the insertion order of the
+			// sections object before the source-layout SQLite write.
+			id, err := tx.mintID()
 			if err != nil {
 				return nil, err
 			}
-			appended, err := tx.AppendEntry(r.conversation, draft)
-			if err != nil {
+			entry.ID, entry.Conversation, entry.ByTask = id, r.conversation, tx.byTask
+			if err := tx.appendEntryRecord(entry); err != nil {
 				return nil, err
 			}
-			cutoff = appended.ID
+			cutoff = id
 		}
 		if background {
 			_, err := canonicalCreateCompaction(tx, r, "threshold", false)
