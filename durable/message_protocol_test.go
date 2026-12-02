@@ -1,9 +1,13 @@
 package durable
 
 import (
+	"bytes"
 	"context"
-	goai "github.com/rcarmo/go-ai"
+	"encoding/json"
+	"path/filepath"
 	"testing"
+
+	goai "github.com/rcarmo/go-ai"
 )
 
 func TestAssistantProtocolFieldsSignaturesPresenceContextAndReopen(t *testing.T) {
@@ -111,6 +115,128 @@ func testAssistantProtocolFields(t *testing.T, explicitRegistry bool) {
 		}
 		assertProtocolMessage(t, receiptMessage(owned), "low")
 	})
+}
+
+func TestAssistantProtocolPresenceSourceSQLiteMatrix(t *testing.T) {
+	type variant struct {
+		name                                                          string
+		textSignature, thinkingSignature, thoughtSignature, namespace *string
+		redacted                                                      *bool
+	}
+	emptyS, valueS, signed, namespace := "", "nonempty", "signed", "ns"
+	falseB, trueB := false, true
+	cases := []variant{
+		{name: "explicit-empty", textSignature: &emptyS, thinkingSignature: &emptyS, redacted: &falseB, thoughtSignature: &emptyS, namespace: &emptyS},
+		{name: "absent"},
+		{name: "nonempty-true", textSignature: &valueS, thinkingSignature: &valueS, redacted: &trueB, thoughtSignature: &signed, namespace: &namespace},
+		{name: "mixed", textSignature: &emptyS, thinkingSignature: &valueS, redacted: &falseB, thoughtSignature: &signed, namespace: &emptyS},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "protocol.sqlite")
+			store, err := OpenSQLite(path, SQLiteOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			seedRootConversation(t, store)
+			blocks := []map[string]any{{"type": "text", "text": "text"}, {"type": "thinking", "thinking": "thought"}, {"type": "toolCall", "id": "call", "name": "tool", "arguments": map[string]any{}}}
+			setString := func(block map[string]any, key string, value *string) {
+				if value != nil {
+					block[key] = *value
+				}
+			}
+			setString(blocks[0], "textSignature", tc.textSignature)
+			setString(blocks[1], "thinkingSignature", tc.thinkingSignature)
+			setString(blocks[2], "thoughtSignature", tc.thoughtSignature)
+			setString(blocks[2], "namespace", tc.namespace)
+			if tc.redacted != nil {
+				blocks[1]["redacted"] = *tc.redacted
+			}
+			entryWire := map[string]any{"id": 2, "conversationId": 1, "kind": "pi.assistant", "model": []any{map[string]any{"role": "assistant", "content": blocks}}}
+			raw, err := json.Marshal(entryWire)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var entry Entry
+			if err := entry.UnmarshalJSON(raw); err != nil {
+				t.Fatal(err)
+			}
+			result, err := store.Commit(bg, [][]StorageWrite{{{Type: "entry", Value: entry}}}, nil)
+			if err != nil || result.Stored != 1 || result.Refused != nil {
+				t.Fatal(result, err)
+			}
+			if err := store.Close(bg); err != nil {
+				t.Fatal(err)
+			}
+			store, err = OpenSQLite(path, SQLiteOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, found, err := store.Entry(bg, 2)
+			if err != nil || !found {
+				t.Fatal(got, found, err)
+			}
+			public, err := got.Entry.MarshalJSON()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if bytes.Contains(public, []byte(`"contentPresence"`)) {
+				t.Fatal("public witness leaked", string(public))
+			}
+			var round map[string]any
+			if err := json.Unmarshal(public, &round); err != nil {
+				t.Fatal(err)
+			}
+			models := round["model"].([]any)
+			content := models[0].(map[string]any)["content"].([]any)
+			checks := []struct {
+				block    map[string]any
+				key      string
+				expected any
+				present  bool
+			}{
+				{content[0].(map[string]any), "textSignature", tc.textSignature, tc.textSignature != nil},
+				{content[1].(map[string]any), "thinkingSignature", tc.thinkingSignature, tc.thinkingSignature != nil},
+				{content[1].(map[string]any), "redacted", tc.redacted, tc.redacted != nil},
+				{content[2].(map[string]any), "thoughtSignature", tc.thoughtSignature, tc.thoughtSignature != nil},
+				{content[2].(map[string]any), "namespace", tc.namespace, tc.namespace != nil},
+			}
+			for _, check := range checks {
+				value, found := check.block[check.key]
+				if found != check.present {
+					t.Fatal(check.key, check.present, found, string(public))
+				}
+				if check.present {
+					switch want := check.expected.(type) {
+					case *string:
+						if value != *want {
+							t.Fatal(check.key, value, *want)
+						}
+					case *bool:
+						if value != *want {
+							t.Fatal(check.key, value, *want)
+						}
+					}
+				}
+			}
+			_ = store.Close(bg)
+		})
+	}
+	for _, mutate := range []struct {
+		field string
+		value any
+		block int
+	}{{"textSignature", nil, 0}, {"thinkingSignature", nil, 1}, {"redacted", nil, 1}, {"thoughtSignature", nil, 2}, {"namespace", nil, 2}} {
+		entryWire := map[string]any{"id": 2, "conversationId": 1, "kind": "pi.assistant", "model": []any{map[string]any{"role": "assistant", "content": []any{map[string]any{"type": "text", "text": "x"}, map[string]any{"type": "thinking", "thinking": "x"}, map[string]any{"type": "toolCall", "id": "c", "name": "n", "arguments": map[string]any{}}}}}}
+		blocks := entryWire["model"].([]any)[0].(map[string]any)["content"].([]any)
+		blocks[mutate.block].(map[string]any)[mutate.field] = mutate.value
+		raw, _ := json.Marshal(entryWire)
+		var entry Entry
+		err := entry.UnmarshalJSON(raw)
+		if err == nil {
+			t.Fatal("explicit null accepted", mutate.field)
+		}
+	}
 }
 
 func assertProtocolMessage(t *testing.T, message goai.Message, wantThinking goai.ModelThinkingLevel) {

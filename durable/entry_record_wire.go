@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+
+	goai "github.com/rcarmo/go-ai"
 )
 
 // Conversation and Entry JSON follows pi-durable v1.5.0 ConversationRecord and
@@ -196,6 +198,78 @@ func (v *Entry) UnmarshalJSON(data []byte) error {
 	}
 	if err := decodeStrict(data, limits, limits.MaxRecordBytes, &wire); err != nil {
 		return err
+	}
+	// Recover optional-property presence from the canonical public JSON source.
+	// The native receipt witness may already hold it for frame stores; source
+	// SQLite/public Entry records carry the JS object shape from upstream instead.
+	var explicit struct {
+		Model []struct {
+			Content json.RawMessage `json:"content"`
+		} `json:"model"`
+	}
+	if err := json.Unmarshal(data, &explicit); err != nil {
+		return err
+	}
+	if len(explicit.Model) == len(wire.Model) {
+		for index, model := range explicit.Model {
+			if wire.Model[index].Role != goai.RoleAssistant || len(wire.Model[index].ContentPresence) != 0 {
+				continue
+			}
+			var content []map[string]json.RawMessage
+			if len(model.Content) == 0 {
+				continue
+			}
+			if err := json.Unmarshal(model.Content, &content); err != nil {
+				return err
+			}
+			for blockIndex, block := range content {
+				isPresent := func(name, kind string) (bool, error) {
+					raw, found := block[name]
+					if !found {
+						return false, nil
+					}
+					if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+						return false, reject("explicit null " + name)
+					}
+					switch kind {
+					case "string":
+						var value string
+						if err := json.Unmarshal(raw, &value); err != nil {
+							return false, reject("invalid " + name + " type")
+						}
+					case "bool":
+						var value bool
+						if err := json.Unmarshal(raw, &value); err != nil {
+							return false, reject("invalid " + name + " type")
+						}
+					}
+					return true, nil
+				}
+				textSignature, err := isPresent("textSignature", "string")
+				if err != nil {
+					return err
+				}
+				thinkingSignature, err := isPresent("thinkingSignature", "string")
+				if err != nil {
+					return err
+				}
+				redacted, err := isPresent("redacted", "bool")
+				if err != nil {
+					return err
+				}
+				thoughtSignature, err := isPresent("thoughtSignature", "string")
+				if err != nil {
+					return err
+				}
+				namespace, err := isPresent("namespace", "string")
+				if err != nil {
+					return err
+				}
+				if textSignature || thinkingSignature || redacted || thoughtSignature || namespace {
+					wire.Model[index].ContentPresence = append(wire.Model[index].ContentPresence, ReceiptContentPresence{Index: blockIndex, TextSignature: textSignature, ThinkingSignature: thinkingSignature, Redacted: redacted, ThoughtSignature: thoughtSignature, Namespace: namespace})
+				}
+			}
+		}
 	}
 	if wire.ID == nil || wire.Conversation == nil || wire.Kind == nil {
 		return reject("entry id, conversationId or kind absent")
