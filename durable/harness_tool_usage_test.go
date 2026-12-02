@@ -27,6 +27,7 @@ func TestToolUsageValidationFencesApplicationCommit(t *testing.T) {
 		fault                   string
 		appCalls                int64
 		noCallback, pairedError bool
+		callbackRejected        bool
 	}{
 		{name: "negative-input", usage: &goai.Usage{Input: -1}, fault: invalid},
 		{name: "negative-image-output", usage: &goai.Usage{ImageOutput: -1, ImageOutputSet: true}, fault: invalid},
@@ -37,7 +38,7 @@ func TestToolUsageValidationFencesApplicationCommit(t *testing.T) {
 		{name: "aggregate-counter-overflow", prior: tokenLimit, usage: charged, total: tokenLimit, fault: "durable: rejected: usage overflow"},
 		{name: "aggregate-cost-overflow", prior: costLimit, usage: costLimit, total: costLimit, fault: nonFinite},
 		{name: "valid-aggregate", prior: charged, usage: image, total: &goai.Usage{Input: 2, Output: 5, ImageOutput: 2, ImageOutputSet: true, TotalTokens: 7}, appCalls: 1},
-		{name: "callback-error-rolls-back", prior: charged, usage: image, total: charged, fault: "durable: rejected: test app refusal", appCalls: 1},
+		{name: "callback-error-rolls-back", prior: charged, usage: image, total: &goai.Usage{Input: 2, Output: 5, ImageOutput: 2, ImageOutputSet: true, TotalTokens: 7}, callbackRejected: true, appCalls: 1},
 		{name: "without-callback", usage: charged, total: charged, noCallback: true},
 		{name: "paired-go-error-keeps-current-contract", usage: charged, total: charged, appCalls: 1, pairedError: true},
 	} {
@@ -46,6 +47,7 @@ func TestToolUsageValidationFencesApplicationCommit(t *testing.T) {
 			defer cancel()
 			var effects, apps, requests atomic.Int64
 			toolIDs := make(chan ID, 2)
+			var appID ID
 			registry := NewRegistry()
 			tool := wrapRegistration("usage")
 			tool.Execute = func(_ context.Context, _ any, api *ToolAPI) (ToolResult, error) {
@@ -60,10 +62,16 @@ func TestToolUsageValidationFencesApplicationCommit(t *testing.T) {
 				if !tc.noCallback {
 					result.Commit = func(tx *Tx) error {
 						apps.Add(1)
-						if _, err := tx.AppendEntry(1, EntryDraft{"kind": "app.usage-settled"}); err != nil {
+						// Go's outcome callback extension may edit only application
+						// documents in the owning conversation (durable/doc.go).
+						doc, err := tx.documentRecord(appID)
+						if err != nil {
 							return err
 						}
-						if tc.name == "callback-error-rolls-back" {
+						if err := doc.Set(JSON{"sum": 17}); err != nil {
+							return err
+						}
+						if tc.callbackRejected {
 							return reject("test app refusal")
 						}
 						return nil
@@ -92,6 +100,7 @@ func TestToolUsageValidationFencesApplicationCommit(t *testing.T) {
 			store, dir := newSQLiteTestStore(t)
 			h := openHarness(t, store, options)
 			c := root(t, h, ref)
+			appID = createAppDocument(t, c)
 			send := func(c *ConversationHandle, input Input) Settlement {
 				t.Helper()
 				s, err := c.Submit(ctx, input)
@@ -148,33 +157,46 @@ func TestToolUsageValidationFencesApplicationCommit(t *testing.T) {
 					}
 					ref := generationObject(out.Result.Value)
 					receipt, found, err := h.Entry(ctx, submissionEntryID(ref["entryId"]))
-					if err != nil || !found || ref["kind"] != "model" || receipt.Kind != "pi.tool-result" || receipt.ByTask != toolID || receipt.Conversation != c.ID() || len(receipt.Model) != 1 || receipt.Model[0].IsError != tc.pairedError || !reflect.DeepEqual(receipt.Model[0].Usage, tc.usage) {
+					if err != nil || !found || ref["kind"] != "model" || receipt.Kind != "pi.tool-result" || receipt.ByTask != toolID || receipt.Conversation != c.ID() || len(receipt.Model) != 1 || receipt.Model[0].IsError != (tc.pairedError || tc.callbackRejected) || !reflect.DeepEqual(receipt.Model[0].Usage, tc.usage) {
 						t.Fatal("wrong attributed tool receipt", receipt, found, err)
+					}
+					if tc.callbackRejected {
+						// Known spend survives the diagnostic fallback, but the
+						// rejected app write and returned content do not.
+						m := receipt.Model[0]
+						diagnostics := generationObject(receipt.Data)["diagnostics"]
+						want := []any{JSON{"severity": "error", "code": "tool_outcome_rejected", "message": "Tool result outcome was rejected"}}
+						if !equalJSONValue(diagnostics, want) || goai.ContentText(m.Content) != "<harness>\n[error] Tool result outcome was rejected\n</harness>" {
+							t.Fatal("wrong outcome fallback", m, diagnostics)
+						}
 					}
 				}
 				assertLedger(c, tc.total)
+				wantSum := 0
+				if tc.fault == "" && !tc.callbackRejected && tc.appCalls != 0 {
+					wantSum = 17
+				}
+				image, err := h.Snapshot(ctx)
+				doc, found := image.Documents[appID]
+				if err != nil || !found || doc.Owner != c.ID() || !equalJSONValue(doc.Value, JSON{"sum": wantSum}) {
+					t.Fatal("app write escaped or failed atomic settlement", doc, wantSum, err)
+				}
 				entries, err := c.Entries(ctx, EntryQuery{Order: Ascending}, 24, nil)
 				if err != nil || entries.Next != nil {
 					t.Fatal("wrong bounded transcript", entries.Next, err)
 				}
-				var writes, receipts int
+				var receipts int
 				for _, entry := range entries.Items {
 					if entry.ByTask == toolID && entry.Kind == "pi.tool-result" {
 						receipts++
 					}
-					if entry.Kind == "app.usage-settled" {
-						if entry.ByTask != toolID {
-							t.Fatal("wrong app write owner", entry)
-						}
-						writes++
-					}
 				}
-				wantWrites, wantReceipts := 0, 0
+				wantReceipts := 0
 				if tc.fault == "" {
-					wantWrites, wantReceipts = int(tc.appCalls), 1
+					wantReceipts = 1
 				}
-				if writes != wantWrites || receipts != wantReceipts {
-					t.Fatal("app write or tool receipt escaped atomic settlement", writes, wantWrites, receipts, wantReceipts)
+				if receipts != wantReceipts {
+					t.Fatal("tool receipt escaped atomic settlement", receipts, wantReceipts)
 				}
 			}
 			verify(h, c)

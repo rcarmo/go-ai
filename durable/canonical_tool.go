@@ -778,7 +778,10 @@ func settleCanonicalTool(ctx context.Context, r *TaskRuntime, input canonicalToo
 					receipt.ErrorCode = "invalid_arguments"
 					break
 				}
-				if receipt.ErrorCode == "" && diagnostic.Code != "" {
+				// Ordinary diagnostics (including unavailable tools) are carried
+				// in entry data. Only the Go fallback has a receipt code in
+				// addition to the diagnostic.
+				if diagnostic.Code == "tool_outcome_rejected" {
 					receipt.ErrorCode = diagnostic.Code
 				}
 			}
