@@ -823,7 +823,11 @@ func settleCanonicalTool(ctx context.Context, r *TaskRuntime, input canonicalToo
 		// Go's private terminal envelope mirrors UTF-16 argument provenance and
 		// validation diagnostics for reopen/replay. Upstream's JS task value
 		// needs no separate marker because its strings retain code units.
-		checkpoint := toolCheckpoint{StreamingArguments: call.HasStreamingArguments(), Offer: reg.offer, CallID: call.ID, Assistant: input.Assistant, Arguments: JSON{}, ArgumentsError: call.ArgumentsError, Started: true, Output: owned.Content, Details: owned.DetailsValue, HasDetails: owned.HasDetails, Diagnostics: owned.Diagnostics, Result: nil}
+		started := true
+		if phase, _ := taskCheckpointMap(current.State.Checkpoint)["phase"].(string); phase == "call" {
+			started = false
+		}
+		checkpoint := toolCheckpoint{StreamingArguments: call.HasStreamingArguments(), Offer: reg.offer, CallID: call.ID, Assistant: input.Assistant, Arguments: JSON{}, ArgumentsError: call.ArgumentsError, Started: started, Output: owned.Content, Details: owned.DetailsValue, HasDetails: owned.HasDetails, Diagnostics: owned.Diagnostics, Result: nil}
 		for _, diagnostic := range owned.Diagnostics {
 			if checkpoint.ErrorCode == "" && diagnostic.Code != "" {
 				checkpoint.ErrorCode = diagnostic.Code
