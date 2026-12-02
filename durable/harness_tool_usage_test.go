@@ -59,6 +59,11 @@ func TestToolUsageValidationFencesApplicationCommit(t *testing.T) {
 					return ToolResult{Content: "seed", Usage: tc.prior}, nil
 				}
 				result := ToolResult{Content: "result", Usage: tc.usage}
+				if tc.noCallback {
+					// A tool-authored diagnostic cannot mint the internal
+					// outcome-fallback witness, even if it uses the same code.
+					result.Diagnostics = []ToolDiagnostic{{Severity: "warning", Code: "tool_outcome_rejected", Message: "application diagnostic"}}
+				}
 				if !tc.noCallback {
 					result.Commit = func(tx *Tx) error {
 						apps.Add(1)
@@ -159,6 +164,9 @@ func TestToolUsageValidationFencesApplicationCommit(t *testing.T) {
 					receipt, found, err := h.Entry(ctx, submissionEntryID(ref["entryId"]))
 					if err != nil || !found || ref["kind"] != "model" || receipt.Kind != "pi.tool-result" || receipt.ByTask != toolID || receipt.Conversation != c.ID() || len(receipt.Model) != 1 || receipt.Model[0].IsError != (tc.pairedError || tc.callbackRejected) || !reflect.DeepEqual(receipt.Model[0].Usage, tc.usage) {
 						t.Fatal("wrong attributed tool receipt", receipt, found, err)
+					}
+					if tc.noCallback && receipt.Model[0].ErrorCode != "" {
+						t.Fatal("tool-authored diagnostic acquired runtime attribution", receipt.Model[0])
 					}
 					if tc.callbackRejected {
 						// Known spend survives the diagnostic fallback, but the

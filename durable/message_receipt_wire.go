@@ -82,12 +82,15 @@ func (r *MessageReceipt) UnmarshalJSON(data []byte) error {
 		if err := decode(wire.Details, &details); err != nil {
 			return err
 		}
-		if object, ok := details.(map[string]any); ok {
+		object, objectDetails := details.(map[string]any)
+		switch {
+		case objectDetails && (len(object) != 0 || value.Role != goai.RoleToolResult):
 			value.Details = JSON(object)
-		} else if value.Role != goai.RoleToolResult {
+		case value.Role != goai.RoleToolResult:
 			return reject("non-object details on a non-tool receipt")
-		} else if !value.HasDetails {
-			// Public tool results treat details as an optional JSON value.
+		case !value.HasDetails:
+			// Public tool results treat details as one optional JSON value.
+			// Empty objects use this arm as the legacy map field omits them.
 			value.DetailsValue, value.HasDetails = details, true
 		}
 	}

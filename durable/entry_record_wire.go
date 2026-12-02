@@ -274,14 +274,6 @@ func (v *Entry) UnmarshalJSON(data []byte) error {
 	if wire.ID == nil || wire.Conversation == nil || wire.Kind == nil {
 		return reject("entry id, conversationId or kind absent")
 	}
-	for i := range wire.Model {
-		m := &wire.Model[i]
-		if m.Role == goai.RoleToolResult && !m.HasDetails && m.Details != nil {
-			// The public entry has one details field, regardless of which Go
-			// accessor supplied the object. Preserve both accessors on reads.
-			m.DetailsValue, m.HasDetails = m.Details, true
-		}
-	}
 	result := Entry{ID: *wire.ID, Conversation: *wire.Conversation, Kind: *wire.Kind, Model: wire.Model, Head: wire.Head, Edits: wire.Edits, ByTask: wire.ByTask, Value: wire.Value}
 	if result.Value == nil {
 		result.Value = JSON{}

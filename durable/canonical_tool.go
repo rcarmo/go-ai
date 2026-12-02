@@ -773,16 +773,15 @@ func settleCanonicalTool(ctx context.Context, r *TaskRuntime, input canonicalToo
 				}
 			}
 			receipt := MessageReceipt{ImageChunks: owned.imageChunks, Role: goai.RoleToolResult, ToolCallID: call.ID, ToolName: call.Name, Content: content, IsError: owned.IsError, Diagnostics: owned.Diagnostics, Timestamp: now, DurationMs: duration, Details: details, DetailsValue: owned.DetailsValue, HasDetails: owned.HasDetails, Usage: owned.Usage}
+			// Ordinary diagnostics live in entry data. Only the internal
+			// fallback and the UTF-16 codec witness assign a receipt code.
+			if result.outcomeFallback {
+				receipt.ErrorCode = "tool_outcome_rejected"
+			}
 			for _, diagnostic := range owned.Diagnostics {
 				if diagnostic.argumentError {
 					receipt.ErrorCode = "invalid_arguments"
 					break
-				}
-				// Ordinary diagnostics (including unavailable tools) are carried
-				// in entry data. Only the Go fallback has a receipt code in
-				// addition to the diagnostic.
-				if diagnostic.Code == "tool_outcome_rejected" {
-					receipt.ErrorCode = diagnostic.Code
 				}
 			}
 			wire, err := dtoObject(receipt, l)
@@ -861,7 +860,7 @@ func settleCanonicalTool(ctx context.Context, r *TaskRuntime, input canonicalToo
 		if cpErr != nil {
 			return cpErr
 		}
-		fallback := ToolResult{Content: cp.Content, Blocks: []goai.ContentBlock(nil), IsError: true, Usage: owned.Usage, Diagnostics: append([]ToolDiagnostic(nil), cp.Diagnostics...), Control: nil, Details: nil, DetailsValue: nil, HasDetails: false}
+		fallback := ToolResult{Content: cp.Content, IsError: true, Usage: owned.Usage, Diagnostics: append([]ToolDiagnostic(nil), cp.Diagnostics...), outcomeFallback: true}
 		r.harness.session.taskBookkeeping(func() {
 			epoch := r.admissionEpoch
 			r.fallbackEpoch = &epoch

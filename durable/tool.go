@@ -579,6 +579,7 @@ type ToolResult struct {
 	usesReportedDiagnostics bool
 	structuredFromContent   bool
 	harnessResult           bool // final hook result, independent of the failed task ending
+	outcomeFallback         bool // set only after rejection of the application outcome
 	thrownError             string
 }
 

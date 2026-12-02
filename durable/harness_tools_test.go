@@ -466,7 +466,7 @@ func TestM1cAbortDrainsChildBeforeParentAndFencesEscapedAPI(t *testing.T) {
 			t.Fatal("own aborted result entry", result, entry, err)
 		}
 		message := entry.Model[0]
-		if !message.IsError || message.ToolCallID != "call" || message.ToolName != "block" || message.Usage != nil || !message.HasDetails || !equalJSONValue(message.DetailsValue, JSON{"retained": true}) || len(message.Content) != 2 || message.Content[0].Type != "text" || message.Content[0].Text != "retained prefix" || message.Content[1].Type != "text" || message.Content[1].Text != "<harness>\n[error] Tool block was aborted\n</harness>" {
+		if !message.IsError || message.ToolCallID != "call" || message.ToolName != "block" || message.Usage != nil || !equalJSONValue(receiptMessage(message).Details, JSON{"retained": true}) || len(message.Content) != 2 || message.Content[0].Type != "text" || message.Content[0].Text != "retained prefix" || message.Content[1].Type != "text" || message.Content[1].Text != "<harness>\n[error] Tool block was aborted\n</harness>" {
 			t.Fatal("aborted retained result", message)
 		}
 		if !equalJSONValue(generationObject(entry.Data)["diagnostics"], []any{JSON{"severity": "error", "code": "aborted", "message": "Tool block was aborted"}}) {
