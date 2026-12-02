@@ -118,6 +118,58 @@ func entryModelJSON(messages []MessageReceipt, persistImages bool) ([]byte, erro
 		if err != nil {
 			return nil, err
 		}
+		// Upstream v1.7.0 ai types.ts:440-469 models these as optional object
+		// properties, so explicit empty strings and false remain present on JSON
+		// round-trip. Go's omitempty otherwise erases exactly that distinction.
+		if len(receipt.ContentPresence) != 0 {
+			var model map[string]json.RawMessage
+			if err := json.Unmarshal(value, &model); err != nil {
+				return nil, err
+			}
+			var content []map[string]json.RawMessage
+			if err := json.Unmarshal(model["content"], &content); err != nil {
+				return nil, err
+			}
+			for _, presence := range receipt.ContentPresence {
+				if presence.Index < 0 || presence.Index >= len(content) {
+					return nil, reject("invalid content presence witness")
+				}
+				block := content[presence.Index]
+				if presence.TextSignature {
+					if _, exists := block["textSignature"]; !exists {
+						block["textSignature"] = json.RawMessage(`""`)
+					}
+				}
+				if presence.ThinkingSignature {
+					if _, exists := block["thinkingSignature"]; !exists {
+						block["thinkingSignature"] = json.RawMessage(`""`)
+					}
+				}
+				if presence.Redacted {
+					if _, exists := block["redacted"]; !exists {
+						block["redacted"] = json.RawMessage(`false`)
+					}
+				}
+				if presence.ThoughtSignature {
+					if _, exists := block["thoughtSignature"]; !exists {
+						block["thoughtSignature"] = json.RawMessage(`""`)
+					}
+				}
+				if presence.Namespace {
+					if _, exists := block["namespace"]; !exists {
+						block["namespace"] = json.RawMessage(`""`)
+					}
+				}
+			}
+			model["content"], err = json.Marshal(content)
+			if err != nil {
+				return nil, err
+			}
+			value, err = json.Marshal(model)
+			if err != nil {
+				return nil, err
+			}
+		}
 		keepChunks := persistImages && len(receipt.ImageChunks) != 0
 		if receipt.ContentText != nil || keepChunks {
 			members, err := rangeObject(value, 0)

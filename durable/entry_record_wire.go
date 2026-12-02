@@ -197,6 +197,38 @@ func (v *Entry) UnmarshalJSON(data []byte) error {
 	if err := decodeStrict(data, limits, limits.MaxRecordBytes, &wire); err != nil {
 		return err
 	}
+	// Recover optional-property presence from the canonical public JSON source.
+	// The native receipt witness may already hold it for frame stores; source
+	// SQLite/public Entry records carry the JS object shape from upstream instead.
+	var explicit struct {
+		Model []struct {
+			Content json.RawMessage `json:"content"`
+		} `json:"model"`
+	}
+	if err := json.Unmarshal(data, &explicit); err != nil {
+		return err
+	}
+	if len(explicit.Model) == len(wire.Model) {
+		for index, model := range explicit.Model {
+			if len(wire.Model[index].ContentPresence) != 0 {
+				continue
+			}
+			var content []map[string]json.RawMessage
+			if len(model.Content) == 0 || json.Unmarshal(model.Content, &content) != nil {
+				continue
+			}
+			for blockIndex, block := range content {
+				_, textSignature := block["textSignature"]
+				_, thinkingSignature := block["thinkingSignature"]
+				_, redacted := block["redacted"]
+				_, thoughtSignature := block["thoughtSignature"]
+				_, namespace := block["namespace"]
+				if textSignature || thinkingSignature || redacted || thoughtSignature || namespace {
+					wire.Model[index].ContentPresence = append(wire.Model[index].ContentPresence, ReceiptContentPresence{Index: blockIndex, TextSignature: textSignature, ThinkingSignature: thinkingSignature, Redacted: redacted, ThoughtSignature: thoughtSignature, Namespace: namespace})
+				}
+			}
+		}
+	}
 	if wire.ID == nil || wire.Conversation == nil || wire.Kind == nil {
 		return reject("entry id, conversationId or kind absent")
 	}
