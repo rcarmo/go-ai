@@ -530,6 +530,7 @@ func TestSourceV160ResponsesRemainingDefaultsWire(t *testing.T) {
 func redirectResponsesSourceTLS(t *testing.T, handler http.Handler) {
 	t.Helper()
 	t.Setenv("NO_PROXY", "*")
+	t.Setenv("no_proxy", "*")
 	server := httptest.NewTLSServer(handler)
 	t.Cleanup(server.Close)
 	transport := server.Client().Transport.(*http.Transport).Clone()
