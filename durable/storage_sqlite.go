@@ -224,6 +224,11 @@ func OpenSQLite(path string, options SQLiteOptions) (store *SQLiteStorage, err e
 			return nil, err
 		}
 	}
+	if store.upstreamSchema {
+		if err = store.readOrPersistUpstreamLimits(options.Limits); err != nil {
+			return nil, err
+		}
+	}
 	if err = store.readSQLitePrefix(); err != nil {
 		return nil, err
 	}

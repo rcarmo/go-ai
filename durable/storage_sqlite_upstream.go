@@ -2,7 +2,9 @@ package durable
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"unicode/utf8"
@@ -11,6 +13,60 @@ import (
 // The prefix is validated at OpenSQLite before any SQL is constructed. Table
 // suffixes below are fixed identifiers from the upstream migration set.
 func (s *SQLiteStorage) upstreamTable(name string) string { return `"` + s.prefix + name + `"` }
+
+func (s *SQLiteStorage) readOrPersistUpstreamLimits(requested *Limits) error {
+	table := s.upstreamTable("durable_limits")
+	if s.readOnly {
+		var found int
+		if err := s.db.QueryRowContext(context.Background(), "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name=? COLLATE NOCASE)", s.prefix+"durable_limits").Scan(&found); err != nil {
+			return err
+		}
+		if found == 0 {
+			return nil
+		}
+		var raw []byte
+		err := s.db.QueryRowContext(context.Background(), "SELECT value FROM "+table+" WHERE singleton=1").Scan(&raw)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrCorrupt
+		}
+		if err != nil {
+			return err
+		}
+		var limits Limits
+		if decodeStrict(raw, DefaultLimits(), 16<<10, &limits) != nil || limits.validate() != nil {
+			return ErrCorrupt
+		}
+		if requested != nil && *requested != limits {
+			return reject("persisted SQLite limits conflict")
+		}
+		s.limits = limits
+		return nil
+	}
+	if err := s.exec("CREATE TABLE IF NOT EXISTS " + table + " (singleton INTEGER PRIMARY KEY CHECK(singleton=1), value BLOB NOT NULL) STRICT"); err != nil {
+		return err
+	}
+	var raw []byte
+	err := s.db.QueryRowContext(context.Background(), "SELECT value FROM "+table+" WHERE singleton=1").Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		encoded, encodeErr := encodeBounded(s.limits, DefaultLimits(), 16<<10)
+		if encodeErr != nil {
+			return encodeErr
+		}
+		return s.exec("INSERT INTO "+table+"(singleton,value) VALUES(1,?)", encoded)
+	}
+	if err != nil {
+		return err
+	}
+	var limits Limits
+	if decodeStrict(raw, DefaultLimits(), 16<<10, &limits) != nil || limits.validate() != nil {
+		return ErrCorrupt
+	}
+	if requested != nil && *requested != limits {
+		return reject("persisted SQLite limits conflict")
+	}
+	s.limits = limits
+	return nil
+}
 
 func (s *SQLiteStorage) hasUpstreamSQLiteSchema() (bool, error) {
 	var found int

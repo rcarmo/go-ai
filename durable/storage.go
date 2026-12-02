@@ -264,11 +264,11 @@ func (c *storeCore) mintID(ctx context.Context, owned bool) (ID, error) {
 		return 0, reject("allocator exhausted")
 	}
 	id := c.state.HighWater + 1
+	p, err := encodeBounded(reservation{First: id, Last: id}, c.limits, c.limits.MaxFramePayloadBytes)
+	if err != nil {
+		return 0, err
+	}
 	if !c.volatileReservations {
-		p, err := encodeBounded(reservation{First: id, Last: id}, c.limits, c.limits.MaxFramePayloadBytes)
-		if err != nil {
-			return 0, err
-		}
 		if err := c.settle(1, id, p); err != nil {
 			return 0, err
 		}
