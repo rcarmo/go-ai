@@ -565,9 +565,36 @@ func TestTaskRecoveryBuiltinHoldFinalFailureAndReopen(t *testing.T) {
 				observer, err := h.ObserveCommits(CommitObserver{Advance: func(_ context.Context, publication CommitPublication) error {
 					for index := range publication.Changes.Len() {
 						node, _ := publication.Changes.Index(index)
-						change := generationObject(node.Copy())
-						encoded, _ := json.Marshal(change)
-						if bytes.Contains(encoded, []byte(`"output":"stored-prefix"`)) && bytes.Contains(encoded, []byte(`"status":"running"`)) {
+						encoded, err := json.Marshal(generationObject(node.Copy()))
+						if err != nil {
+							return err
+						}
+						var decoded any
+						if err := json.Unmarshal(encoded, &decoded); err != nil {
+							return err
+						}
+						var visit func(any) bool
+						visit = func(raw any) bool {
+							switch value := raw.(type) {
+							case map[string]any:
+								if uint64(submissionEntryID(value["taskId"])) == uint64(toolID) && value["status"] == "running" && value["output"] == "stored-prefix" {
+									return true
+								}
+								for _, child := range value {
+									if visit(child) {
+										return true
+									}
+								}
+							case []any:
+								for _, child := range value {
+									if visit(child) {
+										return true
+									}
+								}
+							}
+							return false
+						}
+						if visit(decoded) {
 							select {
 							case prefixPublished <- struct{}{}:
 							default:
@@ -613,8 +640,13 @@ func TestTaskRecoveryBuiltinHoldFinalFailureAndReopen(t *testing.T) {
 				}
 				live := mainContinueBoundaryDocument(t, before, conv.ID(), "pi.live")
 				slot := canonicalToolSlot(live, toolID)
-				if slot == nil || slot["status"] != "done" || slot["entry"] == nil {
-					t.Fatal("held completion lost terminal live slot/output receipt", slot)
+				if slot == nil || slot["status"] != "done" || slot["entry"] == nil || canonical.State.Outcome == nil || canonical.State.Outcome.Result == nil {
+					t.Fatal("held completion lost terminal live slot/output receipt", slot, canonical)
+				}
+				slotEntry := submissionEntryID(slot["entry"])
+				outcomeEntry := submissionEntryID(generationObject(canonical.State.Outcome.Result.Value)["entryId"])
+				if slotEntry == 0 || slotEntry != outcomeEntry {
+					t.Fatal("held slot and canonical outcome disagree", slotEntry, outcomeEntry)
 				}
 				var original func(byte, uint64, uint64, []byte) error
 				h.session.taskBookkeeping(func() { <-core.line; original = core.appendFrame; core.leave() })
@@ -896,16 +928,29 @@ func TestTaskRecoveryToolOutcomePanicRollbackFallbackAndReopen(t *testing.T) {
 		model.BaseURL = server.URL
 		model.Headers = map[string]string{"Authorization": "Bearer durable-test"}
 		registry := NewRegistry()
-		var docID, toolID ID
-		if err := registry.Register(ToolRegistration{Definition: goai.Tool{Name: "panic-result", Description: "outcome fence", Parameters: json.RawMessage(`{"type":"object"}`)}, Implementation: "panic.result", Version: 1, Execute: func(context.Context, any, *ToolAPI) (ToolResult, error) {
+		var docID, foreignID, toolID ID
+		if err := registry.Register(ToolRegistration{Definition: goai.Tool{Name: "panic-result", Description: "outcome fence", Parameters: json.RawMessage(`{"type":"object"}`)}, Implementation: "panic.result", Version: 1, Execute: func(ctx context.Context, _ any, api *ToolAPI) (ToolResult, error) {
 			effects.Add(1)
-			return ToolResult{Content: "success must rollback", Usage: &goai.Usage{Output: 2, TotalTokens: 2}, Commit: func(tx *Tx) error {
+			if err := api.updateProgressWait(func(cp *toolCheckpoint, _ Limits) error {
+				cp.Output = "confirmed-live-prefix"
+				return nil
+			}); err != nil {
+				return ToolResult{}, err
+			}
+			return ToolResult{Content: "uncommitted-return", Details: JSON{"must": "drop"}, Control: &ToolControl{AddTools: []string{"must-drop"}}, Usage: &goai.Usage{Output: 2, TotalTokens: 2}, Commit: func(tx *Tx) error {
 				callbacks.Add(1)
 				doc, err := tx.documentRecord(docID)
 				if err != nil {
 					return err
 				}
 				if err := doc.Set(JSON{"sum": 99}); err != nil {
+					return err
+				}
+				foreign, err := tx.documentRecord(foreignID)
+				if err != nil {
+					return err
+				}
+				if err := foreign.Set(JSON{"sum": 99}); err != nil {
 					return err
 				}
 				panic("private callback payload must not persist")
@@ -917,6 +962,17 @@ func TestTaskRecoveryToolOutcomePanicRollbackFallbackAndReopen(t *testing.T) {
 		h := openHarness(t, b.store, options)
 		conv := root(t, h, ModelRef{model.Provider, model.ID})
 		docID = createAppDocument(t, conv)
+		_, commitErr := conv.Commit(bg, func(tx *Tx) (any, error) {
+			var err error
+			foreignID, err = tx.mintID()
+			if err != nil {
+				return nil, err
+			}
+			return tx.createDocumentRecord(Document{ID: foreignID, Scope: "session", Kind: "app.foreign-valid", Version: 1, Value: JSON{"sum": 1}})
+		})
+		if commitErr != nil {
+			t.Fatal(commitErr)
+		}
 		sub, err := conv.Submit(bg, Input{Content: "throwing outcome"})
 		if err != nil {
 			t.Fatal(err)
@@ -928,7 +984,7 @@ func TestTaskRecoveryToolOutcomePanicRollbackFallbackAndReopen(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !equalJSONValue(state.Documents[docID].Value["sum"], 0) || callbacks.Load() != 1 || effects.Load() != 1 {
+		if !equalJSONValue(state.Documents[docID].Value["sum"], 0) || !equalJSONValue(state.Documents[foreignID].Value["sum"], 1) || callbacks.Load() != 1 || effects.Load() != 1 {
 			t.Fatal("panic callback leaked/repeated", state.Documents[docID], callbacks.Load(), effects.Load())
 		}
 		assertTaskToolSpend(t, state, conv.ID(), "panic-result", 2)
@@ -936,8 +992,11 @@ func TestTaskRecoveryToolOutcomePanicRollbackFallbackAndReopen(t *testing.T) {
 			if task.Kind == "pi.tool" {
 				toolID = task.ID
 				var cp toolCheckpoint
-				if err := fromObject(task.Checkpoint, &cp, h.session.limits); err != nil || cp.ErrorCode != "tool_outcome_rejected" || cp.Result == nil || !cp.Result.IsError {
-					t.Fatal("panic fallback receipt", cp, err)
+				if err := fromObject(task.Checkpoint, &cp, h.session.limits); err != nil {
+					t.Fatal("panic fallback decode", err)
+				}
+				if cp.ErrorCode != "tool_outcome_rejected" || cp.Result == nil || !cp.Result.IsError || cp.Output != "confirmed-live-prefix" || goai.ContentText(cp.Result.Content) != "confirmed-live-prefix\n"+renderToolDiagnostics(cp.Result.Diagnostics) || cp.Result.Usage == nil || cp.Control != nil || cp.HasDetails || cp.Details != nil {
+					t.Fatalf("panic fallback receipt output=%q content=%q diagnostics=%v usage=%+v control=%+v details=%v has=%v", cp.Output, goai.ContentText(cp.Result.Content), cp.Result.Diagnostics, cp.Result.Usage, cp.Control, cp.Details, cp.HasDetails)
 				}
 			}
 		}
@@ -7494,8 +7553,16 @@ func TestCanonicalToolOutcomeCallbackAdoptionFailureOracle(t *testing.T) {
 				ctx, cancel := context.WithTimeout(bg, 3*time.Second)
 				_, initialErr := submission.Wait(ctx)
 				cancel()
-				if initialErr == nil {
-					t.Fatal("storage adoption failure did not fence the active submission", mode)
+				if initialErr == nil || errors.Is(initialErr, context.DeadlineExceeded) {
+					t.Fatal("storage adoption failure did not fence the active submission", mode, initialErr)
+				}
+				if mode == "rejected" {
+					var rejected *StorageRejected
+					if !errors.As(initialErr, &rejected) {
+						t.Fatal("rejected adoption lost exact cause", initialErr)
+					}
+				} else if !errors.Is(initialErr, ErrPoisoned) {
+					t.Fatal("uncertain adoption lost poison", initialErr)
 				}
 				_ = h.Close(bg)
 				second := openHarness(t, reopenStoreAfterHarnessClose(t, b.store), options)
@@ -7510,17 +7577,20 @@ func TestCanonicalToolOutcomeCallbackAdoptionFailureOracle(t *testing.T) {
 				if mode == "rejected" {
 					wantCallbacks = 2
 				}
-				if callbacks.Load() != wantCallbacks || effects.Load() != wantCallbacks || requests.Load() != 2 {
-					t.Fatal("adoption failure replay scope", callbacks.Load(), effects.Load(), requests.Load())
+				wantAttempts := int64(1)
+				if callbacks.Load() != wantCallbacks || effects.Load() != wantCallbacks || requests.Load() != 2 || attempts.Load() != wantAttempts {
+					t.Fatal("adoption failure replay scope", callbacks.Load(), effects.Load(), requests.Load(), attempts.Load())
 				}
 				wantSum := 7
 				if !equalJSONValue(state.Documents[appDoc].Value["sum"], wantSum) {
 					t.Fatal("application adoption", state.Documents[appDoc].Value["sum"], wantSum)
 				}
+				receipts := 0
 				for _, task := range state.Tasks {
 					if task.Kind != "pi.tool" {
 						continue
 					}
+					receipts++
 					view, err := CanonicalTask(task, second.session.limits)
 					if err != nil || view.State.Outcome == nil || view.State.Outcome.Result == nil {
 						t.Fatal(view, err)
@@ -7530,9 +7600,12 @@ func TestCanonicalToolOutcomeCallbackAdoptionFailureOracle(t *testing.T) {
 					if entry.ID == 0 || entry.ByTask != task.ID || len(entry.Model) != 1 || goai.ContentText(entry.Model[0].Content) == "" {
 						t.Fatal("outcome did not retain result entry identity", entryID, entry)
 					}
-					if entry.Model[0].IsError {
-						t.Fatal("storage adoption failure was converted to a callback failure", entry.Model[0])
+					if entry.Model[0].IsError || entry.Model[0].Usage == nil || entry.Model[0].Usage.Output != 2 || entry.Model[0].Usage.TotalTokens != 2 {
+						t.Fatal("storage adoption receipt/usage changed", entry.Model[0])
 					}
+				}
+				if receipts != 1 {
+					t.Fatal("tool receipt count", receipts)
 				}
 			})
 		})

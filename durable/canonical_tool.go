@@ -774,6 +774,10 @@ func settleCanonicalTool(ctx context.Context, r *TaskRuntime, input canonicalToo
 			}
 			receipt := MessageReceipt{ImageChunks: owned.imageChunks, Role: goai.RoleToolResult, ToolCallID: call.ID, ToolName: call.Name, Content: content, IsError: owned.IsError, Diagnostics: owned.Diagnostics, Timestamp: now, DurationMs: duration, Details: details, DetailsValue: owned.DetailsValue, HasDetails: owned.HasDetails, Usage: owned.Usage}
 			for _, diagnostic := range owned.Diagnostics {
+				if diagnostic.argumentError {
+					receipt.ErrorCode = "invalid_arguments"
+					break
+				}
 				if receipt.ErrorCode == "" && diagnostic.Code != "" {
 					receipt.ErrorCode = diagnostic.Code
 				}
@@ -821,6 +825,10 @@ func settleCanonicalTool(ctx context.Context, r *TaskRuntime, input canonicalToo
 		// needs no separate marker because its strings retain code units.
 		checkpoint := toolCheckpoint{StreamingArguments: call.HasStreamingArguments(), Offer: reg.offer, CallID: call.ID, Assistant: input.Assistant, Arguments: JSON{}, ArgumentsError: call.ArgumentsError, Started: true, Output: owned.Content, Details: owned.DetailsValue, HasDetails: owned.HasDetails, Diagnostics: owned.Diagnostics, Result: nil}
 		for _, diagnostic := range owned.Diagnostics {
+			if diagnostic.argumentError {
+				checkpoint.ErrorCode = "invalid_arguments"
+				break
+			}
 			if checkpoint.ErrorCode == "" && diagnostic.Code != "" {
 				checkpoint.ErrorCode = diagnostic.Code
 			}
@@ -843,7 +851,11 @@ func settleCanonicalTool(ctx context.Context, r *TaskRuntime, input canonicalToo
 	})
 	var rejected *StorageRejected
 	if err != nil && owned.Commit != nil && ctx.Err() == nil && errors.As(err, &rejected) {
-		fallback := ToolResult{Content: owned.Content, Blocks: append([]goai.ContentBlock(nil), owned.Blocks...), IsError: true, Usage: owned.Usage, Diagnostics: []ToolDiagnostic{{Severity: "error", Code: "tool_outcome_rejected", Message: "Tool result outcome was rejected"}}}
+		cp, cpErr := canonicalToolFromSlot(ctx, r, "tool_outcome_rejected", "Tool result outcome was rejected")
+		if cpErr != nil {
+			return cpErr
+		}
+		fallback := ToolResult{Content: cp.Content, Blocks: []goai.ContentBlock(nil), IsError: true, Usage: owned.Usage, Diagnostics: append([]ToolDiagnostic(nil), cp.Diagnostics...), Control: nil, Details: nil, DetailsValue: nil, HasDetails: false}
 		r.harness.session.taskBookkeeping(func() {
 			epoch := r.admissionEpoch
 			r.fallbackEpoch = &epoch
