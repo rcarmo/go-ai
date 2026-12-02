@@ -1441,7 +1441,7 @@ func TestTaskRecoveryGenerationPreparationFallbackWakeSequence(t *testing.T) {
 	for _, timing := range []string{"no-self", "preexisting", "during-first", "during-fallback", "poison-fallback"} {
 		t.Run(timing, func(t *testing.T) {
 			sqliteFrameStoreFresh(t, func(t *testing.T, b sqliteFixture) {
-				var requests, preparations atomic.Int64
+				var requests atomic.Int64
 				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 					requests.Add(1)
 					taskHTTPRound(w, nil)
@@ -1451,35 +1451,20 @@ func TestTaskRecoveryGenerationPreparationFallbackWakeSequence(t *testing.T) {
 				model.BaseURL = server.URL
 				model.Headers = map[string]string{"Authorization": "Bearer durable-test"}
 				registry := NewRegistry()
-				reports := make(chan error, 4)
-				firstGate, fallbackGate := make(chan struct{}), make(chan struct{})
-				t.Cleanup(func() { releaseTaskGate(firstGate); releaseTaskGate(fallbackGate) })
+				reports := make(chan error, 8)
+				gate := make(chan struct{})
+				t.Cleanup(func() { releaseTaskGate(gate) })
 				type admission struct {
 					runtime *TaskRuntime
 					epoch   uint64
 				}
 				first := make(chan admission, 1)
-				fallback := make(chan admission, 1)
-				var h *Harness
-				options := Options{Registry: registry, Models: func(goai.Provider, string) *goai.Model { return model }, RequestOptions: func(context.Context, ModelRef) (*goai.StreamOptions, error) {
-					if preparations.Add(1) == 1 {
-						h.session.taskBookkeeping(func() {
-							for _, runtime := range h.scheduler.invocations {
-								first <- admission{runtime: runtime, epoch: runtime.admissionEpoch}
-								break
-							}
-						})
-						<-firstGate
-						return nil, errors.New("offline request options rejected")
-					}
-					return nil, nil
-				}, OnReport: func(err error) {
+				h := openHarness(t, b.store, Options{Registry: registry, Models: func(goai.Provider, string) *goai.Model { return model }, OnReport: func(err error) {
 					select {
 					case reports <- err:
 					default:
 					}
-				}}
-				h = openHarness(t, b.store, options)
+				}})
 				conv := root(t, h, ModelRef{model.Provider, model.ID})
 				publishWake := func() {
 					def := taskDefinition(t, "task.preparation.registry-wake", func(ctx context.Context, _ TaskRecord, r *TaskRuntime) error {
@@ -1495,7 +1480,8 @@ func TestTaskRecoveryGenerationPreparationFallbackWakeSequence(t *testing.T) {
 				core := b.store.(*SQLiteStorage).storeCore
 				var original func(byte, uint64, uint64, []byte) error
 				h.session.taskBookkeeping(func() { <-core.line; original = core.appendFrame; core.leave() })
-				fallbackFailure := reject("bounded fallback append rejected")
+				firstFailure := reject("preparation intent append rejected")
+				var firstAttempts, fallbackAttempts atomic.Int64
 				installTaskAppend(t, h, core, func(kind byte, ordinal, high uint64, payload []byte) error {
 					if kind == 2 {
 						var record commitRecord
@@ -1503,17 +1489,28 @@ func TestTaskRecoveryGenerationPreparationFallbackWakeSequence(t *testing.T) {
 							return err
 						}
 						for _, write := range record.Writes {
-							if write.Task == nil || write.Task.Kind != "pi.generation" || write.Task.Execution == nil || write.Task.Execution.Native == nil || write.Task.Execution.Native.State.Status != "terminal" {
+							if write.Task == nil || write.Task.Kind != "pi.generation" || write.Task.Execution == nil || write.Task.Execution.Native == nil {
 								continue
 							}
-							runtime := h.scheduler.invocations[write.Task.ID]
-							h.scheduler.enabled.Store(false)
-							fallback <- admission{runtime: runtime, epoch: runtime.admissionEpoch}
-							<-fallbackGate
-							if timing == "poison-fallback" {
-								return errors.New("uncertain fallback append")
+							native := write.Task.Execution.Native
+							cp := taskCheckpointMap(native.State.Checkpoint)
+							if cp["phase"] == "request" && submissionEntryID(cp["attempt"]) == 1 && native.State.Status == "running" && firstAttempts.Add(1) == 1 {
+								runtime := h.scheduler.invocations[write.Task.ID]
+								first <- admission{runtime: runtime, epoch: runtime.admissionEpoch}
+								<-gate
+								if timing == "poison-fallback" {
+									if original != nil {
+										if err := original(kind, ordinal, high, payload); err != nil {
+											return err
+										}
+									}
+									return errors.New("uncertain first preparation append")
+								}
+								return firstFailure
 							}
-							return fallbackFailure
+							if native.State.Status == "terminal" {
+								fallbackAttempts.Add(1)
+							}
 						}
 					}
 					if original != nil {
@@ -1537,25 +1534,23 @@ func TestTaskRecoveryGenerationPreparationFallbackWakeSequence(t *testing.T) {
 				if timing == "during-first" || timing == "during-fallback" {
 					publishWake()
 				}
-				releaseTaskGate(firstGate)
-				var fallbackAdmission admission
+				releaseTaskGate(gate)
+				var report error
 				select {
-				case fallbackAdmission = <-fallback:
+				case report = <-reports:
 				case <-time.After(3 * time.Second):
-					t.Fatal("bounded fallback admission missing")
+					t.Fatal("first storage failure report missing")
 				}
-				if fallbackAdmission.runtime != firstAdmission.runtime || fallbackAdmission.epoch != firstAdmission.epoch {
-					t.Fatal("fallback admission baseline changed", firstAdmission, fallbackAdmission)
-				}
-				releaseTaskGate(fallbackGate)
-				select {
-				case <-reports:
-				case <-time.After(3 * time.Second):
-					t.Fatal("fallback storage failure missing")
+				if timing == "poison-fallback" {
+					if !errors.Is(report, ErrPoisoned) {
+						t.Fatal("uncertain first cause changed", report)
+					}
+				} else if !errors.Is(report, firstFailure) {
+					t.Fatal("first backend cause changed", report)
 				}
 				awaitTaskSignal(t, firstAdmission.runtime.done)
-				if requests.Load() != 0 || preparations.Load() != 1 {
-					t.Fatal("failed fallback dispatched/repeated", requests.Load(), preparations.Load())
+				if requests.Load() != 0 || firstAttempts.Load() != 1 || fallbackAttempts.Load() != 0 {
+					t.Fatal("failed Session attempted fallback/effect", requests.Load(), firstAttempts.Load(), fallbackAttempts.Load())
 				}
 				if err := h.Close(bg); err != nil {
 					t.Fatal(err)
@@ -1566,14 +1561,28 @@ func TestTaskRecoveryGenerationPreparationFallbackWakeSequence(t *testing.T) {
 					t.Fatal(err)
 				}
 				task := state.Tasks[firstAdmission.runtime.taskID]
-				if task.Status != "running" || taskHasDecidedOutcome(task) || len(state.Entries) != 1 || publicSubmission(state.Submissions[sub.ID()]).Status != "placed" {
-					t.Fatal("failed fallback leaked outcome", task, state.Submissions[sub.ID()])
+				placed := publicSubmission(state.Submissions[sub.ID()])
+				if task.Status != "running" || taskHasDecidedOutcome(task) || len(state.Entries) != 1 || placed.Status != "placed" || placed.Entry == 0 || placed.Answer != 0 {
+					t.Fatal("failed first append leaked or withdrew outcome", task, placed)
+				}
+				for _, doc := range state.Documents {
+					if doc.Kind == "pi.usage" {
+						models := doc.Value["models"].(map[string]any)
+						if len(models) != 0 {
+							t.Fatal("pre-reopen failure charged usage", models)
+						}
+					}
 				}
 				next := openHarness(t, reopened, h.options)
 				settled := waitSubmission(t, &SubmissionHandle{h: next, id: sub.ID()})
-				if settled.Submission.Status != "done" || requests.Load() != 1 || preparations.Load() != 3 {
-					t.Fatalf("reopen did not retry preparation and dispatch status=%s requests=%d preparations=%d", settled.Submission.Status, requests.Load(), preparations.Load())
+				if settled.Submission.Status != "done" || requests.Load() != 1 {
+					t.Fatal("reopen did not complete exactly one request", settled, requests.Load())
 				}
+				final, err := next.Snapshot(bg)
+				if err != nil {
+					t.Fatal(err)
+				}
+				assertTaskModelSpend(t, final, conv.ID(), model.Provider, model.ID, 5)
 			})
 		})
 	}
@@ -3815,10 +3824,17 @@ func TestTaskRecoveryQueuedHandoverLateCommitAndAbortOrdering(t *testing.T) {
 						result <- oldRuntime.Commit(bg, func(*Tx, TaskRecord) (*TaskState, error) { return taskDone("late"), nil })
 					}()
 				} else {
-					go func() { _, err := h.AbortTask(bg, id); result <- err }()
-					// AbortTask intentionally does not Resume a paused scheduler; its
-					// mark is queued behind the currently held handover. Release that
-					// admission below, then let the mark commit join the old host.
+					abortStarted := make(chan struct{})
+					go func() {
+						close(abortStarted)
+						_, err := h.AbortTask(bg, id)
+						result <- err
+					}()
+					awaitTaskSignal(t, abortStarted)
+					// Confirm the public AbortTask is an actual Session job waiting on
+					// the handover's line, rather than inferring progress from scheduler
+					// Resume/epoch. AbortTask itself intentionally does not resume it.
+					h.session.jobs.waitPending(1)
 					h.scheduler.enabled.Store(false)
 				}
 				releaseTaskGate(releaseHandover)
