@@ -270,27 +270,6 @@ func (t *Tx) Conversation(id ID) (Conversation, bool, error) {
 	return record, found, nil
 }
 
-func (t *Tx) readColdConversation(id ID) (Conversation, bool, error) {
-	value, cached := t.coldConversationReads[id]
-	if !cached {
-		record, found, err := t.session.guardedStorage().Conversation(t.ctx, id)
-		if err != nil {
-			return Conversation{}, false, err
-		}
-		if found {
-			value = &record
-		}
-		if t.coldConversationReads == nil {
-			t.coldConversationReads = make(map[ID]*Conversation)
-		}
-		t.coldConversationReads[id] = value
-	}
-	if value == nil {
-		return Conversation{}, false, nil
-	}
-	return *value, true, nil
-}
-
 func (t *Tx) Entry(id ID) (Entry, bool, error) {
 	if err := t.enterTableRead("entry", entryKey(id)); err != nil {
 		return Entry{}, false, err

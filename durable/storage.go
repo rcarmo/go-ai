@@ -772,10 +772,6 @@ func validStatus(s string) bool {
 	}
 	return false
 }
-func validateState(candidate *Snapshot, l Limits, final bool, prior Snapshot, writes []Write, runtimeTasks, rawLinks bool) error {
-	return validateStateMode(candidate, l, final, prior, writes, runtimeTasks, rawLinks, false)
-}
-
 func validateStateMode(candidate *Snapshot, l Limits, final bool, prior Snapshot, writes []Write, runtimeTasks, rawLinks, replay bool) error {
 	s := *candidate
 	changed := map[retainedKey]bool{}

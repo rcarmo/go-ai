@@ -320,10 +320,6 @@ func outcomeRawStatus(outcome *TaskOutcome) string {
 	return ""
 }
 
-func validateTaskRecord(task Task, l Limits) error {
-	return validateTaskRecordMode(task, l, false)
-}
-
 func validateTaskRecordMode(task Task, l Limits, replay bool) error {
 	if task.AbortReason != "" && (task.AbortReason != "restart" || !taskAborted(task)) {
 		return reject("invalid task abort reason")

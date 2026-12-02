@@ -112,36 +112,6 @@ func mainEligibilityRunTask(t *testing.T, state Snapshot, conversation ID) Task 
 	return state.Tasks[id]
 }
 
-func mainEligibilityTask(t *testing.T, state Snapshot, sub ID, limits Limits) (Task, generationCheckpoint) {
-	t.Helper()
-	var found Task
-	var checkpoint generationCheckpoint
-	count := 0
-	for _, task := range state.Tasks {
-		if task.Kind != "pi.generation" {
-			continue
-		}
-		wire := task.Checkpoint
-		if task.Execution != nil && task.Execution.Native != nil {
-			// Upstream task checkpoints belong to task.state.checkpoint
-			// (harness/generation.ts:181-197); running native tasks intentionally
-			// keep the storage envelope's raw checkpoint private/empty.
-			wire = taskCheckpointMap(task.Execution.Native.State.Checkpoint)
-		}
-		var cp generationCheckpoint
-		if err := fromObject(wire, &cp, limits); err != nil {
-			t.Fatal(err)
-		}
-		if cp.Submission == sub {
-			found, checkpoint, count = task, cp, count+1
-		}
-	}
-	if count != 1 {
-		t.Fatalf("expected one real generation for %d, got %d", sub, count)
-	}
-	return found, checkpoint
-}
-
 func mainEligibilityProbe(t *testing.T, h *Harness, probe func(*Tx, Snapshot) error) {
 	t.Helper()
 	before, err := h.Snapshot(bg)

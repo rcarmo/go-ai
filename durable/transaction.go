@@ -10,15 +10,15 @@ import (
 // accessor exists. Reentrant/overlapping methods reject; escaped methods reject
 // after settlement. Concurrent mutation DURING copy is unsupported Go misuse.
 type Tx struct {
-	store                  *storeCore
-	session                *Session
-	identity               *Tx // Session-owned object identity; copying/wrapping does not confer ownership
-	submissions            map[ID]SubmissionRecord
-	submissionOrder        []ID
-	submissionChanges      []transactionSubmissionChange
-	taskCandidates         map[ID]TaskRecord // internal source replacement candidates
-	coldTaskReads          map[ID]*Task      // nil is a scoped negative backend read
-	coldConversationReads  map[ID]*Conversation
+	store             *storeCore
+	session           *Session
+	identity          *Tx // Session-owned object identity; copying/wrapping does not confer ownership
+	submissions       map[ID]SubmissionRecord
+	submissionOrder   []ID
+	submissionChanges []transactionSubmissionChange
+	taskCandidates    map[ID]TaskRecord // internal source replacement candidates
+	coldTaskReads     map[ID]*Task      // nil is a scoped negative backend read
+
 	taskCandidateOrder     []ID
 	sourceTaskReplacements map[ID]bool // trusted internal canonical setter authority
 	ctx                    context.Context
@@ -98,7 +98,7 @@ func (t *Tx) touchKeys(keys ...string) error {
 	if image.Seq != t.state.Seq {
 		image.HighWater = max(image.HighWater, t.state.HighWater)
 		t.state = image
-		t.coldTaskReads, t.coldConversationReads = nil, nil
+		t.coldTaskReads = nil
 		t.stagedState, t.stagedWrites, t.publicationState = nil, nil, nil
 	}
 	return nil
