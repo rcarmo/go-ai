@@ -1006,7 +1006,8 @@ func TestSourceV160SessionPositiveTaskReadMemoIsScoped(t *testing.T) {
 		if err != nil || !found {
 			return nil, err
 		}
-		got.State.Checkpoint = JSON{"caller-mutation": true}
+		checkpoint := taskCheckpointMap(got.State.Checkpoint)
+		checkpoint["caller-mutation"] = JSON{"nested": true}
 		return got, nil
 	})
 	if err != nil {

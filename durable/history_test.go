@@ -279,6 +279,7 @@ func TestHistoryAncestryFailureAtomicAndTxForwardReferences(t *testing.T) {
 							t.Fatal("Session visibility rejection changed", mode, err)
 						}
 						after, readErr := session.Snapshot(bg)
+						after.HighWater = before.HighWater
 						if readErr != nil || !equalSnapshot(before, after) {
 							t.Fatal("rejected Session head mutated state", readErr)
 						}

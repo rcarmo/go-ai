@@ -102,7 +102,8 @@ func (s *Session) definitionValue(def *DocumentDefinition, d Document) (JSON, er
 	if err := checkDefinition(def, d); err != nil {
 		return nil, err
 	}
-	cacheable := s.hasAuthoritativeNativeReadImage() || s.delegatedStorage && d.Version == def.options.Version
+	_, authoritativeProjection := authoritativeStorageProjection(s.store)
+	cacheable := s.hasAuthoritativeNativeReadImage() || s.delegatedStorage && !authoritativeProjection
 	if cacheable {
 		s.sweepDocumentCache()
 	}
@@ -224,8 +225,8 @@ func (s *Session) loadCurrentDefinition(ctx context.Context, def *DocumentDefini
 			}
 			break
 		}
-		if projection, ok := authoritativeStorageProjection(s.store); ok {
-			state, err := projection.Snapshot(ctx)
+		if _, ok := authoritativeStorageProjection(s.store); ok {
+			state, err := s.guardedStorage().Snapshot(ctx)
 			if err != nil {
 				return Document{}, nil, false, err
 			}
@@ -238,8 +239,12 @@ func (s *Session) loadCurrentDefinition(ctx context.Context, def *DocumentDefini
 			}
 		} else {
 			key := definitionCacheKey{address}
-			if cached, ok := s.definitionCache[key]; ok && cached.valueVersion == def.options.Version && cached.record.Version == def.options.Version {
+			if cached, ok := s.definitionCache[key]; ok && cached.valueVersion == def.options.Version {
 				if err := checkDefinition(def, cached.record); err == nil {
+					cached.lastUsed = s.now()
+					s.definitionCache[key] = cached
+					s.sweepDocumentCache()
+					s.scheduleDocumentExpiry()
 					value, err := copyReadonlyDocument(cached.value, s.limits)
 					return cached.record, value, err == nil, err
 				}

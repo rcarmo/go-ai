@@ -231,14 +231,21 @@ func (g *sessionStorage) Snapshot(ctx context.Context) (Snapshot, error) {
 		return early, nil
 	}
 	if !g.s.delegatedStorage {
-		return cloneState(g.s.memoryReadImage(), g.s.core.limits)
-	}
-	if g.s.hasNativeReadImage() && directSQLiteTaskSnapshot(g.s.store) {
-		image, err := g.s.taskSnapshot(ctx)
-		if err != nil {
-			return Snapshot{}, err
+		if g.s.hasNativeReadImage() && directSQLiteTaskSnapshot(g.s.store) {
+			image, err := g.s.taskSnapshot(ctx)
+			if err != nil {
+				return Snapshot{}, err
+			}
+			return cloneState(image, g.s.core.limits)
 		}
-		return cloneState(image, g.s.core.limits)
+		if g.s.readOnly {
+			v, err := readStorageProjection(ctx, g.Storage, g.s.limits)
+			if err != nil {
+				return Snapshot{}, g.s.backendResult(ctx, err, false)
+			}
+			return v, nil
+		}
+		return cloneState(g.s.memoryReadImage(), g.s.core.limits)
 	}
 	v, e := readStorageProjection(ctx, g.Storage, g.s.limits)
 	e = g.s.backendResult(ctx, e, false)

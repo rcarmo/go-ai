@@ -715,8 +715,8 @@ func (s *Session) taskSnapshot(ctx context.Context) (Snapshot, error) {
 
 func (s *Session) taskSnapshotView(ctx context.Context) (Snapshot, bool, error) {
 	if s.delegatedStorage {
-		if projection, ok := authoritativeStorageProjection(s.store); ok {
-			state, err := projection.Snapshot(ctx)
+		if _, ok := authoritativeStorageProjection(s.store); ok {
+			state, err := s.guardedStorage().Snapshot(ctx)
 			return state, false, err
 		}
 		highWater, err := s.core.sessionReadAdmission(ctx)

@@ -717,7 +717,7 @@ func TestSourceV152FreshSQLitePreservesConfiguredLimits(t *testing.T) {
 	if err := writer.Close(bg); err != nil {
 		t.Fatal(err)
 	}
-	viewer, err := OpenSQLite(path, SQLiteOptions{Limits: &limits})
+	viewer, err := OpenSQLite(path, SQLiteOptions{ReadOnly: true, Limits: &limits})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -728,7 +728,7 @@ func TestSourceV152FreshSQLitePreservesConfiguredLimits(t *testing.T) {
 	if err := viewer.Close(bg); err != nil {
 		t.Fatal(err)
 	}
-	defaultStore, err := OpenSQLite(filepath.Join(t.TempDir(), "limits-default.sqlite"), SQLiteOptions{})
+	defaultStore, err := OpenSQLite(path, SQLiteOptions{ReadOnly: true})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -778,9 +778,18 @@ func TestDefinitionCacheGatedByRequestedVersionAndStorageShape(t *testing.T) {
 		if store.finds.Load() < 2 || store.reads.Load() < 2 {
 			t.Fatal("changed-version read bypassed exact storage shape", store.finds.Load(), store.reads.Load())
 		}
+		beforeFinds, beforeReads := store.finds.Load(), store.reads.Load()
+		value, found, err = detachedDefinitionSnapshot(s, bg, v2, 0, nil)
+		if err != nil || !found || value["migrated"] != true || store.finds.Load() != beforeFinds || store.reads.Load() != beforeReads {
+			t.Fatal("same requested version missed materialized cache", value, found, err, store.finds.Load(), store.reads.Load())
+		}
 		store.alter.Store(true)
-		if _, found, err := detachedDefinitionSnapshot(s, bg, v2, 0, nil); err == nil || found {
-			t.Fatal("changed-version storage shape replaced with stale cache", found, err)
+		v3, err := DefineDocument(DefinitionOptions{Kind: "test.definition-version", Scope: "session", Version: 3, Initial: func(JSON) (JSON, error) { return JSON{}, nil }, Migrate: func(value JSON, _ uint64) (JSON, error) { value["v3"] = true; return value, nil }, CheckpointWhen: func(JSON, []Operation, CheckpointInfo) (bool, error) { return false, nil }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, found, err := detachedDefinitionSnapshot(s, bg, v3, 0, nil); err == nil || found {
+			t.Fatal("different token storage shape replaced with stale cache", found, err)
 		}
 	})
 }
@@ -800,7 +809,7 @@ func (s *definitionReadCountingStorage) DocumentAt(ctx context.Context, id ID, p
 	s.reads.Add(1)
 	d, found, err := s.Storage.DocumentAt(ctx, id, point)
 	if s.alter.Load() && found {
-		d.Version = 3
+		d.Version = 4
 	}
 	return d, found, err
 }
