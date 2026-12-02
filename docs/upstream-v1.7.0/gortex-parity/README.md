@@ -78,7 +78,7 @@ These upstream surfaces have **no Go counterpart** in the scan or in a manual se
 | `storage/jsonl`, `storage/indexeddb`, `storage/sqlite/cloudflare` (`openDurableObjectSqliteStorage`), Cloudflare image/codemode adapters | Alternate engines and hosts. Approved exclusion. |
 | `images` Photon adapters (`createPhotonImages`, node and cloudflare variants) | Replaced by native Go image fitting (`durable/tools/image_fit.go`, `image_lanczos.go`, `image_prepare.go`) with no Photon/WASM dependency. Implementation adaptation; not name-matchable. |
 | `testing` kit (`createStorageConformance`, `registerStorageConformance`, `createEnvConformance`, storage benchmark seeds, `TIMING_SCALE`) | go-ai keeps conformance as internal Go tests (`storage_conformance_test.go`) rather than an exported kit. Implementation adaptation. |
-| `tools` bundle helpers (`createCodingTools`, `CodingTools`), `createPowerShellTool` | PowerShell is an approved exclusion. The bundle helper is open. |
+| `tools` bundle helper (`createCodingTools`, `CodingTools`) | Go exposes the individual tools (`tools.Read`, `Write`, `Edit`, `Bash`, `PowerShell`) as `ToolRegistration` constructors, so `create*Tool` names map to these; the one-call bundle is absent. Open (convenience API). |
 | Exported default policy constants (`DEFAULT_COMPACTION_POLICY`, `DEFAULT_PROGRESS_POLICY`, `DEFAULT_RETRY_POLICY`, `DEFAULT_IMAGE_LIMITS`) | Defaults live inside Go settings constructors. Not exported as named values. |
 | `schema` builders and checks (`builders.ts`, `checks.ts`, TypeBox-shaped API) | go-ai exposes JSON-Schema compile/validate (`CompileJSONSchema`) rather than the TypeBox builder API. Documented adaptation: 29 of 42 gaps are mentioned in docs. |
 
