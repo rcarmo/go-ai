@@ -396,7 +396,7 @@ func TestSourceV160ResponsesRemainingDefaultsWire(t *testing.T) {
 		host, path, method string
 	}
 	wireRequests := make(chan receipt, 2)
-	redirectResponsesSourceTLS(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	fixtureTransport := redirectResponsesSourceTLS(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]json.RawMessage
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Error(err)
@@ -436,7 +436,7 @@ func TestSourceV160ResponsesRemainingDefaultsWire(t *testing.T) {
 				t.Fatal("missing pinned Responses model")
 			}
 			model := *catalog
-			opts := &goai.StreamOptions{APIKey: "sk-test-key"}
+			opts := &goai.StreamOptions{APIKey: "sk-test-key", HTTPTransport: fixtureTransport}
 			wantRouter, wantClient := "", ""
 			cap := 1024
 			switch tc.mode {
@@ -527,23 +527,22 @@ func TestSourceV160ResponsesRemainingDefaultsWire(t *testing.T) {
 	}
 }
 
-func redirectResponsesSourceTLS(t *testing.T, handler http.Handler) {
+func redirectResponsesSourceTLS(t *testing.T, handler http.Handler) *http.Transport {
 	t.Helper()
-	t.Setenv("NO_PROXY", "*")
-	t.Setenv("no_proxy", "*")
 	server := httptest.NewTLSServer(handler)
 	t.Cleanup(server.Close)
 	transport := server.Client().Transport.(*http.Transport).Clone()
 	tlsDialer := tls.Dialer{Config: transport.TLSClientConfig.Clone()}
-	transport.DialTLSContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
-		return tlsDialer.DialContext(ctx, network, server.Listener.Addr().String())
+	localAddress := server.Listener.Addr().String()
+	transport.Proxy = nil
+	transport.DialContext = func(context.Context, string, string) (net.Conn, error) {
+		return nil, fmt.Errorf("non-TLS dial attempted in Responses loopback fixture")
 	}
-	previousTransport := http.DefaultTransport
-	http.DefaultTransport = transport
-	t.Cleanup(func() {
-		http.DefaultTransport = previousTransport
-		transport.CloseIdleConnections()
-	})
+	transport.DialTLSContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return tlsDialer.DialContext(ctx, network, localAddress)
+	}
+	t.Cleanup(transport.CloseIdleConnections)
+	return transport
 }
 
 // The five originals start at packages/ai/test/openai-responses-compat.test.ts:491.
@@ -578,7 +577,7 @@ func TestSourceV160ResponsesServiceTierCostWire(t *testing.T) {
 			}
 			frame := fmt.Sprintf(`{"type":"response.completed","response":{"status":"completed"%s,"usage":{"input_tokens":%d,"output_tokens":%d,"total_tokens":%d,"input_tokens_details":{"cached_tokens":0}}}}`, tierField, tokens, tokens, 2*tokens)
 			var requests atomic.Int32
-			redirectResponsesSourceTLS(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			fixtureTransport := redirectResponsesSourceTLS(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				requests.Add(1)
 				if r.Method != http.MethodPost || r.Host != endpoint.Host || r.URL.Path != strings.TrimRight(endpoint.Path, "/")+"/responses" {
 					t.Errorf("request endpoint = %s %s%s; want original Responses endpoint", r.Method, r.Host, r.URL.Path)
@@ -596,7 +595,7 @@ func TestSourceV160ResponsesServiceTierCostWire(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 			defer cancel()
 			var messages []*goai.Message
-			for event := range goai.Stream(ctx, model, &goai.Context{SystemPrompt: "sys", Messages: []goai.Message{goai.UserMessage("hi")}}, &goai.StreamOptions{APIKey: "sk-test-key", ServiceTier: tc.requested}) {
+			for event := range goai.Stream(ctx, model, &goai.Context{SystemPrompt: "sys", Messages: []goai.Message{goai.UserMessage("hi")}}, &goai.StreamOptions{APIKey: "sk-test-key", ServiceTier: tc.requested, HTTPTransport: fixtureTransport}) {
 				switch e := event.(type) {
 				case *goai.DoneEvent:
 					messages = append(messages, e.Message)
