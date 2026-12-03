@@ -101,6 +101,13 @@ func (s *Session) preparePublicCommit(publication sessionPublication, state Snap
 				value = readonlyValue(node)
 			}
 			ops := change.Ops
+			if change.Record.Kind == "pi.live" && hasCanonicalNestedSummaryCarrier(change.Value) {
+				projected, err := projectCanonicalNestedSummaries(change.Value, s.limits)
+				if err != nil {
+					return fail(err)
+				}
+				ops = scopeCanonicalNestedSummaryOperations([]Operation{{"r", mapOrNull(projected)}})
+			}
 			if ops == nil {
 				ops = []Operation{}
 			}

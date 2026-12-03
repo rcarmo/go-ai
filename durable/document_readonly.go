@@ -45,7 +45,17 @@ func (s *Session) prepareReadonlyDocuments(tx *Tx, publication sessionPublicatio
 				before = s.attachedReadonlyDocument(old.ID, change.Version, old.Value)
 			}
 		}
-		value, err := persistentDocumentValue(before, change.Value, change.Ops, s.limits)
+		var value ReadonlyValue
+		var err error
+		projectLive := change.Record.Kind == "pi.live" && hasCanonicalNestedSummaryCarrier(change.Value)
+		if !projectLive && before != nil && change.Record.Kind == "pi.live" {
+			projectLive = hasCanonicalPublicSummaryUTF16(generationObject(before.Copy()))
+		}
+		if projectLive {
+			value, err = publicCanonicalLiveValue(change.Value, s.limits)
+		} else {
+			value, err = persistentDocumentValue(before, change.Value, change.Ops, s.limits)
+		}
 		if err != nil {
 			return err
 		}

@@ -619,6 +619,7 @@ func settleCanonicalTool(ctx context.Context, r *TaskRuntime, input canonicalToo
 		owned.Diagnostics = append(owned.Diagnostics, truncatedToolOutput(uint64(original.Len()-len(bounded)), outputLines(original.String())-outputLines(bounded), limits.Retain))
 	}
 	content = boundToolBlocks(content, limits)
+	summaryContent := content
 	if input.Kind == "nested" {
 		if result.harnessResult {
 			owned.StructuredOutput, owned.HasStructuredOutput = nil, false
@@ -679,6 +680,11 @@ func settleCanonicalTool(ctx context.Context, r *TaskRuntime, input canonicalToo
 			}
 		}
 	}
+	madeNestedValue, _, err := r.Memo(ctx, "pi.tool.madeNestedCalls")
+	if err != nil {
+		return err
+	}
+	madeNested, _ := madeNestedValue.(bool)
 	err = r.Commit(ctx, func(tx *Tx, current TaskRecord) (*TaskState, error) {
 		now := r.harness.session.now()
 		if current.StartedAt != nil {
@@ -716,17 +722,19 @@ func settleCanonicalTool(ctx context.Context, r *TaskRuntime, input canonicalToo
 				}
 			}
 		}
-		var settled JSON
+		var settled, nestedSummary JSON
 		if input.Kind == "nested" {
-			diagnostics, err := dtoObject(toolCheckpoint{Diagnostics: owned.Diagnostics}, l)
+			items, witness, err := canonicalNestedDiagnostics(owned.Diagnostics, l)
 			if err != nil {
 				return nil, err
 			}
-			items := diagnostics["diagnostics"]
 			if items == nil {
 				items = []any{}
 			}
 			nested := JSON{"taskId": r.taskID, "isError": owned.IsError, "diagnostics": items}
+			if witness != nil {
+				nested["utf16Diagnostics"] = witness
+			}
 			if duration != nil {
 				nested["durationMs"] = *duration
 			}
@@ -759,6 +767,10 @@ func settleCanonicalTool(ctx context.Context, r *TaskRuntime, input canonicalToo
 			}
 			value["result"] = nested
 			if err := doc.Set(value); err != nil {
+				return nil, err
+			}
+			nestedSummary, err = canonicalNestedToolSummary(nested, owned.Diagnostics, summaryContent, l)
+			if err != nil {
 				return nil, err
 			}
 			settled = JSON{"kind": "nested"}
@@ -809,11 +821,25 @@ func settleCanonicalTool(ctx context.Context, r *TaskRuntime, input canonicalToo
 			for _, key := range []string{"output", "details", "diagnostics", "droppedBytes", "droppedLines"} {
 				delete(slot, key)
 			}
-			if input.Kind != "nested" {
+			if input.Kind == "nested" {
+				slot["summary"] = nestedSummary
+			} else {
 				slot["entry"] = settled["entryId"]
 			}
 		}); err != nil {
 			return nil, err
+		}
+		if madeNested {
+			live, err := builtin(tx, r.conversation, "pi.live")
+			if err != nil {
+				return nil, err
+			}
+			if err := live.Update(func(value JSON) error {
+				removeCanonicalNestedToolSlots(value, r.taskID)
+				return nil
+			}); err != nil {
+				return nil, err
+			}
 		}
 		outcome := &TaskOutcome{Status: ending, Result: &TaskValue{Present: true, Value: settled}}
 		if ending == "failed" {
