@@ -1,0 +1,83 @@
+{
+  "pin": "fb0fe823539f6d04850f6e34748c01f01f212e1f",
+  "root": "/tmp/go-ai/runs/durable-port/pi-fb0fe823539f6d04850f6e34748c01f01f212e1f",
+  "suite_sha256": "cc4e4efb31118f4a0c8cf1cf358edc97bd0a0cc70d083d8a0a952414fd120eec",
+  "input_files": 189,
+  "files": 144,
+  "resources": 45,
+  "vectors": 4213,
+  "known_failures": 9,
+  "passed_upstream_behavior": 4212,
+  "passed_official_expectation": 4205,
+  "passed_error_agreement": 4213,
+  "known_failure_parity": 8,
+  "inherited_expected_failures": 8,
+  "resolved_upstream_expected_failures": 1,
+  "unexpected_by_kind": {},
+  "unexpected": [],
+  "expected_failure_dispositions": [
+    {
+      "id": "draft2020-12/optional/cross-draft \u003e refs to historic drafts are processed as historic drafts \u003e first item not a string is valid",
+      "kind": "inherited_upstream_expected_failure",
+      "official_valid": true,
+      "upstream_valid": false,
+      "go_valid": false
+    },
+    {
+      "id": "draft2020-12/optional/format-assertion \u003e schema that uses custom metaschema with format-assertion: false \u003e format-assertion: false: invalid string",
+      "kind": "inherited_upstream_expected_failure",
+      "official_valid": false,
+      "upstream_valid": true,
+      "go_valid": true
+    },
+    {
+      "id": "draft2020-12/optional/format-assertion \u003e schema that uses custom metaschema with format-assertion: true \u003e format-assertion: true: invalid string",
+      "kind": "inherited_upstream_expected_failure",
+      "official_valid": false,
+      "upstream_valid": true,
+      "go_valid": true
+    },
+    {
+      "id": "draft2020-12/vocabulary \u003e schema that uses custom metaschema with with no validation vocabulary \u003e no validation: invalid number, but it still validates",
+      "kind": "inherited_upstream_expected_failure",
+      "official_valid": true,
+      "upstream_valid": false,
+      "go_valid": false
+    },
+    {
+      "id": "draft7/optional/content \u003e validation of string-encoded content based on media type \u003e an invalid JSON document",
+      "kind": "inherited_upstream_expected_failure",
+      "official_valid": false,
+      "upstream_valid": true,
+      "go_valid": true
+    },
+    {
+      "id": "draft7/optional/content \u003e validation of binary string-encoding \u003e an invalid base64 string (% is not a valid character)",
+      "kind": "inherited_upstream_expected_failure",
+      "official_valid": false,
+      "upstream_valid": true,
+      "go_valid": true
+    },
+    {
+      "id": "draft7/optional/content \u003e validation of binary-encoded media type documents \u003e a validly-encoded invalid JSON document",
+      "kind": "inherited_upstream_expected_failure",
+      "official_valid": false,
+      "upstream_valid": true,
+      "go_valid": true
+    },
+    {
+      "id": "draft7/optional/content \u003e validation of binary-encoded media type documents \u003e an invalid base64 string that is valid JSON",
+      "kind": "inherited_upstream_expected_failure",
+      "official_valid": false,
+      "upstream_valid": true,
+      "go_valid": true
+    },
+    {
+      "id": "draft7/optional/cross-draft \u003e refs to future drafts are processed as future drafts \u003e missing bar is invalid",
+      "kind": "resolved_upstream_expected_failure",
+      "official_valid": false,
+      "upstream_valid": true,
+      "go_valid": false
+    }
+  ]
+}
