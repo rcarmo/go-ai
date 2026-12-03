@@ -507,7 +507,28 @@ func testV160ToolParkRecovery(t *testing.T, mode string) {
 			select {
 			case <-crashReady:
 			case <-ctx.Done():
-				t.Fatal("woken run did not commit progress", ctx.Err())
+				t.Fatal("woken run did not reach progress calls", ctx.Err())
+			}
+			wantOutput := "cut off\n"
+			wantDetails := JSON{"build": 1}
+			var expectedDiagnostics any = wantDiagnostics
+			if mode == "unsafe" {
+				wantOutput, wantDetails, expectedDiagnostics = "rerun\n", JSON{"woken": true}, nil
+			}
+			// Output and Details return after queueing progress on the harness
+			// side, not after its storage transaction commits. Re-read the actual
+			// SQLite projection before sending SIGKILL so the crash boundary
+			// certifies the values its recovery assertions depend on.
+			for {
+				stored, err := readSlot(ctx)
+				if err == nil && stored["status"] == "running" && stored["output"] == wantOutput && equalJSONValue(stored["details"], wantDetails) && equalJSONValue(stored["diagnostics"], expectedDiagnostics) {
+					break
+				}
+				select {
+				case <-ctx.Done():
+					t.Fatalf("woken progress did not commit before crash: slot=%v err=%v cause=%v", stored, err, ctx.Err())
+				case <-time.After(time.Millisecond):
+				}
 			}
 			wake := &WakeReason{Reason: "signal", Signal: key.Signal, Key: "done"}
 			if len(seen) != 2 || !reflect.DeepEqual(<-seen, attempt{}) || !reflect.DeepEqual(<-seen, attempt{wake, "first"}) {
@@ -518,11 +539,7 @@ func testV160ToolParkRecovery(t *testing.T, mode string) {
 				t.Fatal(err)
 			}
 			slot := canonicalToolSlot(mainContinueBoundaryDocument(t, state, ids.Conversation, "pi.live"), ids.Tool)
-			wantOutput := "cut off\n"
-			if mode == "unsafe" {
-				wantOutput = "rerun\n"
-			}
-			if slot["status"] != "running" || slot["output"] != wantOutput {
+			if slot["status"] != "running" || slot["output"] != wantOutput || !equalJSONValue(slot["details"], wantDetails) || !equalJSONValue(slot["diagnostics"], expectedDiagnostics) {
 				t.Fatalf("pre-crash slot = %v", slot)
 			}
 			data, err := json.Marshal(ids)
