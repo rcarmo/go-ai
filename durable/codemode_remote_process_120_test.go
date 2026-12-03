@@ -209,7 +209,7 @@ func TestCodemode120RemoteCrossProcessCallsAndClose(t *testing.T) {
 			t.Fatal(err)
 		}
 		event, err = vm.Next(ctx)
-		if err != nil || event.Drain == nil || event.Drain.DeliveryID != id {
+		if err != nil || event.Drain == nil || event.Drain.DeliveryID != i+1 {
 			t.Fatal(event, err)
 		}
 		if err := vm.(CodemodeDrainExecution).AcknowledgeDrain(ctx, *event.Drain); err != nil {

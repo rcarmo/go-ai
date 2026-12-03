@@ -32,6 +32,8 @@ type CodemodeSandboxParallel interface{ SupportsParallelCalls() bool }
 
 type CodemodeSandboxDrains interface{ SupportsDrainAcknowledgements() bool }
 
+type CodemodeSandboxSequenceDrains interface{ SupportsSequenceDrains() bool }
+
 // Only new runs persist this capability. Replay uses the stored flag.
 type codemodeWorkerArgumentPresence interface{ SupportsWorkerArgumentPresence() bool }
 type codemodeWorkerDiscovery interface{ SupportsWorkerDiscovery() bool }
@@ -60,6 +62,9 @@ type CodemodeStart struct {
 	Seed                  uint64                      `json:"seed"`
 	Tools                 []CodemodeToolDescription   `json:"tools"`
 	JournalVersion        int                         `json:"journalVersion,omitempty"`
+	// SequenceDrains distinguishes v1.7 result-sequence idle drains from the
+	// historical call-ID drain identity retained for old durable journals.
+	SequenceDrains bool `json:"sequenceDrains,omitempty"`
 
 	// WorkerArgumentPresence pins worker decoding of non-spread globals. An
 	// absent flag in a stored start retains the legacy worker projection.
@@ -77,12 +82,15 @@ type CodemodeExecution interface {
 	Close() error
 }
 
+type CodemodeExecutionFinished interface{ Finished() bool }
+
 // CodemodeDrain identifies a completed VM drain. DeliveryID zero denotes
 // initial execution; Issued is the cumulative issued-call count.
 type CodemodeDrain struct {
 	DeliveryID int
 	Issued     int
-	// Final marks a drain reported by successful termination, not an idle wait.
+	// DeliveryID is the result/delivery sequence number, including zero for the
+	// initial idle drain. Final marks successful termination, not an idle wait.
 	// Its counts still need acknowledgement, but it does not admit new work.
 	Final bool `json:"Final,omitempty"`
 }
@@ -113,16 +121,23 @@ type CodemodeCall struct {
 	Name              string   `json:"name"`
 	Arguments         JSON     `json:"arguments"`
 }
+type CodemodeCallStatus struct {
+	Name   string `json:"name"`
+	Status string `json:"status"`
+}
+
 type CodemodeResult struct {
-	WallMs         int64               `json:"wallMs"`
-	FullOutputPath string              `json:"fullOutputPath,omitempty"`
-	Images         []goai.ImageContent `json:"images,omitempty"`
-	StoreDeletes   []string            `json:"storeDeletes,omitempty"`
-	StoreWrites    JSON                `json:"storeWrites,omitempty"`
-	Output         string              `json:"output"`
-	Value          any                 `json:"value,omitempty"`
-	HasValue       bool                `json:"hasValue"`
-	Error          string              `json:"error,omitempty"`
+	WallMs         int64                 `json:"wallMs"`
+	Calls          []CodemodeCallStatus  `json:"calls,omitempty"`
+	During         *CodemodeWorkerDuring `json:"during,omitempty"`
+	FullOutputPath string                `json:"fullOutputPath,omitempty"`
+	Images         []goai.ImageContent   `json:"images,omitempty"`
+	StoreDeletes   []string              `json:"storeDeletes,omitempty"`
+	StoreWrites    JSON                  `json:"storeWrites,omitempty"`
+	Output         string                `json:"output"`
+	Value          any                   `json:"value,omitempty"`
+	HasValue       bool                  `json:"hasValue"`
+	Error          string                `json:"error,omitempty"`
 }
 type CodemodeDelivery struct {
 	IssuedAfter *int         `json:"issuedAfter,omitempty"`
@@ -147,11 +162,12 @@ type codemodeRunState struct {
 	Terminal         *codemodeTerminal  `json:"terminal,omitempty"`
 }
 type codemodeJournalState struct {
-	FirstIssued *int               `json:"firstIssued,omitempty"`
-	Issued      []CodemodeCall     `json:"issued"`
-	Deliveries  []CodemodeDelivery `json:"deliveries"`
-	Version     int                `json:"journalVersion,omitempty"`
-	BatchEnds   []int              `json:"batchEnds,omitempty"`
+	SequenceDrains bool               `json:"sequenceDrains,omitempty"`
+	FirstIssued    *int               `json:"firstIssued,omitempty"`
+	Issued         []CodemodeCall     `json:"issued"`
+	Deliveries     []CodemodeDelivery `json:"deliveries"`
+	Version        int                `json:"journalVersion,omitempty"`
+	BatchEnds      []int              `json:"batchEnds,omitempty"`
 }
 
 // RunCodemode persists a serial deterministic replay boundary in caller-owned
@@ -237,6 +253,9 @@ func (r *TaskRuntime) runCodemodeWithCompletionQueue(ctx context.Context, key, s
 		return CodemodeResult{}, reject("invalid codemode interrupt budget")
 	}
 	start := CodemodeStart{InterruptBudget: budget, PaidModels: paid, Namespaces: selectedNamespaces, RuntimeIdentity: identity, Deadline: now + parsed.TimeoutMs, MaxOutputTokens: parsed.MaxOutputTokens, Version: 2, StartedAt: now, Seed: uint64(binary.LittleEndian.Uint32(random[:4])), Tools: tools}
+	if drains, ok := sandbox.(CodemodeSandboxSequenceDrains); ok {
+		start.SequenceDrains = drains.SupportsSequenceDrains()
+	}
 	if worker, ok := sandbox.(codemodeWorkerArgumentPresence); ok {
 		start.WorkerArgumentPresence = worker.SupportsWorkerArgumentPresence()
 	}
@@ -298,6 +317,9 @@ func (r *TaskRuntime) runCodemodeWithCompletionQueue(ctx context.Context, key, s
 			if run.Start.RuntimeIdentity != identity {
 				return nil, reject("codemode runtime identity mismatch: the sandbox changed since it started")
 			}
+			if journal.SequenceDrains != run.Start.SequenceDrains {
+				return nil, reject("codemode drain identity mismatch between start and journal")
+			}
 			if run.Result == nil && len(run.StoreStartParts) > 0 {
 				var err error
 				vmStore, err = readCodemodeStoreParts(tx.state, r.taskID, key, codemodeStoreStartKind, run.StoreStartParts, l)
@@ -328,7 +350,7 @@ func (r *TaskRuntime) runCodemodeWithCompletionQueue(ctx context.Context, key, s
 			}
 			run.Start.Store, vmStore = nil, values
 		}
-		journal = codemodeJournalState{Issued: []CodemodeCall{}, Deliveries: []CodemodeDelivery{}, Version: start.JournalVersion}
+		journal = codemodeJournalState{SequenceDrains: start.SequenceDrains, Issued: []CodemodeCall{}, Deliveries: []CodemodeDelivery{}, Version: start.JournalVersion}
 		for _, item := range []struct {
 			kind  string
 			value any

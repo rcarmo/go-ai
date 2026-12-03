@@ -42,6 +42,13 @@ func (s *RemoteCodemodeSandbox) selectGroupedCodemodeJournal() bool {
 
 func (*RemoteCodemodeSandbox) SupportsParallelCalls() bool         { return true }
 func (*RemoteCodemodeSandbox) SupportsDrainAcknowledgements() bool { return true }
+func (s *RemoteCodemodeSandbox) SupportsSequenceDrains() bool {
+	if s == nil {
+		return false
+	}
+	remote, ok := s.Remote.(CodemodeSandboxSequenceDrains)
+	return ok && remote.SupportsSequenceDrains()
+}
 
 func (s *RemoteCodemodeSandbox) SupportsWorkerArgumentPresence() bool {
 	if s == nil {
@@ -86,6 +93,7 @@ func (s *RemoteCodemodeSandbox) Start(ctx context.Context, code string, start Co
 		return nil, err
 	}
 	owned.Store = store
+	e.sequenceDrains = owned.SequenceDrains || owned.Version == 0
 	go func() {
 		defer close(e.done)
 		terminal := false
@@ -251,20 +259,21 @@ func (codemodeHostCutoffError) Error() string { return "codemode sandbox closed 
 func (codemodeHostCutoffError) Unwrap() error { return context.Canceled }
 
 type remoteCodemodeExecution struct {
-	ctx          context.Context
-	cancel       context.CancelCauseFunc
-	events       chan remoteCodemodeEvent
-	replies      chan CodemodeRemoteReply
-	done         chan struct{}
-	deliveries   chan CodemodeDelivery
-	mu           sync.Mutex
-	drain        *CodemodeDrain
-	issued       int
-	delivered    int
-	lastDelivery int
-	waiting      map[int]CodemodeCall
-	acknowledged bool
-	terminal     bool
+	ctx            context.Context
+	cancel         context.CancelCauseFunc
+	events         chan remoteCodemodeEvent
+	replies        chan CodemodeRemoteReply
+	done           chan struct{}
+	deliveries     chan CodemodeDelivery
+	mu             sync.Mutex
+	drain          *CodemodeDrain
+	issued         int
+	delivered      int
+	lastDelivery   int
+	sequenceDrains bool
+	waiting        map[int]CodemodeCall
+	acknowledged   bool
+	terminal       bool
 }
 
 func (e *remoteCodemodeExecution) stopError(ctx context.Context) error {
@@ -338,7 +347,11 @@ func (e *remoteCodemodeExecution) Deliver(ctx context.Context, delivery Codemode
 	case e.deliveries <- owned:
 		delete(e.waiting, call.ID)
 		e.delivered++
-		e.lastDelivery = call.ID
+		if e.sequenceDrains {
+			e.lastDelivery = owned.Seq
+		} else {
+			e.lastDelivery = call.ID
+		}
 		e.acknowledged = false
 		return nil
 	case <-ctx.Done():
@@ -347,6 +360,15 @@ func (e *remoteCodemodeExecution) Deliver(ctx context.Context, delivery Codemode
 		return e.stopError(ctx)
 	}
 }
+func (e *remoteCodemodeExecution) Finished() bool {
+	select {
+	case <-e.done:
+		return true
+	default:
+		return false
+	}
+}
+
 func (e *remoteCodemodeExecution) Close() error {
 	e.cancel(errCodemodeHostCutoff)
 	<-e.done

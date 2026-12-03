@@ -36,7 +36,11 @@ func checkCodemodeDrain(journal *codemodeJournalState, drain CodemodeDrain, obse
 			return -1, nil, reject("codemode drain delivery missing")
 		}
 		deliveryIndex = delivered - 1
-		if journal.Deliveries[deliveryIndex].Call.ID != drain.DeliveryID {
+		expectedID := journal.Deliveries[deliveryIndex].Call.ID
+		if journal.SequenceDrains {
+			expectedID = journal.Deliveries[deliveryIndex].Seq
+		}
+		if expectedID != drain.DeliveryID {
 			return -1, nil, reject("codemode drain delivery identity mismatch")
 		}
 		recorded = journal.Deliveries[deliveryIndex].IssuedAfter
