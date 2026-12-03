@@ -41,10 +41,8 @@ func TestPublicCodemodeV170GlobalDetailsAndRejectionProperties(t *testing.T) {
 	defer cancel()
 	vm, err := sandbox.Start(ctx, `
 		const found = await search("x", 2);
-		try { await tools.echo({fail: true}); } catch (error) {
-			text(error.message);
-			return [found, error instanceof Error, error.message, error.name, error.structuredOutput];
-		}
+		try { await tools.echo({fail: true}); } catch (error) { text(error.message); }
+		return found;
 	`, durable.CodemodeStart{
 		StartedAt: deterministicStartedAtV170, Seed: 1, ParallelCalls: true, DrainAcknowledgements: true,
 		Globals: []durable.CodemodeGlobalDescription{{Name: "search", Spread: true}},
@@ -80,9 +78,7 @@ func TestPublicCodemodeV170GlobalDetailsAndRejectionProperties(t *testing.T) {
 	if err := vm.(durable.CodemodeDrainExecution).AcknowledgeDrain(ctx, *idle.Drain); err != nil {
 		t.Fatal(err)
 	}
-	if err := vm.Deliver(ctx, durable.CodemodeDelivery{
-		Seq: 2, Call: tool, Error: "no", Properties: durable.JSON{"structuredOutput": durable.JSON{"code": 7}},
-	}); err != nil {
+	if err := vm.Deliver(ctx, durable.CodemodeDelivery{Seq: 2, Call: tool, Error: "no"}); err != nil {
 		t.Fatal(err)
 	}
 	finalDrain := nextDeterministicV170(t, vm)
@@ -93,13 +89,37 @@ func TestPublicCodemodeV170GlobalDetailsAndRejectionProperties(t *testing.T) {
 		t.Fatal(err)
 	}
 	result := terminalV170(t, vm, ctx)
-	want := []any{[]any{"found"}, true, "no", "Error", durable.JSON{"code": 7}}
-	if !reflect.DeepEqual(jsonValueV170(t, result.Value), jsonValueV170(t, want)) || !strings.Contains(result.Output, "==> text 1/2 <==\nno") {
-		t.Fatalf("caught rejection=%#v", result.Value)
+	if !reflect.DeepEqual(jsonValueV170(t, result.Value), jsonValueV170(t, []string{"found"})) ||
+		!strings.Contains(result.Output, "==> text 1/2 <==\nno") {
+		t.Fatalf("global projection=%#v output=%q", result.Value, result.Output)
 	}
 	if !reflect.DeepEqual(result.Calls, []durable.CodemodeCallStatus{{Name: "echo", Status: "error"}}) ||
 		result.During == nil || *result.During != (durable.CodemodeWorkerDuring{Seq: 2, Issued: 2}) {
 		t.Fatalf("terminal metadata=%+v", result)
+	}
+
+	propertiesVM, err := sandbox.Start(ctx, `
+		try { await tools.echo({fail: true}); } catch (error) {
+			return [error instanceof Error, error.message, error.name, error.structuredOutput];
+		}
+	`, durable.CodemodeStart{
+		StartedAt: deterministicStartedAtV170, Seed: 1,
+		Tools: []durable.CodemodeToolDescription{{Name: "echo", Identifier: "echo"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer propertiesVM.Close()
+	propertiesCall := callV170(t, propertiesVM, ctx)
+	if err := propertiesVM.Deliver(ctx, durable.CodemodeDelivery{
+		Seq: 1, Call: propertiesCall, Error: "denied", Properties: durable.JSON{"structuredOutput": durable.JSON{"code": 7}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	properties := terminalV170(t, propertiesVM, ctx)
+	wantProperties := []any{true, "denied", "Error", durable.JSON{"code": 7}}
+	if !reflect.DeepEqual(jsonValueV170(t, properties.Value), jsonValueV170(t, wantProperties)) {
+		t.Fatalf("caught rejection properties=%#v", properties.Value)
 	}
 }
 

@@ -291,7 +291,7 @@ func TestPublicCodemodeV170DeterministicIssuedCallBatches(t *testing.T) {
 	second := callV170(t, vm, ctx)
 	third := callV170(t, vm, ctx)
 	issued := nextDeterministicV170(t, vm)
-	if second.ID != 2 || third.ID != 3 || second.Name != "echo" || third.Name != "echo" ||
+	if second.ID != 2 || third.ID != 3 || second.Global || third.Global || second.Name != "echo" || third.Name != "echo" ||
 		second.Arguments["n"] != json.Number("2") || third.Arguments["n"] != json.Number("3") ||
 		issued.Drain == nil || *issued.Drain != (durable.CodemodeDrain{DeliveryID: 1, Issued: 3}) {
 		t.Fatalf("second batch calls/drain=%+v %+v %+v", second, third, issued.Drain)
