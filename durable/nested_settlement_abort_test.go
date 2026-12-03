@@ -3,100 +3,191 @@ package durable
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	goai "github.com/rcarmo/go-ai"
 )
 
 // Source: pi v1.7.0 harness-nested-tools.test.ts:737. A stops only after B
-// observes cancellation. Parent settlement must therefore mark both callbacks
-// before joining either child's genuine terminal outcome.
+// observes cancellation. Parent settlement must mark both callbacks before
+// joining either child's genuine terminal outcome.
 func TestSourceV170NestedSettlementMarksAllOwnedSiblingsBeforeJoin(t *testing.T) {
 	sqliteStore(t, func(t *testing.T, fixture sqliteFixture) {
 		var aRuns, bRuns atomic.Int32
 		var bSawAbort atomic.Bool
-		var aStartedOnce, bStartedOnce, bFinishedOnce sync.Once
+		var parentID, aID, bID atomic.Uint64
 		aStarted, bStarted := make(chan struct{}), make(chan struct{})
-		bFinished, forceB := make(chan struct{}), make(chan struct{})
-		parentReady, returnParent := make(chan struct{}), make(chan struct{})
-		cleanupTaskGates(t, bFinished, forceB, returnParent)
+		bRunExited, abortHookEntered := make(chan struct{}), make(chan struct{})
+		releaseAbortHook, returnParent := make(chan struct{}), make(chan struct{})
+		storage := &nestedSettlementOrderStorage{Storage: fixture.store, aStored: make(chan struct{})}
 
 		a := wrapRegistration("a")
 		a.Execute = func(context.Context, any, *ToolAPI) (ToolResult, error) {
 			aRuns.Add(1)
-			aStartedOnce.Do(func() { close(aStarted) })
-			<-bFinished
+			close(aStarted)
+			<-bRunExited
 			return ToolResult{Content: "a"}, nil
 		}
 		b := wrapRegistration("b")
 		b.Execute = func(ctx context.Context, _ any, _ *ToolAPI) (ToolResult, error) {
 			bRuns.Add(1)
-			bStartedOnce.Do(func() { close(bStarted) })
-			select {
-			case <-ctx.Done():
-				bSawAbort.Store(true)
-			case <-forceB:
-			}
-			bFinishedOnce.Do(func() { close(bFinished) })
-			return ToolResult{}, errors.New("b stopped")
+			close(bStarted)
+			<-ctx.Done()
+			bSawAbort.Store(true)
+			close(bRunExited)
+			return ToolResult{}, ctx.Err()
 		}
 		batch := wrapRegistration("batch")
 		batch.Execute = func(ctx context.Context, _ any, api *ToolAPI) (ToolResult, error) {
-			if _, err := api.StartTool(ctx, "a", "a", JSON{}); err != nil {
+			parentID.Store(uint64(api.TaskID()))
+			aHandle, err := api.StartTool(ctx, "a", "a", JSON{})
+			if err != nil {
 				return ToolResult{}, err
 			}
-			if _, err := api.StartTool(ctx, "b", "b", JSON{}); err != nil {
+			aID.Store(uint64(aHandle.ID()))
+			bHandle, err := api.StartTool(ctx, "b", "b", JSON{})
+			if err != nil {
 				return ToolResult{}, err
 			}
+			bID.Store(uint64(bHandle.ID()))
 			<-aStarted
 			<-bStarted
-			close(parentReady)
 			<-returnParent
 			return ToolResult{Content: "batch"}, nil
 		}
+		registry := NewRegistry()
+		for _, registration := range []ToolRegistration{a, b, batch} {
+			if err := registry.Register(registration); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := registry.Install(&Extension{Name: "abort-gate", ToolHooks: ToolHooks{AfterTool: func(ctx context.Context, call goai.ToolCall, result ToolResult, _ *HookAPI) (*ToolResult, error) {
+			if call.Name == "b" {
+				close(abortHookEntered)
+				select {
+				case <-releaseAbortHook:
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
+			}
+			return &result, nil
+		}}}); err != nil {
+			t.Fatal(err)
+		}
 
-		storage := &nestedSettlementOrderStorage{Storage: fixture.store}
-		harness, conversation := openNestedResultHarness(t, storage, a, b, batch)
+		calls := 0
+		ref, options := setupFakeAPI(t, func(context.Context, *goai.Model, *goai.Context, *goai.StreamOptions) <-chan goai.Event {
+			calls++
+			ch := make(chan goai.Event, 1)
+			if calls == 1 {
+				ch <- &goai.DoneEvent{Reason: goai.StopReasonToolUse, Message: &goai.Message{Role: goai.RoleAssistant, StopReason: goai.StopReasonToolUse, Content: []goai.ContentBlock{{Type: "toolCall", ID: "c1", Name: "batch", Arguments: JSON{}}}}}
+			} else {
+				ch <- terminal("done")
+			}
+			close(ch)
+			return ch
+		})
+		options.Registry = registry
+		harness := openHarness(t, storage, options)
+		cleanupTaskGates(t, releaseAbortHook, returnParent)
+		conversation := root(t, harness, ref)
 		submission, err := conversation.Submit(bg, Input{Type: "input", Content: "go"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		awaitTaskSignal(t, parentReady)
+		awaitNestedSettlementSignal(t, aStarted)
+		awaitNestedSettlementSignal(t, bStarted)
 		if aRuns.Load() != 1 || bRuns.Load() != 1 {
 			t.Fatalf("callbacks before parent return = %d, %d; want 1, 1", aRuns.Load(), bRuns.Load())
 		}
 		close(returnParent)
-		ctx, cancel := context.WithTimeout(bg, 3*time.Second)
+		awaitNestedSettlementSignal(t, bRunExited)
+		awaitNestedSettlementSignal(t, abortHookEntered)
+		awaitNestedSettlementSignal(t, storage.aStored)
+		if !bSawAbort.Load() {
+			t.Fatal("B abort hook entered before B observed cancellation")
+		}
+
+		state, err := harness.Snapshot(bg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for label, id := range map[string]ID{"a": ID(aID.Load()), "b": ID(bID.Load())} {
+			task, ok := state.Tasks[id]
+			if !ok || !taskAborted(task) || task.Owner != ID(parentID.Load()) {
+				t.Fatalf("%s abort mark not adopted: %+v", label, task)
+			}
+		}
+		parent := state.Tasks[ID(parentID.Load())]
+		if parent.Status == "completing" || taskHasDecidedOutcome(parent) || terminalStatus(parent.Status) {
+			t.Fatal("parent became deciding or terminal while abort hook was held", parent)
+		}
+		if modelToolReceipts(t, conversation) != 0 {
+			t.Fatal("model receipt published while nested abort hook was held")
+		}
+		if got := storage.receipts(); !slices.Equal(got, []string{"nested:a"}) {
+			t.Fatalf("stored terminal receipts while B abort hook held = %v; want [nested:a]", got)
+		}
+
+		releaseTaskGate(releaseAbortHook)
+		ctx, cancel := context.WithTimeout(bg, 10*time.Second)
 		defer cancel()
 		settled, err := submission.Wait(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if settled.Record.Status != "done" || !bSawAbort.Load() {
-			t.Fatal("batch did not observe sibling abort", settled.Record.Status, bSawAbort.Load())
+		if settled.Record.Status != "done" {
+			t.Fatal("batch did not settle", settled.Record.Status)
 		}
-		if storage.prematureParent.Load() {
-			t.Fatal("parent terminal publication preceded nested terminal outcomes")
+		if got := storage.receipts(); !slices.Equal(got, []string{"nested:a", "nested:b", "model"}) {
+			t.Fatalf("stored terminal receipt order = %v; want [nested:a nested:b model]", got)
 		}
-		state, err := harness.Snapshot(bg)
+		if modelToolReceipts(t, conversation) != 1 {
+			t.Fatal("normal model receipt missing")
+		}
+		state, err = harness.Snapshot(bg)
 		if err != nil {
 			t.Fatal(err)
 		}
-		var nested int
-		for _, task := range state.Tasks {
-			if task.Kind != "pi.tool" || task.Execution == nil || task.Execution.Native == nil || task.Execution.Native.Input == nil || generationObject(task.Execution.Native.Input.Value)["kind"] != "nested" {
-				continue
-			}
-			nested++
-			if !terminalStatus(task.Status) || task.Execution.Native.State.Outcome == nil {
-				t.Fatal("nested task not terminal", task)
+		for _, id := range []ID{ID(aID.Load()), ID(bID.Load())} {
+			if !terminalStatus(state.Tasks[id].Status) || state.Tasks[id].Execution.Native.State.Outcome == nil {
+				t.Fatal("nested task did not adopt terminal outcome", state.Tasks[id])
 			}
 		}
-		if nested != 2 || aRuns.Load() != 1 || bRuns.Load() != 1 {
-			t.Fatal("nested executions", nested, aRuns.Load(), bRuns.Load())
+		if aRuns.Load() != 1 || bRuns.Load() != 1 {
+			t.Fatal("nested executions", aRuns.Load(), bRuns.Load())
 		}
 	})
+}
+
+func awaitNestedSettlementSignal(t *testing.T, signal <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-signal:
+	case <-time.After(15 * time.Second):
+		t.Fatal("nested settlement barrier timed out")
+	}
+}
+
+func modelToolReceipts(t *testing.T, conversation *ConversationHandle) int {
+	t.Helper()
+	page, err := conversation.Entries(bg, EntryQuery{}, 100, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := 0
+	for _, entry := range page.Items {
+		for _, receipt := range entry.Model {
+			if receipt.Role == goai.RoleToolResult {
+				count++
+			}
+		}
+	}
+	return count
 }
 
 // A settlement cleanup request is not public AbortTask supersession: a restart
@@ -150,53 +241,208 @@ func TestSourceV170OwnedAbortPreservesRestartMark(t *testing.T) {
 	})
 }
 
+func TestSourceV170NestedSettlementFailureHasNoFallbackReceipt(t *testing.T) {
+	for _, mode := range []string{"mark-refused", "terminal-poison"} {
+		t.Run(mode, func(t *testing.T) {
+			sqliteStore(t, func(t *testing.T, fixture sqliteFixture) {
+				cause := errors.New("nested settlement storage " + mode)
+				ignoredEntered, ignoredAbort, releaseIgnored := make(chan struct{}), make(chan struct{}), make(chan struct{})
+				bStarted := make(chan struct{})
+				var aID, bID, parentID atomic.Uint64
+
+				a := wrapRegistration("a")
+				a.Execute = func(ctx context.Context, _ any, _ *ToolAPI) (ToolResult, error) {
+					close(ignoredEntered)
+					<-ctx.Done()
+					close(ignoredAbort)
+					<-releaseIgnored
+					return ToolResult{}, ctx.Err()
+				}
+				b := wrapRegistration("b")
+				b.Execute = func(ctx context.Context, _ any, _ *ToolAPI) (ToolResult, error) {
+					close(bStarted)
+					<-ctx.Done()
+					return ToolResult{}, ctx.Err()
+				}
+				batch := wrapRegistration("batch")
+				batch.Execute = func(ctx context.Context, _ any, api *ToolAPI) (ToolResult, error) {
+					parentID.Store(uint64(api.TaskID()))
+					aHandle, err := api.StartTool(ctx, "a", "a", JSON{})
+					if err != nil {
+						return ToolResult{}, err
+					}
+					aID.Store(uint64(aHandle.ID()))
+					bHandle, err := api.StartTool(ctx, "b", "b", JSON{})
+					if err != nil {
+						return ToolResult{}, err
+					}
+					bID.Store(uint64(bHandle.ID()))
+					<-ignoredEntered
+					<-bStarted
+					return ToolResult{Content: "batch"}, nil
+				}
+				registry := NewRegistry()
+				for _, registration := range []ToolRegistration{a, b, batch} {
+					if err := registry.Register(registration); err != nil {
+						t.Fatal(err)
+					}
+				}
+				var calls int
+				ref, options := setupFakeAPI(t, func(context.Context, *goai.Model, *goai.Context, *goai.StreamOptions) <-chan goai.Event {
+					calls++
+					ch := make(chan goai.Event, 1)
+					if calls == 1 {
+						ch <- &goai.DoneEvent{Reason: goai.StopReasonToolUse, Message: &goai.Message{Role: goai.RoleAssistant, StopReason: goai.StopReasonToolUse, Content: []goai.ContentBlock{{Type: "toolCall", ID: "c1", Name: "batch", Arguments: JSON{}}}}}
+					} else {
+						ch <- terminal("done")
+					}
+					close(ch)
+					return ch
+				})
+				options.Registry = registry
+				harness := openHarness(t, fixture.store, options)
+				cleanupTaskGates(t, releaseIgnored)
+				selected := installNestedSettlementFault(t, harness, mode, cause)
+				conversation := root(t, harness, ref)
+				if _, err := conversation.Submit(bg, Input{Type: "input", Content: "go"}); err != nil {
+					t.Fatal(err)
+				}
+				awaitNestedSettlementSignal(t, ignoredEntered)
+				awaitNestedSettlementSignal(t, bStarted)
+				awaitNestedSettlementSignal(t, selected)
+				awaitNestedSettlementSignal(t, ignoredAbort)
+				releaseTaskGate(releaseIgnored)
+				ctx, cancel := context.WithTimeout(bg, 3*time.Second)
+				defer cancel()
+				closed, err := harness.session.Closed(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if closed.Reason != "failed" {
+					t.Fatal("session did not preserve failure", closed)
+				}
+				if mode == "mark-refused" && !errors.Is(closed.Error, cause) || mode == "terminal-poison" && !errors.Is(closed.Error, ErrPoisoned) {
+					t.Fatalf("first cause = %v; want %v mode", closed.Error, mode)
+				}
+				if err := harness.Close(bg); err != nil {
+					t.Fatal(err)
+				}
+				projection, err := testStorageProjection(reopenStoreAfterHarnessClose(t, fixture.store)).Snapshot(bg)
+				if err != nil {
+					t.Fatal(err)
+				}
+				parent := projection.Tasks[ID(parentID.Load())]
+				if parent.Status == "completing" || terminalStatus(parent.Status) || taskHasDecidedOutcome(parent) {
+					t.Fatal("parent invented a fallback terminal state", parent)
+				}
+				for _, entry := range projection.Entries {
+					for _, receipt := range entry.Model {
+						if receipt.Role == goai.RoleToolResult || receipt.ToolCallID != "" {
+							t.Fatal("parent published a model tool receipt after failed cleanup", receipt)
+						}
+					}
+				}
+				if !taskAborted(projection.Tasks[ID(aID.Load())]) {
+					t.Fatal("ignored child was not marked before the later failure")
+				}
+				bTask := projection.Tasks[ID(bID.Load())]
+				if mode == "mark-refused" && taskAborted(bTask) {
+					t.Fatal("refused B mark was adopted")
+				}
+				if mode == "terminal-poison" && (!taskHasDecidedOutcome(bTask) || !errors.Is(closed.Error, ErrPoisoned)) {
+					t.Fatal("poisoned B terminal adoption not preserved", bTask, closed.Error)
+				}
+			})
+		})
+	}
+}
+
 type nestedSettlementOrderStorage struct {
 	Storage
-	prematureParent atomic.Bool
-	mu              sync.Mutex
-	terminalNested  map[ID]ID
+	mu      sync.Mutex
+	order   []string
+	aStored chan struct{}
+	aOnce   sync.Once
 }
 
 func (s *nestedSettlementOrderStorage) Commit(ctx context.Context, batches [][]StorageWrite, receive func(int, uint64)) (CommitResult, error) {
+	result, err := s.Storage.Commit(ctx, batches, receive)
+	if err != nil {
+		return result, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.terminalNested == nil {
-		s.terminalNested = map[ID]ID{}
-	}
 	for _, batch := range batches {
 		for _, write := range batch {
-			if write.Type != "task" {
-				continue
-			}
-			var record TaskRecord
-			switch value := write.Value.(type) {
-			case TaskRecord:
-				record = value
-			case *TaskRecord:
-				if value != nil {
-					record = *value
-				}
-			default:
-				continue
-			}
-			if record.Kind != "pi.tool" || record.Input == nil || record.State.Status != "terminal" {
+			record, ok := recordValue[TaskRecord](write.Value)
+			if !ok || record.Kind != "pi.tool" || record.Input == nil || record.State.Status != "terminal" {
 				continue
 			}
 			switch generationObject(record.Input.Value)["kind"] {
 			case "nested":
-				s.terminalNested[record.ID] = record.Owner
+				call := generationObject(record.Input.Value)["call"]
+				name, _ := generationObject(call)["name"].(string)
+				s.order = append(s.order, "nested:"+name)
+				if name == "a" {
+					s.aOnce.Do(func() { close(s.aStored) })
+				}
 			case "model":
-				terminalChildren := 0
-				for _, owner := range s.terminalNested {
-					if owner == record.ID {
-						terminalChildren++
-					}
-				}
-				if terminalChildren != 2 {
-					s.prematureParent.Store(true)
-				}
+				s.order = append(s.order, "model")
 			}
 		}
 	}
-	return s.Storage.Commit(ctx, batches, receive)
+	return result, nil
+}
+
+func (s *nestedSettlementOrderStorage) receipts() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.order...)
+}
+
+func installNestedSettlementFault(t *testing.T, harness *Harness, mode string, cause error) <-chan struct{} {
+	t.Helper()
+	selected := make(chan struct{})
+	var once sync.Once
+	core := harness.session.core
+	original := core.appendFrame
+	installTaskAppend(t, harness, core, func(kind byte, ordinal, high uint64, payload []byte) error {
+		fail := false
+		if kind == 2 {
+			var commit commitRecord
+			if err := decodeStrict(payload, harness.session.limits, harness.session.limits.MaxFramePayloadBytes, &commit); err != nil {
+				return err
+			}
+			for _, write := range commit.Writes {
+				if write.Task == nil || write.Task.Kind != "pi.tool" || write.Task.Execution == nil || write.Task.Execution.Native == nil || write.Task.Execution.Native.Input == nil {
+					continue
+				}
+				input := generationObject(write.Task.Execution.Native.Input.Value)
+				name, _ := generationObject(input["call"])["name"].(string)
+				if input["kind"] != "nested" || name != "b" {
+					continue
+				}
+				if mode == "mark-refused" && write.Task.Execution.Native.AbortRequested || mode == "terminal-poison" && taskHasDecidedOutcome(*write.Task) {
+					fail = true
+				}
+			}
+		}
+		if !fail {
+			if original != nil {
+				return original(kind, ordinal, high, payload)
+			}
+			return nil
+		}
+		once.Do(func() { close(selected) })
+		if mode == "mark-refused" {
+			return cause
+		}
+		if original != nil {
+			if err := original(kind, ordinal, high, payload); err != nil {
+				return err
+			}
+		}
+		return errors.New("uncertain " + cause.Error())
+	})
+	return selected
 }
