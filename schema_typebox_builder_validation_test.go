@@ -65,7 +65,11 @@ func TestSchemaTypeBoxBuilderValidationProjection(t *testing.T) {
 		}
 		assertV160StructuredDiagnostics(t, issues, `[{"path":"","keyword":"type","message":"expected bigint, got integer"}]`)
 
-		member := compile(t, goai.Obj([]goai.SchemaProperty{goai.Prop("n", goai.BigInt(goai.SchemaOptions{"minimum": big.NewInt(0)}))}))
+		member := compile(t, goai.Schema{
+			"type":       "object",
+			"properties": map[string]any{"n": goai.BigInt(goai.SchemaOptions{"minimum": big.NewInt(0)})},
+			"required":   []any{"n"},
+		})
 		parsed, diagnostics, err := member.Parse(map[string]any{"n": "42"})
 		if err != nil || len(diagnostics) != 0 {
 			t.Fatalf("BigInt Parse = %#v, %#v, %v", parsed, diagnostics, err)
