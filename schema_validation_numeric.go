@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"math"
 	"math/big"
+	"strconv"
 	"strings"
 )
 
@@ -50,11 +51,11 @@ func schemaNumericBoundFailure(value interface{}, schema map[string]interface{})
 		return "", ""
 	}
 	for _, keyword := range []string{"minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"} {
-		bound, ok := schema[keyword].(float64)
-		if !ok {
+		bound, ok := schema[keyword]
+		if !ok || !schemaNumericBound(bound) {
 			continue // Upstream ignores boolean draft-04 exclusive bounds.
 		}
-		comparison, finite := compareSchemaNumber(value, bound)
+		comparison, finite := compareSchemaNumberBound(value, bound)
 		if !finite {
 			return keyword, "expected number"
 		}
@@ -70,10 +71,64 @@ func schemaNumericBoundFailure(value interface{}, schema map[string]interface{})
 			operator = "<"
 		}
 		if operator != "" {
-			return keyword, "expected " + operator + " " + SafeJSONStringify(bound)
+			return keyword, "expected " + operator + " " + schemaNumericBoundString(bound)
 		}
 	}
 	return "", ""
+}
+
+func schemaNumericBound(value any) bool {
+	switch value.(type) {
+	case float64, int, int64, json.Number, *big.Int:
+		return true
+	default:
+		return false
+	}
+}
+
+func schemaNumericBoundString(bound any) string {
+	switch bound := bound.(type) {
+	case *big.Int:
+		if bound != nil {
+			return bound.String()
+		}
+	case int:
+		return strconv.Itoa(bound)
+	case int64:
+		return strconv.FormatInt(bound, 10)
+	case json.Number:
+		if text, err := schemaDecimalString(bound); err == nil {
+			return text
+		}
+	case float64:
+		return SafeJSONStringify(bound)
+	}
+	return "invalid"
+}
+
+func compareSchemaNumberBound(value any, bound any) (int, bool) {
+	switch bound := bound.(type) {
+	case float64:
+		return compareSchemaNumber(value, bound)
+	case int:
+		return compareSchemaNumber(value, float64(bound))
+	case int64:
+		return compareSchemaNumber(value, float64(bound))
+	case json.Number:
+		parsed, err := bound.Float64()
+		if err != nil || math.IsNaN(parsed) || math.IsInf(parsed, 0) {
+			return 0, false
+		}
+		return compareSchemaNumber(value, parsed)
+	case *big.Int:
+		number, ok := value.(*big.Int)
+		if !ok || number == nil || bound == nil {
+			return 0, false
+		}
+		return number.Cmp(bound), true
+	default:
+		return 0, false
+	}
 }
 
 func compareSchemaNumber(value interface{}, bound float64) (int, bool) {
