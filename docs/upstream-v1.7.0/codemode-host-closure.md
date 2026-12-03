@@ -22,7 +22,7 @@ Covered behavior:
 - the actual 1,000-poll remote interrupt cap and a bounded 20 MiB allocation that succeeds at 128 MiB but fails at the same request capped to 8 MiB;
 - cancellation after an admitted hang, using a caller context independent of the observing `Next` context; the wrapped real remote transport must join immediately after cancellation and before cleanup `Close`;
 - failing, silent and panicking remote transports without terminal publication;
-- timeout, caller cancellation and `QuickJSSandbox.Close` decisions with exactly one acquire/start/release sequence and actual exit notification;
+- timeout, caller cancellation and `QuickJSSandbox.Close` decisions with exactly one acquire/start/release sequence and actual exit notification; caller cancellation now uses an admitted hanging tool call, waits for real exit/release, then accepts only the exact already-published abort terminal with no value or store/image effects;
 - release only after the actual module-exit signal;
 - start-hook first-cause fencing, redaction, and no guest output/tool event;
 - two successful public starts with two actual exit notifications and releases.

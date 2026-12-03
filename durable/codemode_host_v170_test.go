@@ -357,10 +357,15 @@ func TestSourceV170CodemodeWorkerLifetimeDecisions(t *testing.T) {
 			}
 			defer cancelStart()
 			start := CodemodeStart{InterruptBudget: 1000}
+			code := `while (true) {}`
 			if mode == "timeout" {
 				start.InterruptBudget = 1
 			}
-			vm, err := sandbox.Start(startCtx, `while (true) {}`, start)
+			if mode == "abort" {
+				start.Tools = []CodemodeToolDescription{{Name: "hang", Identifier: "hang"}}
+				code = `await tools.hang({}); return 1;`
+			}
+			vm, err := sandbox.Start(startCtx, code, start)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -372,9 +377,39 @@ func TestSourceV170CodemodeWorkerLifetimeDecisions(t *testing.T) {
 				t.Fatal("worker admission never started")
 			}
 			if mode == "abort" {
+				event, err := vm.Next(observe)
+				if err != nil || event.Call == nil || event.Call.ID != 1 || event.Call.Name != "hang" || event.Call.Global || len(event.Call.Arguments) != 0 {
+					t.Fatalf("abort script did not reach its admitted wait call: event=%+v err=%v", event, err)
+				}
 				cancelStart()
-				if event, err := vm.Next(observe); !errors.Is(err, context.Canceled) || event.Result != nil {
-					t.Fatalf("abort was not fenced as caller cancellation: event=%+v err=%v", event, err)
+				if exited == nil {
+					t.Fatal("start hook did not retain the real module-exit signal")
+				}
+				select {
+				case <-exited:
+				case <-observe.Done():
+					t.Fatal("caller cancellation did not terminate the admitted worker")
+				}
+				for released.Load() != 1 && observe.Err() == nil {
+					time.Sleep(time.Millisecond)
+				}
+				if released.Load() != 1 {
+					t.Fatalf("caller cancellation did not release exactly once: released=%d", released.Load())
+				}
+				for {
+					event, err = vm.Next(observe)
+					if errors.Is(err, context.Canceled) && observe.Err() == nil {
+						continue
+					}
+					break
+				}
+				if err != nil || event.Result == nil {
+					t.Fatalf("abort join lost the published terminal result: event=%+v err=%v", event, err)
+				}
+				const output = "Script error:\nScript aborted: Execution aborted\n\nTool calls made before the failure (they are not undone): hang (cancelled)"
+				result := event.Result
+				if result.Error != "aborted: Execution aborted" || result.HasValue || result.Value != nil || result.Output != output || len(result.Images) != 0 || len(result.StoreWrites) != 0 || len(result.StoreDeletes) != 0 || len(result.Calls) != 1 || result.Calls[0].Name != "hang" || result.Calls[0].Status != "cancelled" {
+					t.Fatalf("abort terminal = %+v; want exact cancellation, canceled call and no success/effects", result)
 				}
 			} else {
 				if mode == "close" {

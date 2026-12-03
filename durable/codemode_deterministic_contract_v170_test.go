@@ -166,6 +166,7 @@ func TestPublicCodemodeV170DeliveryOwnershipAndToolNames(t *testing.T) {
 	if state := vm.(durable.CodemodeExecutionFinished); !state.Finished() {
 		t.Fatal("terminal execution did not report finished")
 	}
+	//lint:ignore SA1012 This deliberately verifies that a finished execution no-ops before public nil-context/DTO validation.
 	if err := vm.Deliver(nil, durable.CodemodeDelivery{Value: make(chan int)}); err != nil {
 		t.Fatal("finished delivery must no-op before DTO/context validation:", err)
 	}
