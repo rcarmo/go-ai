@@ -1440,12 +1440,7 @@ func assertTaskCrashStage(t *testing.T, state Snapshot, id ID, stage string, reo
 func TestTaskRecoveryGenerationPreparationFallbackWakeSequence(t *testing.T) {
 	for _, timing := range []string{"no-self", "preexisting", "during-first", "during-fallback", "poison-fallback"} {
 		t.Run(timing, func(t *testing.T) {
-			sqliteStore(t, func(t *testing.T, b sqliteFixture) {
-				var core *storeCore
-				switch store := b.store.(type) {
-				case *SQLiteStorage:
-					core = store.storeCore
-				}
+			sqliteFrameStoreFresh(t, func(t *testing.T, b sqliteFixture) {
 				var requests atomic.Int64
 				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 					requests.Add(1)
@@ -1456,15 +1451,20 @@ func TestTaskRecoveryGenerationPreparationFallbackWakeSequence(t *testing.T) {
 				model.BaseURL = server.URL
 				model.Headers = map[string]string{"Authorization": "Bearer durable-test"}
 				registry := NewRegistry()
-				reports := make(chan error, 4)
+				reports := make(chan error, 8)
+				gate := make(chan struct{})
+				t.Cleanup(func() { releaseTaskGate(gate) })
+				type admission struct {
+					runtime *TaskRuntime
+					epoch   uint64
+				}
+				first := make(chan admission, 1)
 				h := openHarness(t, b.store, Options{Registry: registry, Models: func(goai.Provider, string) *goai.Model { return model }, OnReport: func(err error) {
 					select {
 					case reports <- err:
 					default:
 					}
 				}})
-				firstRelease, fallbackRelease := make(chan struct{}), make(chan struct{})
-				cleanupTaskGates(t, firstRelease, fallbackRelease)
 				conv := root(t, h, ModelRef{model.Provider, model.ID})
 				publishWake := func() {
 					def := taskDefinition(t, "task.preparation.registry-wake", func(ctx context.Context, _ TaskRecord, r *TaskRuntime) error {
@@ -1477,16 +1477,10 @@ func TestTaskRecoveryGenerationPreparationFallbackWakeSequence(t *testing.T) {
 				if timing == "preexisting" {
 					publishWake()
 				}
-				preparationFailure := reject("first preparation append rejected")
-				fallbackFailure := reject("bounded fallback append rejected")
-				type admissionWitness struct {
-					runtime *TaskRuntime
-					epoch   uint64
-				}
-				first := make(chan admissionWitness, 1)
-				fallback := make(chan admissionWitness, 1)
+				core := b.store.(*SQLiteStorage).storeCore
 				var original func(byte, uint64, uint64, []byte) error
 				h.session.taskBookkeeping(func() { <-core.line; original = core.appendFrame; core.leave() })
+				firstFailure := reject("preparation intent append rejected")
 				var firstAttempts, fallbackAttempts atomic.Int64
 				installTaskAppend(t, h, core, func(kind byte, ordinal, high uint64, payload []byte) error {
 					if kind == 2 {
@@ -1495,31 +1489,27 @@ func TestTaskRecoveryGenerationPreparationFallbackWakeSequence(t *testing.T) {
 							return err
 						}
 						for _, write := range record.Writes {
-							if write.Task == nil || write.Task.Kind != "pi.generation" {
+							if write.Task == nil || write.Task.Kind != "pi.generation" || write.Task.Execution == nil || write.Task.Execution.Native == nil {
 								continue
 							}
-							var cp generationCheckpoint
-							if err := fromObject(write.Task.Checkpoint, &cp, h.session.limits); err != nil {
-								return err
-							}
-							// The intent commit now charges attempt1, as source request checkpoints do.
-							if cp.Phase == "intent" && cp.Attempt == 1 && firstAttempts.Add(1) == 1 {
-								r := h.scheduler.invocations[write.Task.ID]
-								first <- admissionWitness{runtime: r, epoch: r.admissionEpoch}
-								<-firstRelease
-								return preparationFailure
-							}
-							if cp.Phase == "terminal" && fallbackAttempts.Add(1) == 1 {
-								r := h.scheduler.invocations[write.Task.ID]
-								// Pause selection before this held admission leaves. The
-								// next pass is explicitly released without changing epoch.
-								h.scheduler.enabled.Store(false)
-								fallback <- admissionWitness{runtime: r, epoch: r.admissionEpoch}
-								<-fallbackRelease
+							native := write.Task.Execution.Native
+							cp := taskCheckpointMap(native.State.Checkpoint)
+							if cp["phase"] == "request" && submissionEntryID(cp["attempt"]) == 1 && native.State.Status == "running" && firstAttempts.Add(1) == 1 {
+								runtime := h.scheduler.invocations[write.Task.ID]
+								first <- admission{runtime: runtime, epoch: runtime.admissionEpoch}
+								<-gate
 								if timing == "poison-fallback" {
-									return errors.New("uncertain fallback append")
+									if original != nil {
+										if err := original(kind, ordinal, high, payload); err != nil {
+											return err
+										}
+									}
+									return errors.New("uncertain first preparation append")
 								}
-								return fallbackFailure
+								return firstFailure
+							}
+							if native.State.Status == "terminal" {
+								fallbackAttempts.Add(1)
 							}
 						}
 					}
@@ -1532,31 +1522,35 @@ func TestTaskRecoveryGenerationPreparationFallbackWakeSequence(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				var firstWitness admissionWitness
+				var firstAdmission admission
 				select {
-				case firstWitness = <-first:
+				case firstAdmission = <-first:
 				case <-time.After(3 * time.Second):
 					t.Fatal("first preparation admission missing")
 				}
-				if firstWitness.runtime == nil || firstWitness.epoch == 0 {
+				if firstAdmission.runtime == nil || firstAdmission.epoch == 0 {
 					t.Fatal("missing invocation admission witness")
 				}
 				if timing == "during-first" || timing == "during-fallback" {
 					publishWake()
 				}
-				releaseTaskGate(firstRelease)
-				releaseTaskGate(fallbackRelease)
+				releaseTaskGate(gate)
+				var report error
 				select {
-				case err := <-reports:
-					if !errors.Is(err, preparationFailure) {
-						t.Fatal("first backend cause lost", err)
-					}
+				case report = <-reports:
 				case <-time.After(3 * time.Second):
-					t.Fatal("preparation failure missing")
+					t.Fatal("first storage failure report missing")
 				}
-				awaitTaskSignal(t, firstWitness.runtime.done)
-				if fallbackAttempts.Load() != 0 || firstAttempts.Load() != 1 || requests.Load() != 0 {
-					t.Fatal("failed Session attempted fallback/effect")
+				if timing == "poison-fallback" {
+					if !errors.Is(report, ErrPoisoned) {
+						t.Fatal("uncertain first cause changed", report)
+					}
+				} else if !errors.Is(report, firstFailure) {
+					t.Fatal("first backend cause changed", report)
+				}
+				awaitTaskSignal(t, firstAdmission.runtime.done)
+				if requests.Load() != 0 || firstAttempts.Load() != 1 || fallbackAttempts.Load() != 0 {
+					t.Fatal("failed Session attempted fallback/effect", requests.Load(), firstAttempts.Load(), fallbackAttempts.Load())
 				}
 				if err := h.Close(bg); err != nil {
 					t.Fatal(err)
@@ -1566,32 +1560,29 @@ func TestTaskRecoveryGenerationPreparationFallbackWakeSequence(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				task := state.Tasks[firstWitness.runtime.taskID]
-				if task.Status != "running" || taskHasDecidedOutcome(task) || len(state.Entries) != 1 || submissionEntryID(state.Submissions[sub.ID()].Value["placedEntry"]) == 0 || state.Submissions[sub.ID()].Status != "pending" {
-					t.Fatal("rejected preparation leaked outcome", task)
+				task := state.Tasks[firstAdmission.runtime.taskID]
+				placed := publicSubmission(state.Submissions[sub.ID()])
+				if task.Status != "running" || taskHasDecidedOutcome(task) || len(state.Entries) != 1 || placed.Status != "placed" || placed.Entry == 0 || placed.Answer != 0 {
+					t.Fatal("failed first append leaked or withdrew outcome", task, placed)
 				}
 				for _, doc := range state.Documents {
 					if doc.Kind == "pi.usage" {
-						models, ok := doc.Value["models"].(map[string]any)
-						if !ok || len(models) != 0 {
-							t.Fatal("rejected preparation charged usage")
+						models := doc.Value["models"].(map[string]any)
+						if len(models) != 0 {
+							t.Fatal("pre-reopen failure charged usage", models)
 						}
 					}
 				}
 				next := openHarness(t, reopened, h.options)
 				settled := waitSubmission(t, &SubmissionHandle{h: next, id: sub.ID()})
-				if settled.Submission.Status != "done" {
-					t.Fatal(settled)
+				if settled.Submission.Status != "done" || requests.Load() != 1 {
+					t.Fatal("reopen did not complete exactly one request", settled, requests.Load())
 				}
-				state, err = next.Snapshot(bg)
+				final, err := next.Snapshot(bg)
 				if err != nil {
 					t.Fatal(err)
 				}
-				assertTaskModelSpend(t, state, conv.ID(), model.Provider, model.ID, 5)
-				if requests.Load() != 1 || firstAttempts.Load() != 1 || fallbackAttempts.Load() != 0 {
-					t.Fatal("reopened preparation counts", requests.Load(), firstAttempts.Load(), fallbackAttempts.Load())
-				}
-
+				assertTaskModelSpend(t, final, conv.ID(), model.Provider, model.ID, 5)
 			})
 		})
 	}
@@ -3833,21 +3824,17 @@ func TestTaskRecoveryQueuedHandoverLateCommitAndAbortOrdering(t *testing.T) {
 						result <- oldRuntime.Commit(bg, func(*Tx, TaskRecord) (*TaskState, error) { return taskDone("late"), nil })
 					}()
 				} else {
-					epoch := h.scheduler.epoch.Load()
-					go func() { _, err := h.AbortTask(bg, id); result <- err }()
-					ctx, cancel := context.WithTimeout(bg, 3*time.Second)
-					for h.scheduler.epoch.Load() == epoch {
-						select {
-						case <-ctx.Done():
-							cancel()
-							t.Fatal("actual AbortTask Resume barrier missing")
-						default:
-							runtime.Gosched()
-						}
-					}
-					cancel()
-					// Pause selection AFTER witnessed host Resume, while handover
-					// still owns the line. Mark admission cannot race a new phase.
+					abortStarted := make(chan struct{})
+					go func() {
+						close(abortStarted)
+						_, err := h.AbortTask(bg, id)
+						result <- err
+					}()
+					awaitTaskSignal(t, abortStarted)
+					// Confirm the public AbortTask is an actual Session job waiting on
+					// the handover's line, rather than inferring progress from scheduler
+					// Resume/epoch. AbortTask itself intentionally does not resume it.
+					h.session.jobs.waitPending(1)
 					h.scheduler.enabled.Store(false)
 				}
 				releaseTaskGate(releaseHandover)
@@ -5398,7 +5385,7 @@ func TestTaskRecoveryHostPanicDecidingStoragePrefixAndReopen(t *testing.T) {
 		for _, stage := range []string{"preparation", "dispatched"} {
 			for _, failure := range []string{"rejected", "uncertain-before", "uncertain-after"} {
 				t.Run(callback+"/"+stage+"/"+failure, func(t *testing.T) {
-					sqliteStore(t, func(t *testing.T, b sqliteFixture) {
+					sqliteFrameStoreFresh(t, func(t *testing.T, b sqliteFixture) {
 						var requests, optionsCalls, modelCalls, deciding atomic.Int64
 						var recovered atomic.Bool
 						server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { requests.Add(1); taskHTTPRound(w, nil) }))
@@ -5577,7 +5564,11 @@ func TestTaskRecoveryHostPanicDecidingStoragePrefixAndReopen(t *testing.T) {
 							t.Fatal("callback recovery duplicate receipt/app effect", count)
 						}
 						var cp generationCheckpoint
-						if err := fromObject(final.Tasks[picked.taskID].Checkpoint, &cp, second.session.limits); err != nil {
+						terminal, err := CanonicalTask(final.Tasks[picked.taskID], second.session.limits)
+						if err != nil {
+							t.Fatal(err)
+						}
+						if err := fromObject(terminal.checkpoint, &cp, second.session.limits); err != nil {
 							t.Fatal(err)
 						}
 						wantAttempt := uint64(1)
@@ -5640,7 +5631,7 @@ func TestTaskRecoveryToolValidatorHostFailureBeforeIntentAndDecidingReopen(t *te
 	for _, hostFailure := range []string{"error", "panic"} {
 		for _, storageFailure := range []string{"none", "rejected", "uncertain-before", "uncertain-after"} {
 			t.Run(hostFailure+"/"+storageFailure, func(t *testing.T) {
-				sqliteStore(t, func(t *testing.T, b sqliteFixture) {
+				sqliteFrameStoreFresh(t, func(t *testing.T, b sqliteFixture) {
 					var requests, repairs, effects, deciding atomic.Int64
 					beforeIntent, releaseRepair := make(chan struct{}), make(chan struct{})
 					server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -5850,11 +5841,11 @@ func TestTaskRecoveryToolValidatorHostFailureBeforeIntentAndDecidingReopen(t *te
 					if err != nil {
 						t.Fatal(err)
 					}
+					view, err := CanonicalTask(final.Tasks[toolID], second.session.limits)
 					var cp toolCheckpoint
-					if err := fromObject(final.Tasks[toolID].Checkpoint, &cp, second.session.limits); err != nil {
+					if err := fromObject(view.checkpoint, &cp, second.session.limits); err != nil {
 						t.Fatal(err)
 					}
-					view, err := CanonicalTask(final.Tasks[toolID], second.session.limits)
 					if err != nil || final.Tasks[toolID].Status != "done" || view.State.Outcome.Status != "completed" || cp.ErrorCode != "invalid_arguments" || cp.Started || cp.Result == nil || !cp.Result.IsError || cp.Result.Usage != nil || len(cp.Arguments) != 0 {
 						t.Fatal("invalid repair receipt/raw mapping", cp, view, err)
 					}

@@ -208,7 +208,7 @@ func TestM1bIntentAndOutcomeFaultBarriers(t *testing.T) {
 				go func() { close(entered); <-release; ch <- terminal("answer"); close(ch) }()
 				return ch
 			})
-			s, dir := newSQLiteTestStore(t)
+			s, dir := newFrameSQLiteTestStore(t)
 			h := openHarness(t, s, options)
 			r := root(t, h, ref)
 			if phase == "intent" {
