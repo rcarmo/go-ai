@@ -162,6 +162,30 @@ func TestSchemaTypeBoxNativeScalarProjection(t *testing.T) {
 	})
 	t.Run("number", func(t *testing.T) {
 		assertSame(t, coerce(t, `{"type":"number"}`, big.NewInt(0)), float64(0))
+		for _, tc := range []struct {
+			value string
+			want  float64
+		}{
+			{"9007199254740991", 9007199254740991},
+			{"-9007199254740991", -9007199254740991},
+		} {
+			input, ok := new(big.Int).SetString(tc.value, 10)
+			if !ok {
+				t.Fatalf("bad bounded bigint %q", tc.value)
+			}
+			for _, kind := range []string{"integer", "number"} {
+				assertSame(t, coerce(t, `{"type":"`+kind+`"}`, input), tc.want)
+			}
+		}
+		for _, text := range []string{"9007199254740992", "-9007199254740992"} {
+			input, ok := new(big.Int).SetString(text, 10)
+			if !ok {
+				t.Fatalf("bad out-of-range bigint %q", text)
+			}
+			for _, kind := range []string{"integer", "number"} {
+				assertSame(t, coerce(t, `{"type":"`+kind+`"}`, input), input)
+			}
+		}
 		input, ok := new(big.Int).SetString("9999999999999999932209486743616279764617084419440640", 10)
 		if !ok {
 			t.Fatal("bad bigint fixture")

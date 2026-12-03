@@ -38,11 +38,11 @@ Result: **three files passed; 235 tests passed and two skipped**. The two skips 
 
 `TestSchemaBuilderJSONProjection` checks the emitted-schema semantics for plain objects, leaves, arrays, records, tuples, nullable/open objects, unconstrained unsafe schemas, bigint, recursive `$id`/`$ref` nesting and diagnostic ordering. `TestSchemaTypeBoxStaticJSONProjection` checks the corresponding runtime JSON projection. TypeScript-only `Static`, optional/readonly object shape and compile-time type narrowing have no Go generic counterpart and remain partial rather than being replaced by weaker runtime claims.
 
-No semantic difference was demonstrated on the public native paths. Production code is unchanged.
+The original and JSON-projection baseline exposed no difference on the 191 already-representable invocations. The added typed public inputs reproduced real omissions for BigInt/undefined-to-scalar coercion and BigInt equality; this packet fixes those paths while retaining the documented JS-only, private-pass and non-JSON-schema boundaries.
 
 ## Local gates
 
-Focused tests run twice with shuffle seed 42 under the shared `/work/port-lanes/.v170-focused-verify.lock`, `CGO_ENABLED=0`, `GOMEMLIMIT=650MiB`, `GOMAXPROCS=2`, `GOFLAGS=-p=1` and Go 1.27.3:
+Focused tests run twice with shuffle seed 42 under the shared `/tmp/go-ai/v170-focused-verify.lock`, `CGO_ENABLED=0`, `GOMEMLIMIT=650MiB`, `GOMAXPROCS=2`, `GOFLAGS=-p=1` and Go 1.27.3:
 
 ```sh
 go test . \
@@ -50,4 +50,4 @@ go test . \
   -shuffle=42 -count=2
 ```
 
-`make vet` and Staticcheck v0.8.2 (`make staticcheck`) also passed under the same lock and resource ceiling. The scope excludes production changes, live provider calls, profiling, hosted CI, full acceptance, publishing and pushing.
+`go vet ./...` passed under the same lock and resource ceiling. The scope excludes live provider calls, profiling, hosted CI, full acceptance, publishing and pushing.
