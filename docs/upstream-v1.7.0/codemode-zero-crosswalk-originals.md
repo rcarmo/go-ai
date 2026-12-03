@@ -35,8 +35,8 @@ The current native locators passed twice under the project environment with `CGO
 
 Commit `96d5fa49825c5963144558eabd8c9b11e26f1de4` completed the five declaration-budget mappings. The tagged default, the explicit 20-character transition with tags removed, the 10-character `unknown` fallback, the 50-property 100-character fallback and the unbounded `field49` projection now have exact native assertions.
 
-The packet does not relabel the large-image adaptation. The unchanged source is 1,048,671 bytes, exceeding the retained 1,048,576-byte setup-input boundary by 95 bytes. The native control instead generates and emits the same 1,048,588 base64 bytes, then verifies both image blocks' order, MIME, byte length and SHA-256. Preserving that source-size refusal avoids weakening an existing admission control.
+The compact native script preserves the pinned literal payload and guest operations; it is not byte-identical to the upstream source. The 1,048,671-byte script exceeds the 1,048,576-byte setup limit. The internal QuickJS engine control generates the same 1,048,588 base64 bytes and verifies the order, MIME and bytes of both images. Exact literal admission remains partial.
 
-The close-after-execute assertion remains shape-qualified: public Go `Start` followed by `Next` reports a terminal sandbox result containing `closed`, produces no guest output, and acquires/starts zero workers. Upstream instead rejects the JavaScript `execute` Promise.
+The execute-after-close assertion remains shape-qualified: public Go `Start` followed by `Next` reports a terminal sandbox result containing `closed`, produces no guest output, and acquires/starts zero workers. Upstream instead rejects the JavaScript `execute` Promise.
 
 The three selectors passed three shuffled repetitions in 2.499s under loopback-only `unshare -Urn`; `go vet ./durable` also passed. The receipt log is `/tmp/go-ai/codemode-schema-closure/codemode-boundary-packet-1.log`.
