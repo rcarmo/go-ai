@@ -89,9 +89,10 @@ func TestPublicCodemodeV170GlobalDetailsAndRejectionProperties(t *testing.T) {
 		t.Fatal(err)
 	}
 	result := terminalV170(t, vm, ctx)
-	if !reflect.DeepEqual(jsonValueV170(t, result.Value), jsonValueV170(t, []string{"found"})) ||
-		!strings.Contains(result.Output, "==> text 1/2 <==\nno") {
-		t.Fatalf("global projection=%#v output=%q", result.Value, result.Output)
+	if !result.HasValue || result.Error != "" ||
+		!reflect.DeepEqual(jsonValueV170(t, result.Value), jsonValueV170(t, []string{"found"})) ||
+		result.Output != "==> text 1/2 <==\nno\n==> text 2/2 <==\n[\"found\"]" {
+		t.Fatalf("global projection=%#v output=%q hasValue=%v error=%q", result.Value, result.Output, result.HasValue, result.Error)
 	}
 	if !reflect.DeepEqual(result.Calls, []durable.CodemodeCallStatus{{Name: "echo", Status: "error"}}) ||
 		result.During == nil || *result.During != (durable.CodemodeWorkerDuring{Seq: 2, Issued: 2}) {
@@ -118,8 +119,9 @@ func TestPublicCodemodeV170GlobalDetailsAndRejectionProperties(t *testing.T) {
 	}
 	properties := terminalV170(t, propertiesVM, ctx)
 	wantProperties := []any{true, "denied", "Error", durable.JSON{"code": 7}}
-	if !reflect.DeepEqual(jsonValueV170(t, properties.Value), jsonValueV170(t, wantProperties)) {
-		t.Fatalf("caught rejection properties=%#v", properties.Value)
+	if !properties.HasValue || properties.Error != "" ||
+		!reflect.DeepEqual(jsonValueV170(t, properties.Value), jsonValueV170(t, wantProperties)) {
+		t.Fatalf("caught rejection properties=%#v hasValue=%v error=%q", properties.Value, properties.HasValue, properties.Error)
 	}
 }
 
