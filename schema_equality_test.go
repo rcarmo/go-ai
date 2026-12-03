@@ -132,7 +132,7 @@ func TestSchemaEqualityBigIntValues(t *testing.T) {
 
 	// The linear native-key pass must retain the existing 1<<20 value-node
 	// budget rather than consuming it twice for the same structure.
-	large := make([]any, 524280)
+	large := make([]any, 530000)
 	shared := big.NewInt(1)
 	for i := range large {
 		large[i] = shared
