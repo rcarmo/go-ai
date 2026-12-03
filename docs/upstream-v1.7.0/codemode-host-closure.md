@@ -1,6 +1,6 @@
 # Codemode host closure on pi v1.7.0
 
-Runtime test packet chain: `a2629f8f0ed3942029d1d4c4c1f76f7e98a2fdf6`, `99c84205c42e73829ef8721f6a798a079aada7e6` and `8406a2fdda0ce062f5d6d89397e3aa66ad34ad00`.
+Runtime test packet chain: `a2629f8f0ed3942029d1d4c4c1f76f7e98a2fdf6`, `99c84205c42e73829ef8721f6a798a079aada7e6`, `8406a2fdda0ce062f5d6d89397e3aa66ad34ad00` and `89a0bf5397d9cb09d906c57810a4e510eb7cce33`.
 
 The scope is the pinned public host suites `packages/codemode/test/portable.test.ts` and `packages/codemode/test/worker-lifetime.test.ts` at `fb0fe823539f6d04850f6e34748c01f01f212e1f`. The unchanged files retained these SHA-256 values:
 
@@ -20,7 +20,7 @@ Covered behavior:
 - interrupt budgets across synchronous, asynchronous and tool-waiting compute;
 - caller-owned remote tool admission, the complete call name/ID/argument map, computed return and exact Go text rendering;
 - the actual 1,000-poll remote interrupt cap and a bounded 20 MiB allocation that succeeds at 128 MiB but fails at the same request capped to 8 MiB;
-- cancellation after an admitted hang, using a caller context independent of the observing `Next` context, with the simulated host tool observing cancellation and the real transport joined;
+- cancellation after an admitted hang, using a caller context independent of the observing `Next` context; the wrapped real remote transport must join immediately after cancellation and before cleanup `Close`;
 - failing, silent and panicking remote transports without terminal publication;
 - timeout, caller cancellation and `QuickJSSandbox.Close` decisions with exactly one acquire/start/release sequence and actual exit notification;
 - release only after the actual module-exit signal;
