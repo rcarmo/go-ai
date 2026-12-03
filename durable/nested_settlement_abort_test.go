@@ -129,8 +129,9 @@ func TestSourceV170NestedSettlementMarksAllOwnedSiblingsBeforeJoin(t *testing.T)
 		if modelToolReceipts(t, conversation) != 0 {
 			t.Fatal("model receipt published while nested abort hook was held")
 		}
-		if got := storage.receipts(); !slices.Equal(got, []string{"nested:a"}) {
-			t.Fatalf("stored terminal receipts while B abort hook held = %v; want [nested:a]", got)
+		heldReceipts := storage.receipts()
+		if !slices.Equal(heldReceipts, []string{"nested:a:terminal"}) {
+			t.Fatalf("actual stored receipts while B abort hook held = %v; want [nested:a:terminal]", heldReceipts)
 		}
 
 		releaseTaskGate(releaseAbortHook)
@@ -143,8 +144,10 @@ func TestSourceV170NestedSettlementMarksAllOwnedSiblingsBeforeJoin(t *testing.T)
 		if settled.Record.Status != "done" {
 			t.Fatal("batch did not settle", settled.Record.Status)
 		}
-		if got := storage.receipts(); !slices.Equal(got, []string{"nested:a", "nested:b", "model"}) {
-			t.Fatalf("stored terminal receipt order = %v; want [nested:a nested:b model]", got)
+		actualReceipts := storage.receipts()
+		assertNestedSettlementReceiptOrder(t, heldReceipts, actualReceipts)
+		if storage.receiptMismatch.Load() {
+			t.Fatal("storage receipt count differed from CommitResult.Stored")
 		}
 		if modelToolReceipts(t, conversation) != 1 {
 			t.Fatal("normal model receipt missing")
@@ -170,6 +173,32 @@ func awaitNestedSettlementSignal(t *testing.T, signal <-chan struct{}) {
 	case <-signal:
 	case <-time.After(15 * time.Second):
 		t.Fatal("nested settlement barrier timed out")
+	}
+}
+
+func assertNestedSettlementReceiptOrder(t *testing.T, held, final []string) {
+	t.Helper()
+	if len(held) != 1 || held[0] != "nested:a:terminal" || len(final) < len(held) || !slices.Equal(final[:len(held)], held) {
+		t.Fatalf("held receipt prefix changed: held=%v final=%v", held, final)
+	}
+	b := slices.Index(final, "nested:b:terminal")
+	decision := -1
+	for i, receipt := range final {
+		if receipt == "parent:completing" || receipt == "parent:terminal" {
+			decision = i
+		}
+	}
+	model := slices.Index(final, "model:tool-receipt")
+	if b < 0 || decision < 0 || model < 0 {
+		t.Fatalf("missing stored nested/parent/model receipts: %v", final)
+	}
+	if b >= decision || b >= model {
+		t.Fatalf("B terminal receipt did not precede parent decision/model receipt: %v", final)
+	}
+	for i, receipt := range final {
+		if (receipt == "parent:completing" || receipt == "parent:terminal") && i < b {
+			t.Fatalf("parent decision preceded B terminal receipt: %v", final)
+		}
 	}
 }
 
@@ -245,8 +274,13 @@ func TestSourceV170NestedSettlementFailureHasNoFallbackReceipt(t *testing.T) {
 	for _, mode := range []string{"mark-refused", "terminal-poison"} {
 		t.Run(mode, func(t *testing.T) {
 			sqliteStore(t, func(t *testing.T, fixture sqliteFixture) {
-				cause := errors.New("nested settlement storage " + mode)
-				ignoredEntered, ignoredAbort, releaseIgnored := make(chan struct{}), make(chan struct{}), make(chan struct{})
+				sentinel := errors.New("nested settlement uncertain " + mode)
+				cause := error(sentinel)
+				if mode == "mark-refused" {
+					cause = reject("nested settlement mark refused")
+				}
+				ignoredEntered, ignoredAbort, ignoredExit := make(chan struct{}), make(chan struct{}), make(chan struct{})
+				releaseIgnored, returnParent := make(chan struct{}), make(chan struct{})
 				bStarted := make(chan struct{})
 				var aID, bID, parentID atomic.Uint64
 
@@ -256,6 +290,7 @@ func TestSourceV170NestedSettlementFailureHasNoFallbackReceipt(t *testing.T) {
 					<-ctx.Done()
 					close(ignoredAbort)
 					<-releaseIgnored
+					close(ignoredExit)
 					return ToolResult{}, ctx.Err()
 				}
 				b := wrapRegistration("b")
@@ -279,6 +314,7 @@ func TestSourceV170NestedSettlementFailureHasNoFallbackReceipt(t *testing.T) {
 					bID.Store(uint64(bHandle.ID()))
 					<-ignoredEntered
 					<-bStarted
+					<-returnParent
 					return ToolResult{Content: "batch"}, nil
 				}
 				registry := NewRegistry()
@@ -301,7 +337,7 @@ func TestSourceV170NestedSettlementFailureHasNoFallbackReceipt(t *testing.T) {
 				})
 				options.Registry = registry
 				harness := openHarness(t, fixture.store, options)
-				cleanupTaskGates(t, releaseIgnored)
+				cleanupTaskGates(t, releaseIgnored, returnParent)
 				selected := installNestedSettlementFault(t, harness, mode, cause)
 				conversation := root(t, harness, ref)
 				if _, err := conversation.Submit(bg, Input{Type: "input", Content: "go"}); err != nil {
@@ -309,8 +345,24 @@ func TestSourceV170NestedSettlementFailureHasNoFallbackReceipt(t *testing.T) {
 				}
 				awaitNestedSettlementSignal(t, ignoredEntered)
 				awaitNestedSettlementSignal(t, bStarted)
+				var parentDone <-chan struct{}
+				harness.session.taskBookkeeping(func() {
+					if invocation := harness.scheduler.invocations[ID(parentID.Load())]; invocation != nil {
+						parentDone = invocation.done
+					}
+				})
+				if parentDone == nil {
+					t.Fatal("parent invocation unavailable while its callback was held")
+				}
+				releaseTaskGate(returnParent)
 				awaitNestedSettlementSignal(t, selected)
 				awaitNestedSettlementSignal(t, ignoredAbort)
+				awaitNestedSettlementSignal(t, parentDone)
+				select {
+				case <-ignoredExit:
+					t.Fatal("ignored child exited before the failure witness")
+				default:
+				}
 				releaseTaskGate(releaseIgnored)
 				ctx, cancel := context.WithTimeout(bg, 3*time.Second)
 				defer cancel()
@@ -321,8 +373,11 @@ func TestSourceV170NestedSettlementFailureHasNoFallbackReceipt(t *testing.T) {
 				if closed.Reason != "failed" {
 					t.Fatal("session did not preserve failure", closed)
 				}
-				if mode == "mark-refused" && !errors.Is(closed.Error, cause) || mode == "terminal-poison" && !errors.Is(closed.Error, ErrPoisoned) {
-					t.Fatalf("first cause = %v; want %v mode", closed.Error, mode)
+				if mode == "mark-refused" && (!errors.Is(closed.Error, cause) || errors.Is(closed.Error, ErrPoisoned)) {
+					t.Fatalf("confirmed refusal lost its first cause or poisoned: %v", closed.Error)
+				}
+				if mode == "terminal-poison" && (!errors.Is(closed.Error, ErrPoisoned) || !errors.Is(closed.Error, sentinel)) {
+					t.Fatalf("uncertain settlement lost poison/original sentinel: %v", closed.Error)
 				}
 				if err := harness.Close(bg); err != nil {
 					t.Fatal(err)
@@ -359,39 +414,68 @@ func TestSourceV170NestedSettlementFailureHasNoFallbackReceipt(t *testing.T) {
 
 type nestedSettlementOrderStorage struct {
 	Storage
-	mu      sync.Mutex
-	order   []string
-	aStored chan struct{}
-	aOnce   sync.Once
+	mu              sync.Mutex
+	order           []string
+	aStored         chan struct{}
+	aOnce           sync.Once
+	receiptMismatch atomic.Bool
 }
 
 func (s *nestedSettlementOrderStorage) Commit(ctx context.Context, batches [][]StorageWrite, receive func(int, uint64)) (CommitResult, error) {
-	result, err := s.Storage.Commit(ctx, batches, receive)
-	if err != nil {
-		return result, err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, batch := range batches {
-		for _, write := range batch {
-			record, ok := recordValue[TaskRecord](write.Value)
-			if !ok || record.Kind != "pi.tool" || record.Input == nil || record.State.Status != "terminal" {
-				continue
-			}
-			switch generationObject(record.Input.Value)["kind"] {
-			case "nested":
-				call := generationObject(record.Input.Value)["call"]
-				name, _ := generationObject(call)["name"].(string)
-				s.order = append(s.order, "nested:"+name)
-				if name == "a" {
+	delivered := 0
+	wrapped := func(index int, seq uint64) {
+		delivered++
+		if index < 0 || index >= len(batches) {
+			s.receiptMismatch.Store(true)
+		} else {
+			for _, label := range nestedSettlementStoredLabels(batches[index]) {
+				s.mu.Lock()
+				s.order = append(s.order, label)
+				s.mu.Unlock()
+				if label == "nested:a:terminal" {
 					s.aOnce.Do(func() { close(s.aStored) })
 				}
+			}
+		}
+		if receive != nil {
+			receive(index, seq)
+		}
+	}
+	result, err := s.Storage.Commit(ctx, batches, wrapped)
+	if result.Stored != delivered {
+		s.receiptMismatch.Store(true)
+	}
+	return result, err
+}
+
+func nestedSettlementStoredLabels(batch []StorageWrite) []string {
+	labels := []string{}
+	for _, write := range batch {
+		if record, ok := recordValue[TaskRecord](write.Value); ok && record.Kind == "pi.tool" && record.Input != nil {
+			switch generationObject(record.Input.Value)["kind"] {
+			case "nested":
+				if record.State.Status == "terminal" {
+					name, _ := generationObject(generationObject(record.Input.Value)["call"])["name"].(string)
+					labels = append(labels, "nested:"+name+":terminal")
+				}
 			case "model":
-				s.order = append(s.order, "model")
+				switch record.State.Status {
+				case "completing":
+					labels = append(labels, "parent:completing")
+				case "terminal":
+					labels = append(labels, "parent:terminal")
+				}
+			}
+		}
+		if entry, ok := recordValue[Entry](write.Value); ok {
+			for _, receipt := range entry.Model {
+				if receipt.Role == goai.RoleToolResult {
+					labels = append(labels, "model:tool-receipt")
+				}
 			}
 		}
 	}
-	return result, nil
+	return labels
 }
 
 func (s *nestedSettlementOrderStorage) receipts() []string {
@@ -442,7 +526,7 @@ func installNestedSettlementFault(t *testing.T, harness *Harness, mode string, c
 				return err
 			}
 		}
-		return errors.New("uncertain " + cause.Error())
+		return cause
 	})
 	return selected
 }
