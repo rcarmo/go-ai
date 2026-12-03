@@ -18,18 +18,41 @@ import (
 	goai "github.com/rcarmo/go-ai"
 )
 
-const pinnedCommit = "fb0fe823539f6d04850f6e34748c01f01f212e1f"
+const (
+	pinnedCommit       = "fb0fe823539f6d04850f6e34748c01f01f212e1f"
+	testedRuntimeBase  = "f34627d6fea857d649c3966d58f8c556a76c1dc1"
+	pinnedSuiteSHA256  = "cc4e4efb31118f4a0c8cf1cf358edc97bd0a0cc70d083d8a0a952414fd120eec"
+	resolvedCrossDraft = "draft7/optional/cross-draft > refs to future drafts are processed as future drafts > missing bar is invalid"
+)
 
-var expectedKnownFailures = map[string]bool{
-	"draft2020-12/vocabulary > schema that uses custom metaschema with with no validation vocabulary > no validation: invalid number, but it still validates": true,
-	"draft2020-12/optional/format-assertion > schema that uses custom metaschema with format-assertion: false > format-assertion: false: invalid string":      true,
-	"draft2020-12/optional/format-assertion > schema that uses custom metaschema with format-assertion: true > format-assertion: true: invalid string":        true,
-	"draft2020-12/optional/cross-draft > refs to historic drafts are processed as historic drafts > first item not a string is valid":                         true,
-	"draft7/optional/cross-draft > refs to future drafts are processed as future drafts > missing bar is invalid":                                             true,
-	"draft7/optional/content > validation of string-encoded content based on media type > an invalid JSON document":                                           true,
-	"draft7/optional/content > validation of binary string-encoding > an invalid base64 string (% is not a valid character)":                                  true,
-	"draft7/optional/content > validation of binary-encoded media type documents > a validly-encoded invalid JSON document":                                   true,
-	"draft7/optional/content > validation of binary-encoded media type documents > an invalid base64 string that is valid JSON":                               true,
+var expectedDispositions = map[string]disposition{
+	"draft2020-12/vocabulary > schema that uses custom metaschema with with no validation vocabulary > no validation: invalid number, but it still validates": {
+		Kind: "inherited_upstream_expected_failure", Official: true, Upstream: false, Go: false,
+	},
+	"draft2020-12/optional/format-assertion > schema that uses custom metaschema with format-assertion: false > format-assertion: false: invalid string": {
+		Kind: "inherited_upstream_expected_failure", Official: false, Upstream: true, Go: true,
+	},
+	"draft2020-12/optional/format-assertion > schema that uses custom metaschema with format-assertion: true > format-assertion: true: invalid string": {
+		Kind: "inherited_upstream_expected_failure", Official: false, Upstream: true, Go: true,
+	},
+	"draft2020-12/optional/cross-draft > refs to historic drafts are processed as historic drafts > first item not a string is valid": {
+		Kind: "inherited_upstream_expected_failure", Official: true, Upstream: false, Go: false,
+	},
+	resolvedCrossDraft: {
+		Kind: "resolved_upstream_expected_failure", Official: false, Upstream: true, Go: false,
+	},
+	"draft7/optional/content > validation of string-encoded content based on media type > an invalid JSON document": {
+		Kind: "inherited_upstream_expected_failure", Official: false, Upstream: true, Go: true,
+	},
+	"draft7/optional/content > validation of binary string-encoding > an invalid base64 string (% is not a valid character)": {
+		Kind: "inherited_upstream_expected_failure", Official: false, Upstream: true, Go: true,
+	},
+	"draft7/optional/content > validation of binary-encoded media type documents > a validly-encoded invalid JSON document": {
+		Kind: "inherited_upstream_expected_failure", Official: false, Upstream: true, Go: true,
+	},
+	"draft7/optional/content > validation of binary-encoded media type documents > an invalid base64 string that is valid JSON": {
+		Kind: "inherited_upstream_expected_failure", Official: false, Upstream: true, Go: true,
+	},
 }
 
 type suiteGroup struct {
@@ -67,6 +90,7 @@ type disposition struct {
 
 type report struct {
 	Pin                         string         `json:"pin"`
+	TestedRuntimeBase           string         `json:"tested_runtime_base"`
 	Root                        string         `json:"root"`
 	SuiteSHA256                 string         `json:"suite_sha256"`
 	InputFiles                  int            `json:"input_files"`
@@ -107,8 +131,11 @@ func main() {
 	if err != nil {
 		fatalf("load resources: %v", err)
 	}
+	if err := verifyPinnedDigest(digest); err != nil {
+		fatalf("verify fixture digest: %v", err)
+	}
 	r := report{
-		Pin: pinnedCommit, Root: *root, SuiteSHA256: digest, InputFiles: len(paths),
+		Pin: pinnedCommit, TestedRuntimeBase: testedRuntimeBase, Root: *root, SuiteSHA256: digest, InputFiles: len(paths),
 		Files: len(files), Resources: len(resources), UnexpectedByKind: map[string]int{},
 		Unexpected: []unexpected{}, ExpectedFailureDispositions: []disposition{},
 	}
@@ -118,7 +145,7 @@ func main() {
 			for _, test := range group.Tests {
 				r.Vectors++
 				id := file.Name + " > " + group.Description + " > " + test.Description
-				known := expectedKnownFailures[id]
+				_, known := expectedDispositions[id]
 				upstream := test.Valid
 				if known {
 					r.KnownFailures++
@@ -190,11 +217,36 @@ func (r *report) unexpected(id, kind string, official, upstream, got bool, detai
 }
 
 func (r report) matchesExpected() bool {
-	return len(r.Unexpected) == 0 &&
-		r.InputFiles == 189 && r.Files == 144 && r.Resources == 45 && r.Vectors == 4213 &&
-		r.KnownFailures == 9 && r.PassedUpstream == 4212 && r.PassedOfficial == 4205 &&
-		r.PassedErrorAgreement == 4213 && r.KnownFailureParity == 8 &&
-		r.InheritedExpectedFailures == 8 && r.ResolvedUpstreamXFailures == 1
+	if len(r.Unexpected) != 0 || r.Pin != pinnedCommit || r.TestedRuntimeBase != testedRuntimeBase ||
+		r.SuiteSHA256 != pinnedSuiteSHA256 || r.InputFiles != 189 || r.Files != 144 ||
+		r.Resources != 45 || r.Vectors != 4213 || r.KnownFailures != 9 ||
+		r.PassedUpstream != 4212 || r.PassedOfficial != 4205 || r.PassedErrorAgreement != 4213 ||
+		r.KnownFailureParity != 8 || r.InheritedExpectedFailures != 8 ||
+		r.ResolvedUpstreamXFailures != 1 || len(r.ExpectedFailureDispositions) != 9 {
+		return false
+	}
+	for _, got := range r.ExpectedFailureDispositions {
+		want, known := expectedDispositions[got.ID]
+		if !known || got.Kind != want.Kind || got.Official != want.Official ||
+			got.Upstream != want.Upstream || got.Go != want.Go {
+			return false
+		}
+	}
+	seen := make(map[string]bool, len(r.ExpectedFailureDispositions))
+	for _, got := range r.ExpectedFailureDispositions {
+		if seen[got.ID] {
+			return false
+		}
+		seen[got.ID] = true
+	}
+	return len(seen) == len(expectedDispositions)
+}
+
+func verifyPinnedDigest(got string) error {
+	if got != pinnedSuiteSHA256 {
+		return fmt.Errorf("computed digest=%s, want %s", got, pinnedSuiteSHA256)
+	}
+	return nil
 }
 
 func loadSuite(root string) ([]suiteFile, error) {
