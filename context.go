@@ -635,6 +635,16 @@ func matchesJSONSchemaType(value interface{}, expectedType string) bool {
 
 func coerceJSONSchemaType(value interface{}, expectedType string) (interface{}, error) {
 	switch expectedType {
+	case "bigint":
+		if number, ok := value.(*big.Int); ok && number != nil {
+			return number, nil
+		}
+		return nil, fmt.Errorf("expected bigint, got %T", value)
+	case "undefined":
+		if _, ok := value.(SchemaUndefined); ok {
+			return value, nil
+		}
+		return nil, fmt.Errorf("expected undefined, got %T", value)
 	case "string":
 		switch v := value.(type) {
 		case string:

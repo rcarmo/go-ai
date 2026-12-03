@@ -136,6 +136,11 @@ func TestSchemaTypeBoxNativeScalarProjection(t *testing.T) {
 		assertSame(t, coerce(t, `{"type":["number","boolean"]}`, undefined), undefined)
 		assertSame(t, coerce(t, `{"type":["number","boolean"]}`, big.NewInt(1)), big.NewInt(1))
 	})
+	t.Run("type arrays continue after no bigint pass-three change", func(t *testing.T) {
+		assertSame(t, coerce(t, `{"type":["bigint","string"]}`, true), "true")
+		assertSame(t, coerce(t, `{"type":["bigint","number"]}`, true), float64(1))
+		assertSame(t, coerce(t, `{"type":["bigint","string"]}`, big.NewInt(1)), big.NewInt(1))
+	})
 	t.Run("boolean", func(t *testing.T) {
 		assertSame(t, coerce(t, `{"type":"boolean"}`, big.NewInt(0)), false)
 		assertSame(t, coerce(t, `{"type":"boolean"}`, big.NewInt(1)), true)

@@ -111,6 +111,8 @@ func TestSchemaEqualityBigIntValues(t *testing.T) {
 		{"equal BigInt values", []any{oneA, oneB}, false},
 		{"BigInt and number remain distinct", []any{oneA, 1}, true},
 		{"nested equal BigInts", []any{[]any{oneA}, []any{oneB}}, false},
+		{"nested BigInt and number remain distinct", []any{map[string]any{"n": oneA}, map[string]any{"n": 1}}, true},
+		{"native-tag text cannot collide", []any{map[string]any{"n": oneA, "u": goai.SchemaUndefined{}}, map[string]any{"n": map[string]any{"$bigint": "1"}, "u": goai.SchemaUndefined{}}}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			valid, err := compiled.Check(tc.items)
@@ -118,6 +120,26 @@ func TestSchemaEqualityBigIntValues(t *testing.T) {
 				t.Fatalf("Check = %t, %v; want %t", valid, err, tc.valid)
 			}
 		})
+	}
+	var deep any = big.NewInt(1)
+	for range 258 {
+		deep = []any{deep}
+	}
+	valid, checkErr := compiled.Check([]any{deep})
+	if checkErr != nil || valid {
+		t.Fatalf("over-depth native unique item: Check = %t, %v; want false", valid, checkErr)
+	}
+
+	// The linear native-key pass must retain the existing 1<<20 value-node
+	// budget rather than consuming it twice for the same structure.
+	large := make([]any, 530000)
+	shared := big.NewInt(1)
+	for i := range large {
+		large[i] = shared
+	}
+	valid, checkErr = compiled.Check([]any{large})
+	if checkErr != nil || !valid {
+		t.Fatalf("bounded native unique item: Check = %t, %v; want true", valid, checkErr)
 	}
 }
 
