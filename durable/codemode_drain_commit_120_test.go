@@ -49,6 +49,24 @@ func TestCodemode120DrainCommitBeforeAcknowledgement(t *testing.T) {
 	}
 }
 
+func TestCodemode120DrainIdentityCompatibility(t *testing.T) {
+	call := CodemodeCall{ID: 2, Name: "leaf", Arguments: JSON{}}
+	journal := codemodeJournalState{FirstIssued: func() *int { n := 2; return &n }(), Issued: []CodemodeCall{{ID: 1}, call}, Deliveries: []CodemodeDelivery{{Seq: 1, Call: call}}}
+	if _, _, err := checkCodemodeDrain(&journal, CodemodeDrain{DeliveryID: 2, Issued: 2}, 2, 1); err != nil {
+		t.Fatal("legacy call-ID drain rejected:", err)
+	}
+	if _, _, err := checkCodemodeDrain(&journal, CodemodeDrain{DeliveryID: 1, Issued: 2}, 2, 1); err == nil {
+		t.Fatal("legacy journal accepted a result-sequence drain")
+	}
+	journal.SequenceDrains = true
+	if _, _, err := checkCodemodeDrain(&journal, CodemodeDrain{DeliveryID: 1, Issued: 2}, 2, 1); err != nil {
+		t.Fatal("v1.7 sequence drain rejected:", err)
+	}
+	if _, _, err := checkCodemodeDrain(&journal, CodemodeDrain{DeliveryID: 2, Issued: 2}, 2, 1); err == nil {
+		t.Fatal("v1.7 journal accepted a legacy call-ID drain")
+	}
+}
+
 func TestCodemode120DrainCommitFailureAndReplayDivergenceFence(t *testing.T) {
 	for _, mode := range []string{"commit", "count", "identity", "observed", "cancel"} {
 		t.Run(mode, func(t *testing.T) {

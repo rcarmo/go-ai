@@ -3,6 +3,7 @@ package durable
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 )
 
 // CodemodeRemote transports one execution with a bidirectional exchange. The
@@ -42,6 +43,13 @@ func (s *RemoteCodemodeSandbox) selectGroupedCodemodeJournal() bool {
 
 func (*RemoteCodemodeSandbox) SupportsParallelCalls() bool         { return true }
 func (*RemoteCodemodeSandbox) SupportsDrainAcknowledgements() bool { return true }
+func (s *RemoteCodemodeSandbox) SupportsSequenceDrains() bool {
+	if s == nil {
+		return false
+	}
+	remote, ok := s.Remote.(CodemodeSandboxSequenceDrains)
+	return ok && remote.SupportsSequenceDrains()
+}
 
 func (s *RemoteCodemodeSandbox) SupportsWorkerArgumentPresence() bool {
 	if s == nil {
@@ -60,6 +68,9 @@ func (s *RemoteCodemodeSandbox) SupportsWorkerDiscovery() bool {
 }
 
 func (s *RemoteCodemodeSandbox) Start(ctx context.Context, code string, start CodemodeStart) (CodemodeExecution, error) {
+	if s != nil && start.Version == 0 && s.SupportsSequenceDrains() {
+		start.SequenceDrains = true
+	}
 	if ctx == nil || s == nil || s.Remote == nil || s.Identity == "" || start.RuntimeIdentity != "" && start.RuntimeIdentity != s.Identity {
 		return nil, reject("invalid remote codemode runtime")
 	}
@@ -86,8 +97,10 @@ func (s *RemoteCodemodeSandbox) Start(ctx context.Context, code string, start Co
 		return nil, err
 	}
 	owned.Store = store
+	e.sequenceDrains = owned.SequenceDrains
 	go func() {
 		defer close(e.done)
+		defer e.finished.Store(true)
 		terminal := false
 		var terminalEvent *CodemodeEvent
 		var exchangeMu sync.Mutex
@@ -209,6 +222,7 @@ func (s *RemoteCodemodeSandbox) Start(ctx context.Context, code string, start Co
 			err = reject("remote execution ended without result")
 		}
 		if err != nil {
+			e.finished.Store(true)
 			// Errors from tearing down a canceled transport are not a new
 			// execution failure. Next observes the recorded cancellation.
 			if linked.Err() != nil {
@@ -219,6 +233,7 @@ func (s *RemoteCodemodeSandbox) Start(ctx context.Context, code string, start Co
 			case <-linked.Done():
 			}
 		} else if terminalEvent != nil {
+			e.finished.Store(true)
 			select {
 			case e.events <- remoteCodemodeEvent{event: *terminalEvent}:
 			case <-linked.Done():
@@ -251,20 +266,22 @@ func (codemodeHostCutoffError) Error() string { return "codemode sandbox closed 
 func (codemodeHostCutoffError) Unwrap() error { return context.Canceled }
 
 type remoteCodemodeExecution struct {
-	ctx          context.Context
-	cancel       context.CancelCauseFunc
-	events       chan remoteCodemodeEvent
-	replies      chan CodemodeRemoteReply
-	done         chan struct{}
-	deliveries   chan CodemodeDelivery
-	mu           sync.Mutex
-	drain        *CodemodeDrain
-	issued       int
-	delivered    int
-	lastDelivery int
-	waiting      map[int]CodemodeCall
-	acknowledged bool
-	terminal     bool
+	ctx            context.Context
+	cancel         context.CancelCauseFunc
+	events         chan remoteCodemodeEvent
+	replies        chan CodemodeRemoteReply
+	done           chan struct{}
+	deliveries     chan CodemodeDelivery
+	mu             sync.Mutex
+	drain          *CodemodeDrain
+	issued         int
+	delivered      int
+	lastDelivery   int
+	sequenceDrains bool
+	waiting        map[int]CodemodeCall
+	acknowledged   bool
+	terminal       bool
+	finished       atomic.Bool
 }
 
 func (e *remoteCodemodeExecution) stopError(ctx context.Context) error {
@@ -284,10 +301,32 @@ func (e *remoteCodemodeExecution) Next(ctx context.Context) (CodemodeEvent, erro
 	select {
 	case received := <-e.events:
 		return received.event, received.err
+	default:
+	}
+	select {
+	case received := <-e.events:
+		return received.event, received.err
 	case <-ctx.Done():
 		return CodemodeEvent{}, ctx.Err()
+	case <-e.done:
+		select {
+		case received := <-e.events:
+			return received.event, received.err
+		default:
+			if e.ctx.Err() != nil {
+				return CodemodeEvent{}, e.stopError(ctx)
+			}
+			return CodemodeEvent{}, reject("codemode execution finished")
+		}
 	case <-e.ctx.Done():
-		return CodemodeEvent{}, e.stopError(ctx)
+		select {
+		case received := <-e.events:
+			return received.event, received.err
+		case <-ctx.Done():
+			return CodemodeEvent{}, ctx.Err()
+		default:
+			return CodemodeEvent{}, e.stopError(ctx)
+		}
 	}
 }
 func (e *remoteCodemodeExecution) AcknowledgeDrain(ctx context.Context, drain CodemodeDrain) error {
@@ -314,6 +353,9 @@ func (e *remoteCodemodeExecution) AcknowledgeDrain(ctx context.Context, drain Co
 	}
 }
 func (e *remoteCodemodeExecution) Deliver(ctx context.Context, delivery CodemodeDelivery) error {
+	if e.finished.Load() {
+		return nil
+	}
 	if ctx == nil {
 		return reject("nil context")
 	}
@@ -327,6 +369,9 @@ func (e *remoteCodemodeExecution) Deliver(ctx context.Context, delivery Codemode
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.finished.Load() {
+		return nil
+	}
 	if e.ctx.Err() != nil {
 		return e.stopError(ctx)
 	}
@@ -338,7 +383,11 @@ func (e *remoteCodemodeExecution) Deliver(ctx context.Context, delivery Codemode
 	case e.deliveries <- owned:
 		delete(e.waiting, call.ID)
 		e.delivered++
-		e.lastDelivery = call.ID
+		if e.sequenceDrains {
+			e.lastDelivery = owned.Seq
+		} else {
+			e.lastDelivery = call.ID
+		}
 		e.acknowledged = false
 		return nil
 	case <-ctx.Done():
@@ -347,6 +396,8 @@ func (e *remoteCodemodeExecution) Deliver(ctx context.Context, delivery Codemode
 		return e.stopError(ctx)
 	}
 }
+func (e *remoteCodemodeExecution) Finished() bool { return e.finished.Load() }
+
 func (e *remoteCodemodeExecution) Close() error {
 	e.cancel(errCodemodeHostCutoff)
 	<-e.done

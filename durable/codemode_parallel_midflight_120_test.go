@@ -19,6 +19,7 @@ type midflightSandbox120 struct {
 }
 
 func (s *midflightSandbox120) RuntimeIdentity() string             { return s.sandbox.RuntimeIdentity() }
+func (s *midflightSandbox120) SupportsSequenceDrains() bool        { return true }
 func (s *midflightSandbox120) SupportsParallelCalls() bool         { return true }
 func (s *midflightSandbox120) SupportsDrainAcknowledgements() bool { return true }
 func (s *midflightSandbox120) Start(ctx context.Context, code string, start CodemodeStart) (CodemodeExecution, error) {
@@ -50,7 +51,7 @@ func (e *midflightExecution120) Next(ctx context.Context) (CodemodeEvent, error)
 	if err == nil && !e.first && e.sandbox.driftMode == "count" && event.Drain != nil && event.Drain.DeliveryID == 0 {
 		event.Drain.Issued++
 	}
-	if err == nil && e.first && !e.sandbox.acknowledgedCrash && event.Drain != nil && event.Drain.DeliveryID == 2 {
+	if err == nil && e.first && !e.sandbox.acknowledgedCrash && event.Drain != nil && event.Drain.DeliveryID == 1 {
 		close(e.sandbox.ready)
 		<-ctx.Done()
 		return CodemodeEvent{}, ctx.Err()
@@ -59,12 +60,12 @@ func (e *midflightExecution120) Next(ctx context.Context) (CodemodeEvent, error)
 }
 func (e *midflightExecution120) AcknowledgeDrain(ctx context.Context, drain CodemodeDrain) error {
 	err := e.CodemodeExecution.(CodemodeDrainExecution).AcknowledgeDrain(ctx, drain)
-	if err == nil && e.first && e.sandbox.acknowledgedCrash && drain.DeliveryID == 2 {
+	if err == nil && e.first && e.sandbox.acknowledgedCrash && drain.DeliveryID == 1 {
 		close(e.sandbox.ready)
 		<-ctx.Done()
 		return ctx.Err()
 	}
-	if err == nil && !e.first && drain.DeliveryID == 2 {
+	if err == nil && !e.first && drain.DeliveryID == 1 {
 		close(e.sandbox.release)
 	}
 	return err

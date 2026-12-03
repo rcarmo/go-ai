@@ -50,6 +50,8 @@ type quickjsExecution struct {
 	ctx            context.Context
 	cancel         context.CancelFunc
 	events         chan CodemodeEvent
+	terminal       chan CodemodeResult
+	finished       atomic.Bool
 	deliveries     chan CodemodeDelivery
 	done           chan struct{}
 	pending        atomic.Bool
@@ -59,6 +61,8 @@ type quickjsExecution struct {
 	drain          *CodemodeDrain
 	delivered      int
 	deliveryActive bool
+	activeDelivery int
+	during         CodemodeWorkerDuring
 	waiting        map[int]CodemodeCall
 	responses      map[int]chan CodemodeDelivery
 	usedDeliveries map[int]bool
@@ -82,7 +86,7 @@ func (s *QuickJSSandbox) Start(ctx context.Context, code string, start CodemodeS
 	// Version zero is a direct standalone call rather than a saved start.
 	allowOmittedToolArgs := start.Version == 0 || start.InlineOmittedToolArguments
 	linked, cancel := context.WithCancel(ctx)
-	execution := &quickjsExecution{ctx: linked, cancel: cancel, events: make(chan CodemodeEvent, 1), deliveries: make(chan CodemodeDelivery), done: make(chan struct{})}
+	execution := &quickjsExecution{ctx: linked, cancel: cancel, events: make(chan CodemodeEvent, 1), terminal: make(chan CodemodeResult, 1), deliveries: make(chan CodemodeDelivery), done: make(chan struct{})}
 	var clock atomic.Int64
 	clock.Store(start.StartedAt)
 	memoryLimit := start.MemoryLimitBytes
@@ -95,49 +99,69 @@ func (s *QuickJSSandbox) Start(ctx context.Context, code string, start CodemodeS
 	}
 	opts := quickjs.Options{AcquireWorker: s.AcquireWorker, OnWorkerStarted: s.OnWorkerStarted, InterruptBudget: start.InterruptBudget, SerialCalls: !start.ParallelCalls, Clock: clock.Load, StartedAt: start.StartedAt, Seed: start.Seed, MemoryLimitBytes: memoryLimit, Store: map[string]json.RawMessage{}}
 	var published chan struct{}
+	execution.usedDeliveries = map[int]bool{}
 	if start.ParallelCalls {
-		execution.usedDeliveries = map[int]bool{}
 		execution.queued = map[int]queuedCodemodeDelivery{}
 	}
 	if start.DrainAcknowledgements {
 		published = make(chan struct{}, 1)
 		execution.drainAck = make(chan struct{})
 	}
-	if start.ParallelCalls || start.DrainAcknowledgements {
-		observed := 0
-		opts.OnDrain = func(ctx context.Context, id, issued int) error {
-			if start.ParallelCalls {
-				execution.advanceQueuedDelivery(id != 0)
+	observed := 0
+	sequenceDrains := start.SequenceDrains || start.Version == 0
+	opts.OnTerminalPosition = func(id, issued int) {
+		duringID := id
+		execution.deliveryMu.Lock()
+		if start.ParallelCalls && id != 0 && execution.deliveryActive {
+			duringID = execution.activeDelivery
+			execution.deliveryActive = false
+			execution.delivered++
+			execution.activeDelivery = 0
+		}
+		execution.during = CodemodeWorkerDuring{Seq: duringID, Issued: issued}
+		execution.deliveryMu.Unlock()
+	}
+	opts.OnDrain = func(ctx context.Context, id, issued int, final bool) error {
+		deliveryID := id
+		duringID := id
+		execution.deliveryMu.Lock()
+		if start.ParallelCalls && id != 0 {
+			sequence := execution.advanceQueuedDeliveryLocked()
+			duringID = sequence
+			if sequenceDrains {
+				deliveryID = sequence
 			}
-			if !start.DrainAcknowledgements {
-				return nil
-			}
-			for !start.ParallelCalls && observed < issued {
-				select {
-				case <-published:
-					observed++
-				case <-ctx.Done():
-					return ctx.Err()
-				}
-			}
-			drain := CodemodeDrain{DeliveryID: id, Issued: issued}
-			execution.deliveryMu.Lock()
-			execution.drainAck = make(chan struct{})
-			execution.drain = &drain
-			ack := execution.drainAck
-			execution.deliveryMu.Unlock()
-			eventDrain := drain
+		} else if start.ParallelCalls {
+			execution.releaseQueuedDeliveryLocked()
+		}
+		execution.during = CodemodeWorkerDuring{Seq: duringID, Issued: issued}
+		execution.deliveryMu.Unlock()
+		if !start.DrainAcknowledgements {
+			return nil
+		}
+		for !start.ParallelCalls && observed < issued {
 			select {
-			case execution.events <- CodemodeEvent{Drain: &eventDrain}:
+			case <-published:
+				observed++
 			case <-ctx.Done():
 				return ctx.Err()
 			}
-			select {
-			case <-ack:
-				return nil
-			case <-ctx.Done():
-				return ctx.Err()
-			}
+		}
+		drain := CodemodeDrain{DeliveryID: deliveryID, Issued: issued, Final: final}
+		execution.deliveryMu.Lock()
+		execution.drainAck = make(chan struct{})
+		execution.drain = &drain
+		ack := execution.drainAck
+		execution.deliveryMu.Unlock()
+		eventDrain := drain
+		if err := execution.publish(ctx, CodemodeEvent{Drain: &eventDrain}); err != nil {
+			return err
+		}
+		select {
+		case <-ack:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
 		}
 	}
 	for key, value := range start.Store {
@@ -172,10 +196,8 @@ func (s *QuickJSSandbox) Start(ctx context.Context, code string, start CodemodeS
 			execution.deliveryMu.Lock()
 			execution.awaiting = &expected
 			execution.deliveryMu.Unlock()
-			select {
-			case execution.events <- CodemodeEvent{Call: &call}:
-			case <-ctx.Done():
-				return nil, ctx.Err()
+			if err := execution.publish(ctx, CodemodeEvent{Call: &call}); err != nil {
+				return nil, err
 			}
 			if published != nil && !start.ParallelCalls {
 				select {
@@ -228,10 +250,8 @@ func (s *QuickJSSandbox) Start(ctx context.Context, code string, start CodemodeS
 			execution.waiting[id] = expected
 			execution.responses[id] = response
 			execution.deliveryMu.Unlock()
-			select {
-			case execution.events <- CodemodeEvent{Call: &call}:
-			case <-ctx.Done():
-				return nil, ctx.Err()
+			if err := execution.publish(ctx, CodemodeEvent{Call: &call}); err != nil {
+				return nil, err
 			}
 			if published != nil && !start.ParallelCalls {
 				select {
@@ -289,6 +309,13 @@ func (s *QuickJSSandbox) Start(ctx context.Context, code string, start CodemodeS
 		if result.Error != nil {
 			out.Error = result.Error.Error()
 		}
+		for _, call := range result.Calls {
+			out.Calls = append(out.Calls, CodemodeCallStatus{Name: call.Name, Status: call.Status})
+		}
+		execution.deliveryMu.Lock()
+		during := execution.during
+		out.During = &during
+		execution.deliveryMu.Unlock()
 		out.StoreDeletes = append([]string(nil), result.StoreWrites.Delete...)
 		if result.Value != nil {
 			out.HasValue = true
@@ -308,24 +335,89 @@ func (s *QuickJSSandbox) Start(ctx context.Context, code string, start CodemodeS
 			out.Value = nil
 			out.HasValue = false
 		}
-		select {
-		case execution.events <- CodemodeEvent{Result: &out}:
-		case <-linked.Done():
-		}
+		execution.finished.Store(true)
+		execution.terminal <- out
 	}()
 	return execution, nil
 }
-func (e *quickjsExecution) Next(ctx context.Context) (CodemodeEvent, error) {
+func (e *quickjsExecution) publish(ctx context.Context, event CodemodeEvent) error {
+	if e.finished.Load() {
+		return reject("codemode execution finished")
+	}
+	select {
+	case e.events <- event:
+		return nil
+	case <-e.done:
+		return reject("codemode execution finished")
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (e *quickjsExecution) resultAfterQueuedEvents(result CodemodeResult) CodemodeEvent {
 	select {
 	case event := <-e.events:
-		return event, nil
-	case <-ctx.Done():
-		return CodemodeEvent{}, ctx.Err()
-	case <-e.ctx.Done():
-		return CodemodeEvent{}, e.ctx.Err()
+		// Result is a separate channel only so an already-cancelled execution
+		// can still publish it. Requeue it behind any older event.
+		e.terminal <- result
+		return event
+	default:
+		return CodemodeEvent{Result: &result}
+	}
+}
+
+func (e *quickjsExecution) Next(ctx context.Context) (CodemodeEvent, error) {
+	if ctx == nil {
+		return CodemodeEvent{}, reject("nil execution context")
+	}
+	for {
+		// Result publication is terminal, but older Call/Drain events always
+		// precede it even when both channels are readable.
+		select {
+		case event := <-e.events:
+			return event, nil
+		default:
+		}
+		select {
+		case event := <-e.events:
+			return event, nil
+		case result := <-e.terminal:
+			return e.resultAfterQueuedEvents(result), nil
+		case <-e.done:
+			select {
+			case result := <-e.terminal:
+				return e.resultAfterQueuedEvents(result), nil
+			default:
+				return CodemodeEvent{}, reject("codemode execution finished")
+			}
+		case <-ctx.Done():
+			return CodemodeEvent{}, ctx.Err()
+		case <-e.ctx.Done():
+			// Do not wait unboundedly for startup/admission hooks held by a host.
+			// The caller's Next context remains authoritative while the execution
+			// is cancelling; a published terminal result still wins if available.
+			select {
+			case event := <-e.events:
+				return event, nil
+			case result := <-e.terminal:
+				return e.resultAfterQueuedEvents(result), nil
+			case <-e.done:
+				select {
+				case result := <-e.terminal:
+					return e.resultAfterQueuedEvents(result), nil
+				default:
+					return CodemodeEvent{}, e.ctx.Err()
+				}
+			case <-ctx.Done():
+				return CodemodeEvent{}, ctx.Err()
+			}
+		}
 	}
 }
 func (e *quickjsExecution) Deliver(ctx context.Context, delivery CodemodeDelivery) error {
+	if e.finished.Load() {
+		return nil
+	}
 	if ctx == nil {
 		return reject("nil delivery context")
 	}
@@ -349,10 +441,8 @@ func (e *quickjsExecution) Deliver(ctx context.Context, delivery CodemodeDeliver
 	// guest clock simply does not rewind. Only unsafe integers are rejected.
 	e.deliveryMu.Lock()
 	defer e.deliveryMu.Unlock()
-	select {
-	case <-e.done:
+	if e.finished.Load() {
 		return nil
-	default:
 	}
 	if e.drainAck != nil {
 		select {
@@ -375,12 +465,13 @@ func (e *quickjsExecution) Deliver(ctx context.Context, delivery CodemodeDeliver
 		return nil
 	}
 	call := e.awaiting
-	if call == nil || delivery.Seq != call.ID || delivery.Call.ID != call.ID || delivery.Call.Name != call.Name || delivery.Call.Global != call.Global || !codemodeArgumentModeCompatible(delivery.Call, *call) || !equalJSONValue(delivery.Call.Arguments, call.Arguments) || uint64(delivery.Now) > MaxID || delivery.Properties != nil && delivery.Error == "" || !delivery.HasValue && delivery.Value != nil || delivery.Error != "" && (delivery.HasValue || delivery.Value != nil) {
+	if call == nil || e.usedDeliveries[delivery.Seq] || delivery.Seq != call.ID || delivery.Call.ID != call.ID || delivery.Call.Name != call.Name || delivery.Call.Global != call.Global || !codemodeArgumentModeCompatible(delivery.Call, *call) || !equalJSONValue(delivery.Call.Arguments, call.Arguments) || uint64(delivery.Now) > MaxID || delivery.Properties != nil && delivery.Error == "" || !delivery.HasValue && delivery.Value != nil || delivery.Error != "" && (delivery.HasValue || delivery.Value != nil) {
 		return reject("invalid QuickJS delivery")
 	}
 	select {
 	case e.deliveries <- delivery:
 		e.awaiting = nil
+		e.usedDeliveries[delivery.Seq] = true
 		if e.drainAck != nil {
 			e.drainAck = make(chan struct{})
 		}
@@ -395,14 +486,15 @@ func (e *quickjsExecution) Deliver(ctx context.Context, delivery CodemodeDeliver
 		return e.ctx.Err()
 	}
 }
-func (e *quickjsExecution) advanceQueuedDelivery(completed bool) {
-	e.deliveryMu.Lock()
-	if completed && e.deliveryActive {
+func (e *quickjsExecution) advanceQueuedDeliveryLocked() int {
+	completed := e.activeDelivery
+	if e.deliveryActive {
 		e.deliveryActive = false
 		e.delivered++
 	}
+	e.activeDelivery = 0
 	e.releaseQueuedDeliveryLocked()
-	e.deliveryMu.Unlock()
+	return completed
 }
 
 func (e *quickjsExecution) releaseQueuedDeliveryLocked() {
@@ -415,8 +507,11 @@ func (e *quickjsExecution) releaseQueuedDeliveryLocked() {
 	}
 	delete(e.queued, e.delivered+1)
 	e.deliveryActive = true
+	e.activeDelivery = queued.delivery.Seq
 	queued.response <- queued.delivery
 }
+
+func (e *quickjsExecution) Finished() bool { return e.finished.Load() }
 
 func (e *quickjsExecution) Close() error { e.cancel(); <-e.done; return nil }
 
@@ -466,5 +561,6 @@ func (e *quickjsExecution) AcknowledgeDrain(ctx context.Context, drain CodemodeD
 func (s *QuickJSSandbox) SupportsDrainAcknowledgements() bool {
 	return s.AcknowledgeDrains || s.ParallelCalls
 }
+func (*QuickJSSandbox) SupportsSequenceDrains() bool { return true }
 
 func (s *QuickJSSandbox) SupportsParallelCalls() bool { return s.ParallelCalls }

@@ -94,6 +94,8 @@ type CodemodeWorkerRemote struct {
 	Fingerprint string
 }
 
+func (*CodemodeWorkerRemote) SupportsSequenceDrains() bool { return true }
+
 // SupportsWorkerArgumentPresence advertises the decoder for new runs only.
 // Execute honours the recorded start flag even when called during replay.
 func (*CodemodeWorkerRemote) SupportsWorkerArgumentPresence() bool { return true }
@@ -192,6 +194,7 @@ func (r *CodemodeWorkerRemote) Execute(ctx context.Context, code string, start C
 	}()
 	defer func() { cancel(); <-joined }()
 	drain := func(ctx context.Context, seq, count int, final bool) error {
+		sequenceDrains := start.SequenceDrains
 		if seq == lastDrain {
 			if count != lastIssued {
 				return reject("worker drain changed issued count")
@@ -205,7 +208,11 @@ func (r *CodemodeWorkerRemote) Execute(ctx context.Context, code string, start C
 		if !ok {
 			return reject("worker drain before delivery")
 		}
-		d := CodemodeDrain{DeliveryID: callID, Issued: count, Final: final}
+		deliveryID := callID
+		if sequenceDrains {
+			deliveryID = seq
+		}
+		d := CodemodeDrain{DeliveryID: deliveryID, Issued: count, Final: final}
 		reply, err := exchange(ctx, CodemodeEvent{Drain: &d})
 		if err != nil {
 			return err
@@ -345,6 +352,13 @@ func (r *CodemodeWorkerRemote) Execute(ctx context.Context, code string, start C
 					break
 				}
 				result := CodemodeResult{Images: images, WallMs: time.Since(began).Milliseconds()}
+				if message.During != nil {
+					during := *message.During
+					result.During = &during
+				}
+				for _, call := range calls {
+					result.Calls = append(result.Calls, CodemodeCallStatus{Name: call.Name, Status: call.Status})
+				}
 				if message.OK {
 					err = drain(callCtx, message.During.Seq, message.During.Issued, true)
 					if err != nil {

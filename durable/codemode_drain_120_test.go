@@ -59,7 +59,7 @@ func TestCodemode120QuickJSDrainAdmission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if event.Drain == nil || *event.Drain != (CodemodeDrain{DeliveryID: 1, Issued: 1}) {
+	if event.Drain == nil || *event.Drain != (CodemodeDrain{DeliveryID: 1, Issued: 1, Final: true}) {
 		t.Fatal(event)
 	}
 	if err := ack.AcknowledgeDrain(ctx, *event.Drain); err != nil {

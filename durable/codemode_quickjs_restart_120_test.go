@@ -19,6 +19,7 @@ func (s *restartQuickJS120) RuntimeIdentity() string { return s.sandbox.RuntimeI
 func (s *restartQuickJS120) SupportsDrainAcknowledgements() bool {
 	return s.sandbox.SupportsDrainAcknowledgements()
 }
+func (s *restartQuickJS120) SupportsSequenceDrains() bool { return true }
 func (s *restartQuickJS120) Start(ctx context.Context, code string, start CodemodeStart) (CodemodeExecution, error) {
 	vm, err := s.sandbox.Start(ctx, code, start)
 	if err != nil {

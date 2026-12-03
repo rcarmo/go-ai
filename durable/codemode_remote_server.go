@@ -13,6 +13,14 @@ type CodemodeRemoteServer struct {
 	MaxMemoryLimitBytes int
 }
 
+func (s *CodemodeRemoteServer) SupportsSequenceDrains() bool {
+	if s == nil {
+		return false
+	}
+	sandbox, ok := s.Sandbox.(CodemodeSandboxSequenceDrains)
+	return ok && sandbox.SupportsSequenceDrains()
+}
+
 func (s *CodemodeRemoteServer) Execute(ctx context.Context, code string, start CodemodeStart, exchange func(context.Context, CodemodeEvent) (CodemodeRemoteReply, error), receive func(context.Context) (CodemodeDelivery, error)) error {
 	if ctx == nil || s == nil || s.Sandbox == nil || exchange == nil || receive == nil {
 		return reject("invalid remote sandbox server")

@@ -26,7 +26,7 @@ func TestQuickJS120DrainAcknowledgesIssuedCounts(t *testing.T) {
 			return nil, ctx.Err()
 		}
 	}
-	result := engine.Execute(context.Background(), `const a=tools.first({}).then(()=>tools.third({}));const b=host.second({});await Promise.all([a,b]);return "done";`, Options{Timeout: 5 * time.Second, OrderedSettlements: true, Tools: []Tool{{Name: "first", Execute: callback}, {Name: "third", Execute: callback}}, Globals: []Global{{Name: "host.second", Execute: callback}}, OnDrain: func(ctx context.Context, id, issued int) error {
+	result := engine.Execute(context.Background(), `const a=tools.first({}).then(()=>tools.third({}));const b=host.second({});await Promise.all([a,b]);return "done";`, Options{Timeout: 5 * time.Second, OrderedSettlements: true, Tools: []Tool{{Name: "first", Execute: callback}, {Name: "third", Execute: callback}}, Globals: []Global{{Name: "host.second", Execute: callback}}, OnDrain: func(ctx context.Context, id, issued int, _ bool) error {
 		acknowledged = append(acknowledged, [2]int{id, issued})
 		if id == 0 {
 			close(initial)
@@ -58,7 +58,7 @@ func TestQuickJS120DrainFailureStopsContinuationAndJoins(t *testing.T) {
 	}}, {Name: "effect", Execute: func(context.Context, json.RawMessage) (json.RawMessage, error) {
 		effects.Add(1)
 		return json.RawMessage(`null`), nil
-	}}}, OnDrain: func(ctx context.Context, id, issued int) error {
+	}}}, OnDrain: func(ctx context.Context, id, issued int, _ bool) error {
 		if id != 0 || issued != 1 {
 			return errors.New("unexpected count")
 		}
@@ -90,7 +90,11 @@ func TestQuickJS120DrainCancellation(t *testing.T) {
 	entered := make(chan struct{})
 	results := make(chan Result, 1)
 	go func() {
-		results <- engine.Execute(ctx, `store("uncommitted",true);return "done";`, Options{Timeout: 5 * time.Second, OnDrain: func(ctx context.Context, id, issued int) error { close(entered); <-ctx.Done(); return ctx.Err() }})
+		results <- engine.Execute(ctx, `store("uncommitted",true);return "done";`, Options{Timeout: 5 * time.Second, OnDrain: func(ctx context.Context, id, issued int, _ bool) error {
+			close(entered)
+			<-ctx.Done()
+			return ctx.Err()
+		}})
 	}()
 	select {
 	case <-entered:

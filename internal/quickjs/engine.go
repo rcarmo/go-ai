@@ -88,10 +88,14 @@ type Options struct {
 	MaxCalls           int  // zero uses 100000; positive values may lower that ceiling
 	OrderedSettlements bool // apply callback results in issue order, not completion order
 	// OnDrain runs on the VM thread after initial execution (deliveryID 0)
-	// and after each settled delivery. issued is the cumulative call count.
+	// and after each settled delivery. issued is the cumulative call count;
+	// final identifies termination immediately after this drain.
 	// It may block for host acknowledgement; it must honour ctx cancellation.
 	// Callback execution has already started: hosts must gate effects themselves.
-	OnDrain func(ctx context.Context, deliveryID, issued int) error
+	OnDrain func(ctx context.Context, deliveryID, issued int, final bool) error
+	// OnTerminalPosition records the last callback for fatal/script-error
+	// termination without certifying a persistable drain.
+	OnTerminalPosition func(deliveryID, issued int)
 	// PrepareCall publishes calls synchronously in guest issue order. The
 	// returned callback waits asynchronously for host delivery.
 	PrepareCall     func(context.Context, int, bool, string, json.RawMessage) (func(context.Context) (json.RawMessage, error), error)
@@ -497,12 +501,16 @@ func (e *Engine) execute(ctx context.Context, code string, opts Options, strictT
 	}
 	acknowledge := func(deliveryID int) error {
 		// Fatal/script-error termination may include rejected bridge calls
-		// which never launched callbacks. No admission drain can be certified.
+		// which never launched callbacks. Record the VM position for the public
+		// result but certify no admission drain for an uncommitted failure.
 		if v.done && v.result.Error != nil {
+			if opts.OnTerminalPosition != nil {
+				opts.OnTerminalPosition(deliveryID, v.issuedCalls)
+			}
 			return nil
 		}
 		if opts.OnDrain != nil {
-			return opts.OnDrain(runCtx, deliveryID, v.issuedCalls)
+			return opts.OnDrain(runCtx, deliveryID, v.issuedCalls, v.done && v.result.Error == nil)
 		}
 		return nil
 	}
@@ -917,15 +925,19 @@ func (v *vm) setup(ctx context.Context, opts Options) error {
 	for k, raw := range opts.Store {
 		store[k] = string(raw)
 	}
-	// Remove nondeterministic GC-observation capabilities before freezing.
-	seedHandle, exc, err := v.eval(ctx, `delete globalThis.WeakRef;delete globalThis.FinalizationRegistry;`, "codemode-intrinsics.js")
-	if err != nil {
-		return err
+	// Deterministic starts hide GC-observation capabilities. Ordinary execute
+	// retains the host VM intrinsics, exactly as pi-codemode's nondeterministic
+	// execution path does.
+	if v.deterministic {
+		seedHandle, exc, err := v.eval(ctx, `delete globalThis.WeakRef;delete globalThis.FinalizationRegistry;`, "codemode-intrinsics.js")
+		if err != nil {
+			return err
+		}
+		if exc != nil {
+			return exc
+		}
+		v.free(seedHandle)
 	}
-	if exc != nil {
-		return exc
-	}
-	v.free(seedHandle)
 	toolsJSON, _ := json.Marshal(tools)
 	globalsJSON, _ := json.Marshal(globals)
 	storeJSON, _ := json.Marshal(store)
