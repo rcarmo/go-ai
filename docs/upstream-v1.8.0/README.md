@@ -36,4 +36,12 @@ The [catalog counts](catalog-counts.json) also record both provider manifest fin
 
 The selected pinned tests ran under Node 26.13.0 and Vitest 4.1.12 with only loopback networking. The Codemode shadowing selection passed 12 tests (four declarations across three backends; 156 other cases filtered). AI `overflow.test.ts` and `retry.test.ts` passed all 120 tests. Oracle dependencies came from the pinned npm lock, with install scripts disabled and explicit Schema, Telemetry and Codemode builds.
 
-Native comparisons and fixes are recorded separately. Release acceptance remains open. The largest unverified changes are Durable's storage, scheduling, and harness contracts; OpenRouter chat image routing; provider and OAuth wire changes; and the Go catalog delta. No live credentials, alternate engines, hosted CI, or release jobs were used.
+The [first runtime batch](first-runtime-batch.md) adds the upstream-to-Go crosswalk and results. Its originals passed 245 cases overall, and the full shuffled Go suite, vet and Staticcheck passed on `7800d675`. The Go catalogs remain unchanged.
+
+## Open release gaps
+
+- **SQLite v3:** the Go source-layout writer still uses schema v2 and JSON-encoded indexed strings. Upstream now stores task and document kinds, request IDs, and document keys as plain text. The next packet must test prefixed and default v2 migrations, untouched record JSON and counters, invalid NUL/lone-surrogate rollback, escaped-backslash keys, and read-only legacy projection. Preserve SQLite FULL durability and historical frame-only files. See pinned `packages/durable/test/sqlite-migrations.test.ts:137–222`.
+- **Durable runtime:** schema-less Codemode truncation warnings must reach the model outside the guest value, stay bounded in call order, and survive replay. The new image behaviour, view lifetime, and filesystem flush contracts also need native verification.
+- **AI:** OpenRouter chat image routing and the remaining changed provider tests are open. Published catalog differences are inventoried; the Go records have not been regenerated.
+
+Live credentials, alternate engines, hosted CI, and release gates were not run.

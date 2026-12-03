@@ -2,7 +2,7 @@
 
 ## Active pi v1.8.0 audit
 
-The active target is official pi v1.8.0, `867444aa64f64a5dd69efe74a620530fa5fd37ea`. The [v1.8.0 verification log](docs/upstream-v1.8.0/README.md) records package fingerprints, 2,314 changed paths, 329 pinned test files, and the complete published catalog delta against v1.7.0. Full v1.8.0 acceptance is open.
+The active target is official pi v1.8.0, `867444aa64f64a5dd69efe74a620530fa5fd37ea`. The [v1.8.0 verification log](docs/upstream-v1.8.0/README.md) records package fingerprints, 2,314 changed paths, 329 pinned test files, and the complete published catalog delta against v1.7.0. The [first runtime batch](docs/upstream-v1.8.0/first-runtime-batch.md) passed 245 pinned originals and the full offline Go suite, vet, and Staticcheck at `7800d67503b357d499b7747a9861c58aa64328d7`. SQLite v3 migration and the other open v1.8.0 contracts remain unverified. Full v1.8.0 acceptance is open.
 
 ## Historical v1.7.0 evidence
 
