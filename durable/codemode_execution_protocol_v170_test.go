@@ -150,8 +150,66 @@ func TestCodemodeV170RemoteFinishedWaitsForTransportReturn(t *testing.T) {
 			if !state.Finished() {
 				t.Fatal("finished remained false after transport terminal publication")
 			}
+			started := time.Now()
 			if _, err := vm.Next(ctx); err == nil {
 				t.Fatal("Next accepted a stale event after terminal completion")
+			} else if errors.Is(err, context.DeadlineExceeded) || time.Since(started) > 100*time.Millisecond {
+				t.Fatal("healthy duplicate Next waited for deadline:", err)
+			}
+		})
+	}
+}
+
+type cancelJoinRemoteV170 struct {
+	cancelled chan struct{}
+	release   chan struct{}
+	joined    chan struct{}
+}
+
+func (r cancelJoinRemoteV170) Execute(ctx context.Context, _ string, _ CodemodeStart, _ func(context.Context, CodemodeEvent) (CodemodeRemoteReply, error), _ func(context.Context) (CodemodeDelivery, error)) error {
+	<-ctx.Done()
+	close(r.cancelled)
+	<-r.release
+	close(r.joined)
+	return ctx.Err()
+}
+
+func TestCodemodeV170RemoteNextPreservesJoinedCancelCause(t *testing.T) {
+	for _, hostClose := range []bool{false, true} {
+		name := "caller-cancel"
+		if hostClose {
+			name = "host-close"
+		}
+		t.Run(name, func(t *testing.T) {
+			remote := cancelJoinRemoteV170{cancelled: make(chan struct{}), release: make(chan struct{}), joined: make(chan struct{})}
+			sandbox := &RemoteCodemodeSandbox{Remote: remote, Identity: "cancel-join-v170"}
+			parent, cancel := context.WithCancel(context.Background())
+			vm, err := sandbox.Start(parent, "", CodemodeStart{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer vm.Close()
+			if hostClose {
+				closed := make(chan error, 1)
+				go func() { closed <- vm.Close() }()
+				<-remote.cancelled
+				close(remote.release)
+				<-remote.joined
+				if err := <-closed; err != nil {
+					t.Fatal(err)
+				}
+				if _, err := vm.Next(context.Background()); !errors.Is(err, errCodemodeHostCutoff) {
+					t.Fatalf("host close cause=%v", err)
+				}
+				cancel()
+				return
+			}
+			cancel()
+			<-remote.cancelled
+			close(remote.release)
+			<-remote.joined
+			if _, err := vm.Next(context.Background()); !errors.Is(err, context.Canceled) {
+				t.Fatalf("caller cancellation cause=%v", err)
 			}
 		})
 	}

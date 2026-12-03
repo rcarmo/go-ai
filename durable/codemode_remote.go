@@ -313,6 +313,9 @@ func (e *remoteCodemodeExecution) Next(ctx context.Context) (CodemodeEvent, erro
 		case received := <-e.events:
 			return received.event, received.err
 		default:
+			if e.ctx.Err() != nil {
+				return CodemodeEvent{}, e.stopError(ctx)
+			}
 			return CodemodeEvent{}, reject("codemode execution finished")
 		}
 	case <-e.ctx.Done():
