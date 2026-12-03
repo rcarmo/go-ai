@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"math"
 	"math/big"
+	"strconv"
 	"strings"
 )
 
@@ -50,11 +51,11 @@ func schemaNumericBoundFailure(value interface{}, schema map[string]interface{})
 		return "", ""
 	}
 	for _, keyword := range []string{"minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"} {
-		bound, ok := schema[keyword].(float64)
-		if !ok {
+		bound, ok := schema[keyword]
+		if !ok || !schemaNumericBound(bound) {
 			continue // Upstream ignores boolean draft-04 exclusive bounds.
 		}
-		comparison, finite := compareSchemaNumber(value, bound)
+		comparison, finite := compareSchemaNumberBound(value, bound)
 		if !finite {
 			return keyword, "expected number"
 		}
@@ -70,10 +71,111 @@ func schemaNumericBoundFailure(value interface{}, schema map[string]interface{})
 			operator = "<"
 		}
 		if operator != "" {
-			return keyword, "expected " + operator + " " + SafeJSONStringify(bound)
+			return keyword, "expected " + operator + " " + schemaNumericBoundString(bound)
 		}
 	}
 	return "", ""
+}
+
+func schemaNumericBound(value any) bool {
+	switch value.(type) {
+	case float64, int, int64, json.Number, *big.Int:
+		return true
+	default:
+		return false
+	}
+}
+
+func schemaNumericBoundString(bound any) string {
+	switch bound := bound.(type) {
+	case *big.Int:
+		if bound != nil {
+			return bound.String()
+		}
+	case int:
+		return strconv.Itoa(bound)
+	case int64:
+		return strconv.FormatInt(bound, 10)
+	case json.Number:
+		if text, err := schemaDecimalString(bound); err == nil {
+			return text
+		}
+	case float64:
+		return SafeJSONStringify(bound)
+	}
+	return "invalid"
+}
+
+func compareSchemaNumberBound(value any, bound any) (int, bool) {
+	switch bound := bound.(type) {
+	case float64:
+		return compareSchemaNumber(value, bound)
+	case int:
+		return compareSchemaNativeBound(value, int64(bound))
+	case int64:
+		return compareSchemaNativeBound(value, bound)
+	case json.Number:
+		return compareSchemaNativeBound(value, bound)
+	case *big.Int:
+		if bound == nil {
+			return 0, false
+		}
+		return compareSchemaNativeBound(value, bound)
+	default:
+		return 0, false
+	}
+}
+
+func compareSchemaNativeBound(value, bound any) (int, bool) {
+	number, ok := schemaNumericRat(value)
+	if !ok {
+		return 0, false
+	}
+	limit, ok := schemaNumericRat(bound)
+	if !ok {
+		return 0, false
+	}
+	return number.Cmp(limit), true
+}
+
+func schemaNumericRat(value any) (*big.Rat, bool) {
+	switch value := value.(type) {
+	case int:
+		return new(big.Rat).SetInt64(int64(value)), true
+	case int64:
+		return new(big.Rat).SetInt64(value), true
+	case *big.Int:
+		if value == nil {
+			return nil, false
+		}
+		return new(big.Rat).SetInt(value), true
+	case float64:
+		if math.IsNaN(value) || math.IsInf(value, 0) {
+			return nil, false
+		}
+		return new(big.Rat).SetFloat64(value), true
+	case json.Number:
+		if len(value) > 4096 {
+			return nil, false
+		}
+		text, err := schemaDecimalString(value)
+		if err != nil {
+			return nil, false
+		}
+		if marker := strings.IndexAny(text, "eE"); marker >= 0 {
+			exponent, err := strconv.ParseInt(text[marker+1:], 10, 32)
+			if err != nil {
+				return nil, false
+			}
+			if exponent < -4096 || exponent > 4096 {
+				return nil, false
+			}
+		}
+		number, ok := new(big.Rat).SetString(text)
+		return number, ok
+	default:
+		return nil, false
+	}
 }
 
 func compareSchemaNumber(value interface{}, bound float64) (int, bool) {

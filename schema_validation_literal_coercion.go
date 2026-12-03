@@ -1,6 +1,8 @@
 package goai
 
-func convertSchemaLiteral(literal, value interface{}) (interface{}, bool) {
+import "math/big"
+
+func convertSchemaLiteral(literal, value interface{}, allowNative bool) (interface{}, bool) {
 	if SchemaEqual(literal, value) {
 		return value, false
 	}
@@ -10,6 +12,15 @@ func convertSchemaLiteral(literal, value interface{}) (interface{}, bool) {
 		kind = "string"
 	case bool:
 		kind = "boolean"
+	case *big.Int:
+		if !allowNative {
+			return value, false
+		}
+		candidate := coerceSchemaBigInt(value)
+		if SchemaEqual(candidate, literal) {
+			return candidate, true
+		}
+		return value, false
 	case float64:
 		kind = "number"
 	default:

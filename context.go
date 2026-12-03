@@ -292,7 +292,7 @@ func (v *toolSchemaValidator) convertValidationValue(value interface{}, schema m
 		return v.convertReference(value, ref, schema)
 	}
 	if literal, exists := schema["const"]; exists {
-		candidate, _ := convertSchemaLiteral(literal, value)
+		candidate, _ := convertSchemaLiteral(literal, value, v.coerceNativeTypes)
 		return candidate
 	}
 	if values, ok := schema["enum"].([]interface{}); ok {
@@ -300,7 +300,7 @@ func (v *toolSchemaValidator) convertValidationValue(value interface{}, schema m
 			return value
 		}
 		for _, literal := range values {
-			candidate, changed := convertSchemaLiteral(literal, value)
+			candidate, changed := convertSchemaLiteral(literal, value, v.coerceNativeTypes)
 			if changed {
 				if v.work != nil {
 					v.work.literalCandidates++

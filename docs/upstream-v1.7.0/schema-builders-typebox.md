@@ -31,12 +31,18 @@ Result: **three files passed; 235 tests passed and two skipped**. The two skips 
 - 191 invocations map directly from the JSON fixture.
 - Three invocations remain partial because the original deliberately calls private `convertOnly` (TypeBox pass 2); public `Coerce` also runs pi-schema's primitive type pass 3. The source result and the public result are both retained in the fixture and the public result is checked.
 - `TestSchemaTypeBoxNativeScalarProjection` directly maps the other 21 fixtures whose schema is ordinary JSON: JavaScript `undefined`, `bigint` and `-0` are supplied with the public Go `SchemaUndefined`, `*big.Int` and signed-float carriers. It verifies root and array conversion, own-member undefined preservation, primitive conversions, non-conversion identity by value, signed zero and scalar-versus-type-array behavior.
-- 14 invocations remain partial because their TypeBox schema contains a BigInt `const`; no raw JSON spelling or wire value carries that schema literal through `CompileJSONSchema(json.RawMessage, ...)`.
+- The 14 BigInt-`const` invocations are mapped through `CompileSchema`: the public Go schema retains `*big.Int` without inventing a raw-JSON literal, and `TestSchemaPublicBigIntLiteralCoercion` covers identical, convertible, and nonmember inputs. Const and enum conversion remain gated to explicit native calls; raw `json.RawMessage` input retains its decoded string/number value and is rejected by a typed bigint schema.
 - The original's two explicit symbol skips remain partial. TypeBox's symbol-keyed kind and optional/readonly markers are omitted from JSON projection exactly as the original test comment describes.
 
 `TestSchemaEqualityBigIntValues` supplies the missing source-derived checks for BigInt value equality and `uniqueItems`: equal BigInts compare equal, BigInt and ordinary number values remain distinct, including nested values. The existing mutable-*big.Int ownership test still proves that coercion cannot expose caller-owned integers through a returned pointer.
 
 `TestSchemaBuilderJSONProjection` checks the emitted-schema semantics for plain objects, leaves, arrays, records, tuples, nullable/open objects, unconstrained unsafe schemas, bigint, recursive `$id`/`$ref` nesting and diagnostic ordering. `TestSchemaTypeBoxStaticJSONProjection` checks the corresponding runtime JSON projection. TypeScript-only `Static`, optional/readonly object shape and compile-time type narrowing have no Go generic counterpart and remain partial rather than being replaced by weaker runtime claims.
+
+## Public builder API receipt
+
+`TestSchemaPublicBuilders` now exercises the public Go translation of the upstream short builders (`Str`, `Num`, `Int`, `BigInt`, `Bool`, `Nul`, `Unknown`, `Lit`, `OneOf`, `Union`, `Nullable`, `Arr`, `Tuple`, `Map`, `Bytes`, `Unsafe`, `Recursive` and `Obj` with ordered `Prop`/`Opt` members). The fixture [`testdata/schema_builders_emitted_v170.json`](../../testdata/schema_builders_emitted_v170.json) was emitted by these same pinned source builders without changing the Oracle checkout; its SHA-256 is `6dbee301ec32f4f33cbf309fa69204589fab5ecca87d208899711eb355c0745c`. Go map encoding canonicalizes member order, so the test compares the emitted JSON values and retains ordered `required` output through `Obj` itself.
+
+`CompileSchema` owns a detached bounded clone (256 depth, 1,048,576 nodes), rejects cycles and over-width containers before allocating their clone, converts representable JSON numbers to the validator's exact JavaScript-number form, rejects inexact ordinary integer/decimal schema literals, accepts exactly representable `json.Number` spellings such as `9007199254740992` while rejecting a Go `int64` outside the signed safe-integer input range, compares number/BigInt bound pairs exactly in either direction with bounded decimal parsing, retains native BigInt bounds exactly, and applies the same reference preflight, format and resource options as `CompileJSONSchema`. The test verifies caller mutation cannot change a compiled schema; exact BigInt values beyond JavaScript's safe-number range; positive and negative length, tuple/count, `contains`, numeric and BigInt `multipleOf` validation; cyclic/deep/wide input rejection; and recursive references. The public builder emits no TypeScript static brand: those compile-time assertions remain partial.
 
 The original and JSON-projection baseline exposed no difference on the 191 already-representable invocations. The added typed public inputs reproduced real omissions for BigInt/undefined-to-scalar coercion and BigInt equality; this packet fixes those paths while retaining the documented JS-only, private-pass and non-JSON-schema boundaries.
 
@@ -52,7 +58,7 @@ Focused tests run twice with shuffle seed 42 under the shared `/tmp/go-ai/v170-f
 
 ```sh
 go test . \
-  -run '^TestSchema(BuilderJSONProjection|TypeBoxCoercionProjection|TypeBoxNativeScalarProjection|TypeBoxStaticJSONProjection|EqualityBigIntValues)$' \
+  -run '^TestSchema(BuilderJSONProjection|PublicBuilders|TypeBoxCoercionProjection|TypeBoxNativeScalarProjection|TypeBoxStaticJSONProjection|EqualityBigIntValues)$' \
   -shuffle=42 -count=2
 ```
 

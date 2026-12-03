@@ -37,8 +37,8 @@ func (v *toolSchemaValidator) constraintIssue(value interface{}, schema map[stri
 			}
 		}
 	}
-	if divisor, ok := schema["multipleOf"].(float64); ok && (matchesJSONSchemaType(value, "number") || matchesJSONSchemaType(value, "bigint")) && !schemaNumberMultiple(value, divisor) {
-		return fail("multipleOf", "expected a multiple of "+schemaFloatString(divisor))
+	if divisor, ok := schema["multipleOf"]; ok && schemaNumericBound(divisor) && (matchesJSONSchemaType(value, "number") || matchesJSONSchemaType(value, "bigint")) && !schemaNumberMultipleBound(value, divisor) {
+		return fail("multipleOf", "expected a multiple of "+schemaNumericBoundString(divisor))
 	}
 	if object, ok := value.(map[string]interface{}); ok {
 		if names, exists := schema["propertyNames"]; exists {
@@ -180,6 +180,23 @@ func validationItemRaw(schema map[string]interface{}, index int) interface{} {
 		}
 	}
 	return schema["items"]
+}
+
+func schemaNumberMultipleBound(value any, divisor any) bool {
+	if divisor, ok := divisor.(float64); ok {
+		return schemaNumberMultiple(value, divisor)
+	}
+	number, numberOK := schemaNumericRat(value)
+	limit, limitOK := schemaNumericRat(divisor)
+	if !numberOK || !limitOK || limit.Sign() == 0 {
+		return false
+	}
+	_, valueBigInt := value.(*big.Int)
+	_, divisorBigInt := divisor.(*big.Int)
+	if (valueBigInt || divisorBigInt) && (!number.IsInt() || !limit.IsInt()) {
+		return false
+	}
+	return new(big.Rat).Quo(number, limit).IsInt()
 }
 
 func schemaNumberMultiple(value interface{}, divisor float64) bool {
