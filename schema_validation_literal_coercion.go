@@ -78,28 +78,42 @@ func (v *toolSchemaValidator) coerceValidationTypes(value interface{}, schema ma
 		switch kind {
 		case "object":
 			if object, ok := value.(map[string]interface{}); ok && object != nil {
-				out := make(map[string]interface{}, len(object))
+				out := object
+				owned := false
 				members := v.membersFor(schema)
-				for key, current := range object {
+				for key, original := range object {
+					current := original
 					members.each(key, func(raw interface{}) bool {
 						if child, ok := raw.(map[string]interface{}); ok {
 							current = v.coerceValidationTypes(current, child)
 						}
 						return true
 					})
-					out[key] = current
+					if !schemaSameValue(current, original) {
+						if !owned {
+							out = cloneSchemaStringMap(object)
+							owned = true
+						}
+						out[key] = current
+					}
 				}
 				return out
 			}
 		case "array":
 			if array, ok := value.([]interface{}); ok {
-				out := append([]interface{}(nil), array...)
-				if array != nil && out == nil {
-					out = []interface{}{}
-				}
-				for i, current := range out {
+				out := array
+				owned := false
+				for i, original := range array {
+					current := original
 					if child := coercionItemSchema(schema, i); child != nil {
-						out[i] = v.coerceValidationTypes(current, child)
+						current = v.coerceValidationTypes(current, child)
+					}
+					if !schemaSameValue(current, original) {
+						if !owned {
+							out = append([]interface{}(nil), array...)
+							owned = true
+						}
+						out[i] = current
 					}
 				}
 				return out

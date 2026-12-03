@@ -14,7 +14,11 @@
 
 The standard assertion ledger records every direct assertion site in both sources. Existing native coverage was reused only where its schema, input, output and diagnostics implement the same public contract. The Go evidence runs through exported standalone or compiled schema compile, check, explain/validate, coerce and parse paths; the adjacent tool-validation controls are retained where they supply the same coercion matrix. `TestSchemaCompiledRemainingMemberKeywords` adds the remaining exact declared/pattern/additional optional-null and tuple cases through `CompileJSONSchema.Parse` rather than treating tool-only coverage as complete.
 
-No production difference was demonstrated, so this packet does not change schema implementation. The existing compiled member-keyword test, recursive coercion controls, structured diagnostics, reference handling, bigint/undefined and bytes/format suites supplied the native anchors. JavaScript-only observations remain explicit: runtime `coerce`/`parse` member presence, disabling the `Function` constructor, detached function identity, frozen/shared object identity and direct cyclic object graphs are unmatched or partial rather than relabelled as Go parity. TypeBox symbol-backed identity is not projected as a JSON-schema assertion.
+The original packet found no difference on its then-selected analogous witnesses. A later exact reference-identity probe demonstrated that the Go passes eagerly copied unchanged object/array containers. The current runtime now uses copy-on-write identity for optional-null normalization, pass-2 member conversion and pass-3 type coercion. `TestSchemaCoerceCopyOnWriteIdentity` proves unchanged roots, nested siblings and slices retain identity; changed roots/children are detached; inputs stay unchanged; and an immutable-schema byte projection converts `{n:"7"}` without mutating the schema bytes. JavaScript-only observations that remain are runtime member presence, disabling the `Function` constructor, detached JavaScript binding and direct cyclic host-object graph identity.
+
+## Copy-on-write identity receipt
+
+This exact public Go witness maps coerce.test.ts assertions at lines 59, 68 and 69. The line-78 runtime result is also ported through the same frozen-source JSON projection and immutable schema bytes, but remains partial because Go cannot supply the original JavaScript frozen-object precondition. Go's representable map and slice identity is checked directly rather than replacing it with value equality alone.
 
 ## Verification
 
