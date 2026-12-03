@@ -117,11 +117,10 @@ func compareSchemaNumberBound(value any, bound any) (int, bool) {
 	case json.Number:
 		return compareSchemaNativeBound(value, bound)
 	case *big.Int:
-		number, ok := value.(*big.Int)
-		if !ok || number == nil || bound == nil {
+		if bound == nil {
 			return 0, false
 		}
-		return number.Cmp(bound), true
+		return compareSchemaNativeBound(value, bound)
 	default:
 		return 0, false
 	}
@@ -160,8 +159,21 @@ func schemaNumericRat(value any) (*big.Rat, bool) {
 			return nil, false
 		}
 		text, err := schemaDecimalString(value)
-		if err != nil || strings.ContainsAny(text, "eE") {
+		if err != nil {
 			return nil, false
+		}
+		if marker := strings.IndexAny(text, "eE"); marker >= 0 {
+			exponent, err := strconv.ParseInt(text[marker+1:], 10, 32)
+			if err != nil {
+				return nil, false
+			}
+			if exponent < -4096 || exponent > 4096 {
+				parsed, err := value.Float64()
+				if err != nil || math.IsNaN(parsed) || math.IsInf(parsed, 0) {
+					return nil, false
+				}
+				return new(big.Rat).SetFloat64(parsed), true
+			}
 		}
 		number, ok := new(big.Rat).SetString(text)
 		return number, ok

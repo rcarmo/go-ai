@@ -191,6 +191,11 @@ func schemaNumberMultipleBound(value any, divisor any) bool {
 	if !numberOK || !limitOK || limit.Sign() == 0 {
 		return false
 	}
+	_, valueBigInt := value.(*big.Int)
+	_, divisorBigInt := divisor.(*big.Int)
+	if (valueBigInt || divisorBigInt) && (!number.IsInt() || !limit.IsInt()) {
+		return false
+	}
 	return new(big.Rat).Quo(number, limit).IsInt()
 }
 

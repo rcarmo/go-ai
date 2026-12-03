@@ -239,20 +239,49 @@ func TestSchemaPublicBuilders(t *testing.T) {
 	if err != nil || !valid {
 		t.Fatalf("exact 2^53 JSON number bound = %t, %v; want true", valid, err)
 	}
-	invalidNativeBounds := []goai.Schema{
-		goai.Num(goai.SchemaOptions{"minimum": big.NewInt(1)}),
-		goai.Num(goai.SchemaOptions{"multipleOf": big.NewInt(1)}),
+	mixedMinimum, err := goai.CompileSchema(goai.Num(goai.SchemaOptions{"minimum": big.NewInt(1)}), goai.JSONSchemaCompileOptions{})
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, schema := range invalidNativeBounds {
-		compiled, err := goai.CompileSchema(schema, goai.JSONSchemaCompileOptions{})
-		if err != nil {
-			t.Fatal(err)
+	for _, tc := range []struct {
+		value json.Number
+		valid bool
+	}{{"2", true}, {"0", false}, {"9007199254740993", true}, {"2/1", false}, {"1e100000", false}} {
+		valid, err := mixedMinimum.Check(tc.value)
+		if err != nil || valid != tc.valid {
+			t.Fatalf("mixed BigInt minimum %q = %t, %v; want %t", tc.value, valid, err, tc.valid)
 		}
-		for _, invalid := range []json.Number{"2/1", "1e100000"} {
-			valid, err := compiled.Check(invalid)
-			if err != nil || valid {
-				t.Fatalf("non-JSON-number spelling %q = %t, %v; want false", invalid, valid, err)
-			}
+	}
+
+	hugeBound, ok := new(big.Int).SetString("9007199254740993", 10)
+	if !ok {
+		t.Fatal("bad mixed bigint bound")
+	}
+	hugeMinimum, err := goai.CompileSchema(goai.Num(goai.SchemaOptions{"minimum": hugeBound}), goai.JSONSchemaCompileOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		value json.Number
+		valid bool
+	}{{"9007199254740993", true}, {"9007199254740992", false}} {
+		valid, err := hugeMinimum.Check(tc.value)
+		if err != nil || valid != tc.valid {
+			t.Fatalf("huge mixed BigInt minimum %q = %t, %v; want %t", tc.value, valid, err, tc.valid)
+		}
+	}
+
+	mixedMultiple, err := goai.CompileSchema(goai.Num(goai.SchemaOptions{"multipleOf": big.NewInt(1)}), goai.JSONSchemaCompileOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		value json.Number
+		valid bool
+	}{{"1e21", true}, {"1.5", false}, {"2/1", false}, {"1e100000", false}} {
+		valid, err := mixedMultiple.Check(tc.value)
+		if err != nil || valid != tc.valid {
+			t.Fatalf("mixed BigInt multiple %q = %t, %v; want %t", tc.value, valid, err, tc.valid)
 		}
 	}
 	wide := goai.Schema{"enum": make([]any, 1<<20)}
