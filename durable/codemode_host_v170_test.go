@@ -366,6 +366,7 @@ func TestSourceV170CodemodeWorkerLifetimeDecisions(t *testing.T) {
 			if mode == "abort" {
 				startCtx, cancelStart = context.WithCancel(base)
 			}
+			defer cancelStart()
 			start := CodemodeStart{InterruptBudget: 1000}
 			if mode == "timeout" {
 				start.InterruptBudget = 1
