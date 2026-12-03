@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"reflect"
 	"regexp"
 	"strconv"
 )
@@ -189,19 +190,53 @@ func ValidateToolArguments(tool *Tool, tc ToolCall) (any, error) {
 	return coerced, nil
 }
 
+func schemaSameValue(left, right interface{}) bool {
+	if left == nil || right == nil {
+		return left == nil && right == nil
+	}
+	lt, rt := reflect.TypeOf(left), reflect.TypeOf(right)
+	if lt != rt {
+		return false
+	}
+	lv, rv := reflect.ValueOf(left), reflect.ValueOf(right)
+	switch lv.Kind() {
+	case reflect.Map, reflect.Pointer:
+		return lv.Pointer() == rv.Pointer()
+	case reflect.Slice:
+		return lv.Pointer() == rv.Pointer() && lv.Len() == rv.Len() && lv.Cap() == rv.Cap()
+	}
+	if lt.Comparable() {
+		return left == right
+	}
+	return false
+}
+
+func cloneSchemaStringMap(value map[string]interface{}) map[string]interface{} {
+	out := make(map[string]interface{}, len(value))
+	for key, item := range value {
+		out[key] = item
+	}
+	return out
+}
+
 // Return owned containers along traversed schema paths: removing a nested null
 // must not mutate the caller's arguments. Pattern/additional keys themselves
 // stay present; only their nested declared optional properties can be removed.
 func (validator *toolSchemaValidator) normalizeOptionalNulls(value interface{}, schema map[string]interface{}) interface{} {
 	switch v := value.(type) {
 	case []interface{}:
-		out := append([]interface{}(nil), v...)
-		if v != nil && out == nil {
-			out = []interface{}{}
-		}
-		for i := range out {
+		out := v
+		owned := false
+		for i, current := range v {
 			if child := coercionItemSchema(schema, i); child != nil {
-				out[i] = validator.normalizeOptionalNulls(out[i], child)
+				next := validator.normalizeOptionalNulls(current, child)
+				if !schemaSameValue(current, next) {
+					if !owned {
+						out = append([]interface{}(nil), v...)
+						owned = true
+					}
+					out[i] = next
+				}
 			}
 		}
 		return out
@@ -209,9 +244,24 @@ func (validator *toolSchemaValidator) normalizeOptionalNulls(value interface{}, 
 		if v == nil {
 			return v
 		}
-		out := make(map[string]interface{}, len(v))
-		for key, current := range v {
-			out[key] = current
+		out := v
+		owned := false
+		set := func(key string, next interface{}) {
+			if schemaSameValue(out[key], next) {
+				return
+			}
+			if !owned {
+				out = cloneSchemaStringMap(v)
+				owned = true
+			}
+			out[key] = next
+		}
+		remove := func(key string) {
+			if !owned {
+				out = cloneSchemaStringMap(v)
+				owned = true
+			}
+			delete(out, key)
 		}
 		properties, _ := schema["properties"].(map[string]interface{})
 		required := map[string]bool{}
@@ -229,11 +279,11 @@ func (validator *toolSchemaValidator) normalizeOptionalNulls(value interface{}, 
 				continue
 			}
 			if current == nil && !required[key] && !hasStringRef(propertySchema) && !validator.acceptsRaw(nil, rawProperty) {
-				delete(out, key)
+				remove(key)
 				continue
 			}
 			if objectSchema {
-				out[key] = validator.normalizeOptionalNulls(current, propertySchema)
+				set(key, validator.normalizeOptionalNulls(current, propertySchema))
 			}
 		}
 		members := validator.membersFor(schema)
@@ -252,7 +302,7 @@ func (validator *toolSchemaValidator) normalizeOptionalNulls(value interface{}, 
 				}
 				return true
 			})
-			out[key] = current
+			set(key, current)
 		}
 		return out
 	default:
@@ -403,13 +453,14 @@ func (v *toolSchemaValidator) convertValidationMembers(value interface{}, schema
 		if !members.hasSchemas() {
 			return value
 		}
-		out := make(map[string]interface{}, len(value))
-		for key, current := range value {
+		out := value
+		owned := false
+		for key, original := range value {
+			current := original
 			// JavaScript undefined is treated as an absent optional object
 			// member by TypeBox pass 2. Keep the public Go marker present and
 			// untouched here; roots and array positions still use scalar rules.
 			if _, undefined := current.(SchemaUndefined); undefined {
-				out[key] = current
 				continue
 			}
 			members.each(key, func(raw interface{}) bool {
@@ -418,19 +469,33 @@ func (v *toolSchemaValidator) convertValidationMembers(value interface{}, schema
 				}
 				return true
 			})
-			out[key] = current
+			if !schemaSameValue(current, original) {
+				if !owned {
+					out = cloneSchemaStringMap(value)
+					owned = true
+				}
+				out[key] = current
+			}
 		}
 		return out
 	case []interface{}:
 		if value == nil {
 			return value
 		}
-		out := make([]interface{}, len(value))
-		for i, current := range value {
+		out := value
+		owned := false
+		for i, original := range value {
+			current := original
 			if item := coercionItemSchema(schema, i); item != nil {
 				current = v.convertValidationValue(current, item)
 			}
-			out[i] = current
+			if !schemaSameValue(current, original) {
+				if !owned {
+					out = append([]interface{}(nil), value...)
+					owned = true
+				}
+				out[i] = current
+			}
 		}
 		return out
 	default:
