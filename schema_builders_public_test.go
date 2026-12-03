@@ -246,7 +246,7 @@ func TestSchemaPublicBuilders(t *testing.T) {
 	for _, tc := range []struct {
 		value json.Number
 		valid bool
-	}{{"2", true}, {"0", false}, {"9007199254740993", true}, {"2/1", false}, {"1e100000", false}} {
+	}{{"2", true}, {"0", false}, {"9007199254740993", true}, {"2/1", false}, {"1e100000", false}, {"1e-5000", false}} {
 		valid, err := mixedMinimum.Check(tc.value)
 		if err != nil || valid != tc.valid {
 			t.Fatalf("mixed BigInt minimum %q = %t, %v; want %t", tc.value, valid, err, tc.valid)
@@ -278,7 +278,7 @@ func TestSchemaPublicBuilders(t *testing.T) {
 	for _, tc := range []struct {
 		value json.Number
 		valid bool
-	}{{"1e21", true}, {"1.5", false}, {"2/1", false}, {"1e100000", false}} {
+	}{{"1e21", true}, {"1.5", false}, {"2/1", false}, {"1e100000", false}, {"1e-5000", false}} {
 		valid, err := mixedMultiple.Check(tc.value)
 		if err != nil || valid != tc.valid {
 			t.Fatalf("mixed BigInt multiple %q = %t, %v; want %t", tc.value, valid, err, tc.valid)

@@ -168,11 +168,7 @@ func schemaNumericRat(value any) (*big.Rat, bool) {
 				return nil, false
 			}
 			if exponent < -4096 || exponent > 4096 {
-				parsed, err := value.Float64()
-				if err != nil || math.IsNaN(parsed) || math.IsInf(parsed, 0) {
-					return nil, false
-				}
-				return new(big.Rat).SetFloat64(parsed), true
+				return nil, false
 			}
 		}
 		number, ok := new(big.Rat).SetString(text)
