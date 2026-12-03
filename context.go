@@ -405,6 +405,13 @@ func (v *toolSchemaValidator) convertValidationMembers(value interface{}, schema
 		}
 		out := make(map[string]interface{}, len(value))
 		for key, current := range value {
+			// JavaScript undefined is treated as an absent optional object
+			// member by TypeBox pass 2. Keep the public Go marker present and
+			// untouched here; roots and array positions still use scalar rules.
+			if _, undefined := current.(SchemaUndefined); undefined {
+				out[key] = current
+				continue
+			}
 			members.each(key, func(raw interface{}) bool {
 				if property, ok := raw.(map[string]interface{}); ok {
 					current = v.convertValidationValue(current, property)

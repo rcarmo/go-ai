@@ -2,6 +2,7 @@ package goai_test
 
 import (
 	"encoding/json"
+	"math/big"
 	"testing"
 
 	goai "github.com/rcarmo/go-ai"
@@ -79,6 +80,44 @@ func TestSchemaEqualityOriginalCases(t *testing.T) {
 	cyclic["self"] = cyclic
 	if accepted, err := compiled.Check([]any{cyclic}); err != nil || accepted {
 		t.Fatalf("cyclic unique item: accepted = %v, error = %v; want false", accepted, err)
+	}
+}
+
+// Supplemental source-derived control: checks.ts deepEqual first separates
+// JavaScript BigInt by primitive equality, so equal *big.Int values compare as
+// a value while a BigInt never aliases the JSON/Go number domain.
+func TestSchemaEqualityBigIntValues(t *testing.T) {
+	oneA := big.NewInt(1)
+	oneB := new(big.Int).Set(oneA)
+	if !goai.SchemaEqual(oneA, oneB) || !goai.SchemaEqual(oneB, oneA) {
+		t.Fatal("equal BigInt values differ")
+	}
+	if goai.SchemaEqual(oneA, 1) || goai.SchemaEqual(1, oneA) {
+		t.Fatal("BigInt and number domains alias")
+	}
+	if !goai.SchemaEqual(map[string]any{"n": oneA}, map[string]any{"n": oneB}) {
+		t.Fatal("nested BigInt equality differs")
+	}
+
+	compiled, err := goai.CompileJSONSchema([]byte(`{"uniqueItems":true}`), goai.JSONSchemaCompileOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name  string
+		items []any
+		valid bool
+	}{
+		{"equal BigInt values", []any{oneA, oneB}, false},
+		{"BigInt and number remain distinct", []any{oneA, 1}, true},
+		{"nested equal BigInts", []any{[]any{oneA}, []any{oneB}}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			valid, err := compiled.Check(tc.items)
+			if err != nil || valid != tc.valid {
+				t.Fatalf("Check = %t, %v; want %t", valid, err, tc.valid)
+			}
+		})
 	}
 }
 

@@ -24,6 +24,8 @@ func coerceSchemaBigInt(value any) any {
 		if n != nil {
 			return new(big.Int).Set(n)
 		}
+	case SchemaUndefined:
+		return new(big.Int)
 	case nil:
 		return new(big.Int)
 	case bool:
@@ -87,11 +89,31 @@ func coerceSchemaUndefined(value any) any {
 func convertJSONSchemaPrimitive(value interface{}, kind string) (interface{}, error) {
 	switch kind {
 	case "string":
-		if value == nil {
+		switch v := value.(type) {
+		case SchemaUndefined:
+			return "", nil
+		case *big.Int:
+			if v != nil {
+				return v.String(), nil
+			}
+		case nil:
 			return "null", nil
 		}
 	case "boolean":
-		if value == nil {
+		switch v := value.(type) {
+		case SchemaUndefined:
+			return false, nil
+		case *big.Int:
+			if v != nil {
+				if v.Sign() == 0 {
+					return false, nil
+				}
+				if v.Cmp(big.NewInt(1)) == 0 {
+					return true, nil
+				}
+				return value, nil
+			}
+		case nil:
 			return false, nil
 		}
 		if text, ok := value.(string); ok {
@@ -103,6 +125,17 @@ func convertJSONSchemaPrimitive(value interface{}, kind string) (interface{}, er
 			}
 		}
 	case "null":
+		switch v := value.(type) {
+		case SchemaUndefined:
+			return nil, nil
+		case *big.Int:
+			if v != nil {
+				if v.Sign() == 0 {
+					return nil, nil
+				}
+				return value, nil
+			}
+		}
 		if text, ok := value.(string); ok {
 			switch schemaFormatASCIIToLower(text) {
 			case "null", "undefined", "0", "":
@@ -110,6 +143,21 @@ func convertJSONSchemaPrimitive(value interface{}, kind string) (interface{}, er
 			}
 		}
 	case "number", "integer":
+		if _, ok := value.(SchemaUndefined); ok {
+			if kind == "integer" {
+				return schemaIntegerValue(0), nil
+			}
+			return float64(0), nil
+		}
+		if exact, ok := value.(*big.Int); ok && exact != nil {
+			if n, bounded := exact.Int64(), exact.IsInt64(); bounded && n >= -9007199254740991 && n <= 9007199254740991 {
+				if kind == "integer" {
+					return schemaIntegerValue(float64(n)), nil
+				}
+				return float64(n), nil
+			}
+			return value, nil
+		}
 		if exact, ok := value.(json.Number); ok && kind == "integer" {
 			converted, _, err := schemaTruncateDecimal(exact)
 			return converted, err

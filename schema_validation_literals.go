@@ -41,6 +41,9 @@ func SchemaEqual(a, b interface{}) bool {
 		case bool:
 			b, ok := b.(bool)
 			return ok && a == b
+		case *big.Int:
+			b, ok := b.(*big.Int)
+			return ok && a != nil && b != nil && a.Cmp(b) == 0
 		case map[string]interface{}:
 			b, ok := b.(map[string]interface{})
 			if !ok || len(a) != len(b) {
