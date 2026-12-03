@@ -51,7 +51,7 @@ type quickjsExecution struct {
 	cancel         context.CancelFunc
 	events         chan CodemodeEvent
 	terminal       chan CodemodeResult
-	terminalFailed atomic.Bool
+	finished       atomic.Bool
 	deliveries     chan CodemodeDelivery
 	done           chan struct{}
 	pending        atomic.Bool
@@ -154,10 +154,8 @@ func (s *QuickJSSandbox) Start(ctx context.Context, code string, start CodemodeS
 		ack := execution.drainAck
 		execution.deliveryMu.Unlock()
 		eventDrain := drain
-		select {
-		case execution.events <- CodemodeEvent{Drain: &eventDrain}:
-		case <-ctx.Done():
-			return ctx.Err()
+		if err := execution.publish(ctx, CodemodeEvent{Drain: &eventDrain}); err != nil {
+			return err
 		}
 		select {
 		case <-ack:
@@ -198,10 +196,8 @@ func (s *QuickJSSandbox) Start(ctx context.Context, code string, start CodemodeS
 			execution.deliveryMu.Lock()
 			execution.awaiting = &expected
 			execution.deliveryMu.Unlock()
-			select {
-			case execution.events <- CodemodeEvent{Call: &call}:
-			case <-ctx.Done():
-				return nil, ctx.Err()
+			if err := execution.publish(ctx, CodemodeEvent{Call: &call}); err != nil {
+				return nil, err
 			}
 			if published != nil && !start.ParallelCalls {
 				select {
@@ -254,10 +250,8 @@ func (s *QuickJSSandbox) Start(ctx context.Context, code string, start CodemodeS
 			execution.waiting[id] = expected
 			execution.responses[id] = response
 			execution.deliveryMu.Unlock()
-			select {
-			case execution.events <- CodemodeEvent{Call: &call}:
-			case <-ctx.Done():
-				return nil, ctx.Err()
+			if err := execution.publish(ctx, CodemodeEvent{Call: &call}); err != nil {
+				return nil, err
 			}
 			if published != nil && !start.ParallelCalls {
 				select {
@@ -314,7 +308,6 @@ func (s *QuickJSSandbox) Start(ctx context.Context, code string, start CodemodeS
 		}
 		if result.Error != nil {
 			out.Error = result.Error.Error()
-			execution.terminalFailed.Store(true)
 		}
 		for _, call := range result.Calls {
 			out.Calls = append(out.Calls, CodemodeCallStatus{Name: call.Name, Status: call.Status})
@@ -342,40 +335,89 @@ func (s *QuickJSSandbox) Start(ctx context.Context, code string, start CodemodeS
 			out.Value = nil
 			out.HasValue = false
 		}
+		execution.finished.Store(true)
 		execution.terminal <- out
 	}()
 	return execution, nil
 }
+func (e *quickjsExecution) publish(ctx context.Context, event CodemodeEvent) error {
+	if e.finished.Load() {
+		return reject("codemode execution finished")
+	}
+	select {
+	case e.events <- event:
+		return nil
+	case <-e.done:
+		return reject("codemode execution finished")
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (e *quickjsExecution) resultAfterQueuedEvents(result CodemodeResult) CodemodeEvent {
+	select {
+	case event := <-e.events:
+		// Result is a separate channel only so an already-cancelled execution
+		// can still publish it. Requeue it behind any older event.
+		e.terminal <- result
+		return event
+	default:
+		return CodemodeEvent{Result: &result}
+	}
+}
+
 func (e *quickjsExecution) Next(ctx context.Context) (CodemodeEvent, error) {
+	if ctx == nil {
+		return CodemodeEvent{}, reject("nil execution context")
+	}
 	for {
+		// Result publication is terminal, but older Call/Drain events always
+		// precede it even when both channels are readable.
+		select {
+		case event := <-e.events:
+			return event, nil
+		default:
+		}
 		select {
 		case event := <-e.events:
 			return event, nil
 		case result := <-e.terminal:
-			return CodemodeEvent{Result: &result}, nil
+			return e.resultAfterQueuedEvents(result), nil
 		case <-e.done:
 			select {
 			case result := <-e.terminal:
-				return CodemodeEvent{Result: &result}, nil
+				return e.resultAfterQueuedEvents(result), nil
 			default:
 				return CodemodeEvent{}, reject("codemode execution finished")
 			}
 		case <-ctx.Done():
 			return CodemodeEvent{}, ctx.Err()
 		case <-e.ctx.Done():
-			// Cancellation is a script outcome, not transport loss. Join the
-			// interruptible VM and expose its terminal result when it settles.
-			<-e.done
+			// Do not wait unboundedly for startup/admission hooks held by a host.
+			// The caller's Next context remains authoritative while the execution
+			// is cancelling; a published terminal result still wins if available.
 			select {
+			case event := <-e.events:
+				return event, nil
 			case result := <-e.terminal:
-				return CodemodeEvent{Result: &result}, nil
-			default:
-				return CodemodeEvent{}, e.ctx.Err()
+				return e.resultAfterQueuedEvents(result), nil
+			case <-e.done:
+				select {
+				case result := <-e.terminal:
+					return e.resultAfterQueuedEvents(result), nil
+				default:
+					return CodemodeEvent{}, e.ctx.Err()
+				}
+			case <-ctx.Done():
+				return CodemodeEvent{}, ctx.Err()
 			}
 		}
 	}
 }
 func (e *quickjsExecution) Deliver(ctx context.Context, delivery CodemodeDelivery) error {
+	if e.finished.Load() {
+		return nil
+	}
 	if ctx == nil {
 		return reject("nil delivery context")
 	}
@@ -399,13 +441,8 @@ func (e *quickjsExecution) Deliver(ctx context.Context, delivery CodemodeDeliver
 	// guest clock simply does not rewind. Only unsafe integers are rejected.
 	e.deliveryMu.Lock()
 	defer e.deliveryMu.Unlock()
-	select {
-	case <-e.done:
-		if e.terminalFailed.Load() {
-			return nil
-		}
-		return reject("codemode delivery after terminal result")
-	default:
+	if e.finished.Load() {
+		return nil
 	}
 	if e.drainAck != nil {
 		select {
@@ -474,14 +511,7 @@ func (e *quickjsExecution) releaseQueuedDeliveryLocked() {
 	queued.response <- queued.delivery
 }
 
-func (e *quickjsExecution) Finished() bool {
-	select {
-	case <-e.done:
-		return true
-	default:
-		return false
-	}
-}
+func (e *quickjsExecution) Finished() bool { return e.finished.Load() }
 
 func (e *quickjsExecution) Close() error { e.cancel(); <-e.done; return nil }
 

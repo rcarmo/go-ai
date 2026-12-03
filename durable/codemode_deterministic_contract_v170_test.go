@@ -124,11 +124,35 @@ func TestPublicCodemodeV170DeliveryOwnershipAndToolNames(t *testing.T) {
 	if state := vm.(durable.CodemodeExecutionFinished); !state.Finished() {
 		t.Fatal("terminal execution did not report finished")
 	}
-	if err := vm.Deliver(ctx, durable.CodemodeDelivery{Seq: 1, Call: waiting, HasValue: true, Value: nil}); err == nil {
-		t.Fatal("normal terminal delivery was admitted twice")
+	if err := vm.Deliver(nil, durable.CodemodeDelivery{Value: make(chan int)}); err != nil {
+		t.Fatal("finished delivery must no-op before DTO/context validation:", err)
 	}
-	if err := vm.Deliver(ctx, durable.CodemodeDelivery{Seq: 0, Call: waiting, HasValue: true, Value: nil}); err == nil {
-		t.Fatal("terminal delivery admitted an invalid zero result sequence")
+
+	pending, err := sandbox.Start(ctx, `await Promise.all([tools.wait({n: 1}), tools.wait({n: 2})]);`, durable.CodemodeStart{
+		StartedAt: deterministicStartedAtV170, Seed: 1, ParallelCalls: true,
+		Tools: []durable.CodemodeToolDescription{{Name: "wait", Identifier: "wait"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pending.Close()
+	pendingOne := callV170(t, pending, ctx)
+	pendingTwo := callV170(t, pending, ctx)
+	if err := pending.Deliver(ctx, durable.CodemodeDelivery{Seq: 1, Call: pendingOne, HasValue: true, Value: nil}); err != nil {
+		t.Fatal(err)
+	}
+	if err := pending.Deliver(ctx, durable.CodemodeDelivery{Seq: 1, Call: pendingTwo, HasValue: true, Value: nil}); err == nil {
+		t.Fatal("used result number was accepted while a second call was pending")
+	}
+	if err := pending.Deliver(ctx, durable.CodemodeDelivery{Seq: 0, Call: pendingTwo, HasValue: true, Value: nil}); err == nil {
+		t.Fatal("zero result number was accepted while a second call was pending")
+	}
+	if err := pending.Deliver(ctx, durable.CodemodeDelivery{Seq: 2, Call: pendingTwo, HasValue: true, Value: nil}); err != nil {
+		t.Fatal(err)
+	}
+	pendingResult := terminalV170(t, pending, ctx)
+	if pendingResult.Error != "" {
+		t.Fatal(pendingResult)
 	}
 
 	aliasVM, err := sandbox.Start(ctx, `return [typeof tools.renamed, Object.keys(tools), ALL_TOOLS.map((tool) => tool.name)]`, durable.CodemodeStart{

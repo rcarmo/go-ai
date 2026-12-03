@@ -194,7 +194,7 @@ func (r *CodemodeWorkerRemote) Execute(ctx context.Context, code string, start C
 	}()
 	defer func() { cancel(); <-joined }()
 	drain := func(ctx context.Context, seq, count int, final bool) error {
-		sequenceDrains := start.SequenceDrains || start.Version == 0
+		sequenceDrains := start.SequenceDrains
 		if seq == lastDrain {
 			if count != lastIssued {
 				return reject("worker drain changed issued count")

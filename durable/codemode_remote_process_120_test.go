@@ -105,6 +105,8 @@ func TestCodemode120RemoteProcessHelper(t *testing.T) {
 
 type pipeRemote120 struct{}
 
+func (pipeRemote120) SupportsSequenceDrains() bool { return true }
+
 func (pipeRemote120) Execute(ctx context.Context, code string, start CodemodeStart, exchange func(context.Context, CodemodeEvent) (CodemodeRemoteReply, error), receive func(context.Context) (CodemodeDelivery, error)) error {
 	binary, err := os.Executable()
 	if err != nil {
