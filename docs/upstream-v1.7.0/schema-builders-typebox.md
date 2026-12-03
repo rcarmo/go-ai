@@ -40,6 +40,12 @@ Result: **three files passed; 235 tests passed and two skipped**. The two skips 
 
 The original and JSON-projection baseline exposed no difference on the 191 already-representable invocations. The added typed public inputs reproduced real omissions for BigInt/undefined-to-scalar coercion and BigInt equality; this packet fixes those paths while retaining the documented JS-only, private-pass and non-JSON-schema boundaries.
 
+## Native TypeBox scalar conversion receipt
+
+The 21 promoted locator rows are covered by the public `CompileJSONSchema(...).Coerce` and `Check` paths in `TestSchemaTypeBoxNativeScalarProjection`, at the reviewed correction commit `3e39036846911729022189495dc884271178bceb`. The exact ordinary-JSON schemas are retained; BigInt, undefined and negative zero enter only as the documented in-memory carriers. Raw JSON input still does not opt into non-JSON conversions, and the source's scalar-versus-type-array distinction is asserted separately.
+
+The follow-on supplemental controls cover pass-3 continuation from an unchanged `bigint` candidate to a later `string`/`number` candidate, plus `SchemaEqual` and linear, type-aware `uniqueItems` keys for nested native BigInts. Comparisons use length-delimited structural tokens, the existing 256-depth/1,048,576-node budget, and a collision control that distinguishes a native BigInt from lookalike plain JSON objects.
+
 ## Local gates
 
 Focused tests run twice with shuffle seed 42 under the shared `/tmp/go-ai/v170-focused-verify.lock`, `CGO_ENABLED=0`, `GOMEMLIMIT=650MiB`, `GOMAXPROCS=2`, `GOFLAGS=-p=1` and Go 1.27.3:

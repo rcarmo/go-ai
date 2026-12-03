@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"sort"
 	"strconv"
+	"strings"
 )
 
 // Constraints participate in membership as well as diagnostics: union selection
@@ -225,10 +227,9 @@ func schemaNumberMultiple(value interface{}, divisor float64) bool {
 // numbers and strings. Encoding/json sorts object keys. Hash-map membership
 // avoids quadratic comparison work for large arrays. Explicit undefined and
 // *big.Int values cannot use JSON equality without losing their type, so those
-// structural classes fall back to SchemaEqual.
+// structural classes use type-aware native keys below.
 func schemaUniqueItems(items []interface{}) bool {
 	seen := make(map[string]bool, len(items))
-	var nativeItems []interface{}
 	active := make(map[toolSchemaValueKey]bool)
 	nodes := 0
 	hasNative := false
@@ -328,12 +329,16 @@ func schemaUniqueItems(items []interface{}) bool {
 				return false
 			}
 			if hasNative {
-				for _, previous := range nativeItems {
-					if SchemaEqual(item, previous) {
-						return false
-					}
+				var native strings.Builder
+				active := make(map[toolSchemaValueKey]bool)
+				if err := writeSchemaUniqueNativeKey(&native, item, 0, &nodes, active); err != nil {
+					return false
 				}
-				nativeItems = append(nativeItems, item)
+				key = "x:" + native.String()
+				if seen[key] {
+					return false
+				}
+				seen[key] = true
 				continue
 			}
 			data, err := json.Marshal(value)
@@ -348,6 +353,97 @@ func schemaUniqueItems(items []interface{}) bool {
 		seen[key] = true
 	}
 	return true
+}
+
+// Native undefined and *big.Int values need a type-aware structural key that a
+// plain JSON object cannot collide with. Length-delimited tokens keep the walk
+// linear and bounded; object member order is sorted just like JSON encoding.
+func writeSchemaUniqueNativeKey(out *strings.Builder, value any, depth int, nodes *int, active map[toolSchemaValueKey]bool) error {
+	*nodes++
+	if depth > 256 || *nodes > 1<<20 {
+		return fmt.Errorf("unique item work limit")
+	}
+	if key, ok := toolSchemaKey(nil, value); ok && key.value.ptr != 0 {
+		if active[key.value] {
+			return fmt.Errorf("cyclic unique item")
+		}
+		active[key.value] = true
+		defer delete(active, key.value)
+	}
+	writePart := func(token string) {
+		out.WriteString(strconv.Itoa(len(token)))
+		out.WriteByte(':')
+		out.WriteString(token)
+	}
+	switch value := value.(type) {
+	case nil:
+		out.WriteByte('0')
+	case bool:
+		if value {
+			out.WriteString("b1")
+		} else {
+			out.WriteString("b0")
+		}
+	case string:
+		out.WriteByte('s')
+		writePart(value)
+	case int:
+		out.WriteByte('n')
+		writePart(strconv.Itoa(value))
+	case int64:
+		out.WriteByte('n')
+		writePart(strconv.FormatInt(value, 10))
+	case float64:
+		if math.IsNaN(value) || math.IsInf(value, 0) {
+			return fmt.Errorf("non-finite unique item")
+		}
+		out.WriteByte('n')
+		writePart(schemaFloatString(value))
+	case json.Number:
+		number, ok := schemaLiteralNumber(value)
+		if !ok {
+			return fmt.Errorf("invalid decimal unique item")
+		}
+		out.WriteByte('n')
+		writePart(number)
+	case *big.Int:
+		if value == nil {
+			return fmt.Errorf("nil bigint unique item")
+		}
+		out.WriteByte('z')
+		writePart(value.String())
+	case SchemaUndefined:
+		out.WriteByte('u')
+	case []any:
+		out.WriteByte('a')
+		out.WriteString(strconv.Itoa(len(value)))
+		out.WriteByte('[')
+		for _, child := range value {
+			if err := writeSchemaUniqueNativeKey(out, child, depth+1, nodes, active); err != nil {
+				return err
+			}
+		}
+		out.WriteByte(']')
+	case map[string]any:
+		keys := make([]string, 0, len(value))
+		for key := range value {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		out.WriteByte('o')
+		out.WriteString(strconv.Itoa(len(keys)))
+		out.WriteByte('{')
+		for _, key := range keys {
+			writePart(key)
+			if err := writeSchemaUniqueNativeKey(out, value[key], depth+1, nodes, active); err != nil {
+				return err
+			}
+		}
+		out.WriteByte('}')
+	default:
+		return fmt.Errorf("non-JSON native unique item %T", value)
+	}
+	return nil
 }
 
 // Collect the property annotations of successful in-place applicators. A local
