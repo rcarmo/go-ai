@@ -1,0 +1,38 @@
+{
+  "upstreamCommit": "867444aa64f64a5dd69efe74a620530fa5fd37ea",
+  "packageLockSHA256": "ad886994ae87ed5c149e19d420caeb35de46df972627d2b56f7dbf64e18e755f",
+  "npm": [
+    {
+      "name": "@earendil-works/pi-ai",
+      "version": "1.8.0",
+      "url": "https://registry.npmjs.org/@earendil-works/pi-ai/-/pi-ai-1.8.0.tgz",
+      "sha256": "5f8b002ff0e38fd7b6d4637c4bc0660ba5d0b833502013263827fd9f408ebcbc",
+      "integrity": "sha512-piJgd8RcoF4AmGB2wHXdefCa7ERua9bgnTZTTJNaEfgiTt8Q3mAcvVWSavEk43/S9WG58lK8O36RTJty6EFUDw==",
+      "gitManifestSHA256": "135df2ea836bf1727215f5dba13f2095129f58c2e38b687c51b9f9aa314924e8"
+    },
+    {
+      "name": "@earendil-works/pi-codemode",
+      "version": "1.8.0",
+      "url": "https://registry.npmjs.org/@earendil-works/pi-codemode/-/pi-codemode-1.8.0.tgz",
+      "sha256": "0a5b7e2300e290da5dfb17a1cad7bf955a925225a686c527f2a7f3e1d19b56ee",
+      "integrity": "sha512-J7r96VwJZQfVwhLBGh/1aKbBVLsXluwM7ae/3Bx0FYOATq/dzydPcUGa8Fcev5Ew3foquddudSCGAWAQZkw6JA==",
+      "gitManifestSHA256": "da9d108669df112fd48035185e7ef1c0618a160e370b70488e828df626971fc4"
+    },
+    {
+      "name": "@earendil-works/pi-durable",
+      "version": "1.8.0",
+      "url": "https://registry.npmjs.org/@earendil-works/pi-durable/-/pi-durable-1.8.0.tgz",
+      "sha256": "e99799f9d65212740c0c63fc7b1ec528c160723619e84ba175171616607c3356",
+      "integrity": "sha512-uG6feiCHefF8TV0iNQ2hNeNtCFzc1j2cZV6YLirH/WVW1YN85+txZoIa1sxUTkntNE4Vye0p+3m7U2OF2euo9A==",
+      "gitManifestSHA256": "0ace7d0a2a8ec6ba21840c58d3fb0dc1efa89de7d1e6051e04ba998a601a5b2d"
+    },
+    {
+      "name": "@earendil-works/pi-schema",
+      "version": "1.8.0",
+      "url": "https://registry.npmjs.org/@earendil-works/pi-schema/-/pi-schema-1.8.0.tgz",
+      "sha256": "363b10b5a2214f5714991e73970ad524417f330a979597f87b87500acf914807",
+      "integrity": "sha512-RMqRvlbCUIhTDBd9Jlqpyr2Yn07cDncq0CGGeworZP3Ic/MvEspEnK6zbu+KtCzIO5jfVJ3JJqDFICUXOi7QYg==",
+      "gitManifestSHA256": "987e221ed30c456f5526f640c37d5c408e6f35187dc4fecb602710f7f3e7968e"
+    }
+  ]
+}

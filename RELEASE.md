@@ -1,6 +1,12 @@
 # Release acceptance
 
-The active port targets official upstream **v1.7.0**, `fb0fe823539f6d04850f6e34748c01f01f212e1f`. The [v1.7.0 verification log](docs/upstream-v1.7.0/README.md) records the pinned Git and npm inputs, the 1,400 changed paths and the initial test inventory. The native v1.6.1 smoke baseline passed. The first locked AI run passed 59 unchanged originals, and the native Pi Image comparisons passed. Broader runtime parity and release acceptance remain open.
+## Active pi v1.8.0 audit
+
+The active target is official pi v1.8.0, `867444aa64f64a5dd69efe74a620530fa5fd37ea`. The [v1.8.0 verification log](docs/upstream-v1.8.0/README.md) records package fingerprints, 2,314 changed paths, 329 pinned test files, and the complete published catalog delta against v1.7.0. Full v1.8.0 acceptance is open.
+
+## Historical v1.7.0 evidence
+
+The preceding port targeted official upstream **v1.7.0**, `fb0fe823539f6d04850f6e34748c01f01f212e1f`. The [v1.7.0 verification log](docs/upstream-v1.7.0/README.md) records the pinned Git and npm inputs, the 1,400 changed paths and the initial test inventory. The native v1.6.1 smoke baseline passed. The first locked AI run passed 59 unchanged originals, and the native Pi Image comparisons passed. Broader runtime parity and release acceptance remain open.
 
 The round-1 scoped candidate `5f724c1e3cc6423ec697088dbb339e176b342243` passed 97 focused tests twice with vet and Staticcheck. The complete integrated checkpoint `a499c555cf40c12b3ecc3ac40c3474413e6003b3` passed combined AI, Radius, Durable, Codemode and Schema selectors twice with vet and Staticcheck. The follow-on [non-live gap register](docs/upstream-v1.7.0/non-live-gap-register.md) indexes 4,248 partial/unmatched rows and 13 zero-direct files. Offline AI ledgers passed twice; exact v1.7 Durable, Codemode and Schema ledger-native selectors passed twice. [File-boundary accounting](docs/upstream-v1.7.0/ai-file-boundaries.md) closes explicit disposition of the 324-path inventory without treating delegated live/helper-only checks as mapped parity. All 1,858 published catalog records match. The crosswalk records 8,475 scoped assertion sites across 311 directly scoped files (4,227 mapped, 3,964 partial and 284 unmatched), while 13 additional byte-pinned zero-direct files are explicitly represented; together all 324 inventory paths are accounted for. The release receipt verifies dependency, installer and bundle provenance. Full compliance remains unverified: live-provider credentials, acceptance profiling, hosted CI and release preparation remain separate gates.
 

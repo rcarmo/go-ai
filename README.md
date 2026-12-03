@@ -9,7 +9,7 @@
 
 A Go port of [`@earendil-works/pi-ai`](https://www.npmjs.com/package/@earendil-works/pi-ai) with the same broad shape: model discovery, streaming events, tool calls, OAuth helpers, and multi-provider request plumbing.
 
-The active target is official upstream **pi v1.7.0** across AI, Durable, Codemode and Schema, using pure Go (`CGO_ENABLED=0`). The [offline checkpoint](docs/upstream-v1.7.0/non-live-codemode-schema-validation.md#combined-codemode-and-schema-gate) passed the full shuffled Go suite, vet, Staticcheck and the pinned inventory checks. See the [v1.7.0 verification log](docs/upstream-v1.7.0/README.md) for scope and remaining gaps. Full upstream parity and release acceptance remain open.
+The active target is official upstream **pi v1.8.0** across AI, Durable, Codemode and Schema, using pure Go (`CGO_ENABLED=0`). See the [v1.8.0 verification log](docs/upstream-v1.8.0/README.md) for current scope and remaining gaps. The [v1.7.0 offline checkpoint](docs/upstream-v1.7.0/non-live-codemode-schema-validation.md#combined-codemode-and-schema-gate) remains the last verified release baseline. Full upstream parity and release acceptance remain open.
 
 ## Documentation
 
@@ -155,7 +155,7 @@ The generated catalog also includes provider metadata for OpenRouter, xAI, Groq,
 * Provider SDK behaviour is not always byte-for-byte identical. Where Go uses its own HTTP transport or an official Go SDK, the request/stream semantics are tested against deterministic fixtures and recorded in the release ledger.
 * Live-provider smoke tests that require credentials stay out of the local gate. The repository favours deterministic wire, parser, replay, catalog, OAuth, and validation tests, with current verification limits recorded in the [v1.7.0 inventory](docs/upstream-v1.7.0/README.md).
 * `CompactContext` is deliberately simple tail truncation. If you need semantic summaries or specialised transcript retention, add that in your agent layer.
-* The durable API targets the official pi-durable v1.7.0 contract. Earlier native durable APIs and journal formats are not compatibility guarantees; consult the durable documentation before upgrading.
+* The native port targets the official pi-durable v1.8.0 contract; work in progress is listed in the [verification log](docs/upstream-v1.8.0/README.md). Earlier native durable APIs and journal formats are not compatibility guarantees; consult the durable documentation before upgrading.
 
 ## Storage qualification
 

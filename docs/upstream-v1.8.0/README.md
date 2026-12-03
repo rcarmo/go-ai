@@ -1,0 +1,39 @@
+# pi v1.8.0 native port
+
+The active target is official [pi v1.8.0](https://github.com/earendil-works/pi/releases/tag/v1.8.0), `867444aa64f64a5dd69efe74a620530fa5fd37ea`. The comparison base is official v1.7.0, `fb0fe823539f6d04850f6e34748c01f01f212e1f`, an ancestor of v1.8.0. The previously verified Go baseline is `5399ce5e7019b4fdeffadacd7146d6f23d6568c6`; its [v1.7.0 verification log](../upstream-v1.7.0/README.md) is historical evidence.
+
+## Pinned inputs
+
+The four source manifests and `package-lock.json` match the pinned Git bytes. Each of the four npm archives matched the registry's SHA-512 integrity value; its embedded name and version matched the source manifest. [Input fingerprints](inputs.json) record the exact URLs, SHA-256 values, and registry integrity strings. All four manifests declare version `1.8.0` and Node `>=22.19.0`.
+
+- [Changed paths](upstream-changes.tsv): 2,314 entries, including 1,301 additions, 1,003 modifications, five deletions, and five renames.
+- [Changed-path disposition](upstream-disposition.tsv): 54 runtime source and 11 catalog inputs in AI, Codemode, Durable, and Schema, plus tests, package support, and other release changes.
+- [Test inventory](test-inventory.tsv): 329 pinned test files; 59 test paths changed. Inventory rows do not inherit v1.7.0 coverage.
+
+```sh
+bun run docs/upstream-v1.8.0/inventory.ts "$PI_MIRROR" --check
+```
+
+The mirror must contain the official v1.7.0 and v1.8.0 tags at the recorded commits. Use `--write` to regenerate the TSV reports. The command checks data and inventory bytes; it does not run tests.
+
+## Catalog delta
+
+The [full-record delta](catalog-delta.tsv) compares the verified official npm archives. It checks the SHA-256 of every provider payload against its package manifest before comparing complete records grouped by kind, provider and ID. Changes in arrays, nulls and optional field presence are retained. The generated Go catalogs were not changed at this checkpoint.
+
+| Kind | v1.7.0 | v1.8.0 | Added | Removed | Changed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Chat | 1,701 | 1,666 | 42 | 77 | 155 |
+| Image | 74 | 75 | 7 | 6 | 12 |
+| Classifier | 83 | 104 | 23 | 2 | 6 |
+
+```sh
+bun run docs/upstream-v1.8.0/catalog-diff.ts "$PI_AI_170_ARCHIVE" "$PI_AI_180_ARCHIVE" --check
+```
+
+The [catalog counts](catalog-counts.json) also record both provider manifest fingerprints. Use `--write` to reproduce both reports.
+
+## First upstream originals
+
+The selected pinned tests ran under Node 26.13.0 and Vitest 4.1.12 with only loopback networking. The Codemode shadowing selection passed 12 tests (four declarations across three backends; 156 other cases filtered). AI `overflow.test.ts` and `retry.test.ts` passed all 120 tests. Oracle dependencies came from the pinned npm lock, with install scripts disabled and explicit Schema, Telemetry and Codemode builds.
+
+Native comparisons and fixes are recorded separately. Release acceptance remains open. The largest unverified changes are Durable's storage, scheduling, and harness contracts; OpenRouter chat image routing; provider and OAuth wire changes; and the Go catalog delta. No live credentials, alternate engines, hosted CI, or release jobs were used.

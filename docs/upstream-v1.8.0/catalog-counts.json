@@ -1,0 +1,35 @@
+{
+  "beforeManifest": {
+    "sha256": "d9c5aa7766128bc032ebd68e055760530bdf5b3ef56af445c01cc6ab0ba3fce3",
+    "structureHash": "3ee288633d9a75c317bc3d661808279975a41591576b865c2000e09567e422ab",
+    "providerFiles": 43
+  },
+  "afterManifest": {
+    "sha256": "f7e273b86b954b29a61deafa6411d88e130d4462b3c10604265d4d0e563eb56b",
+    "structureHash": "93867bdf52ad11c519492094c5c490be83a842e52b9dfaf405c39b41101e1b84",
+    "providerFiles": 43
+  },
+  "counts": {
+    "chat": {
+      "before": 1701,
+      "after": 1666,
+      "added": 42,
+      "removed": 77,
+      "changed": 155
+    },
+    "image": {
+      "before": 74,
+      "after": 75,
+      "added": 7,
+      "removed": 6,
+      "changed": 12
+    },
+    "classifier": {
+      "before": 83,
+      "after": 104,
+      "added": 23,
+      "removed": 2,
+      "changed": 6
+    }
+  }
+}
