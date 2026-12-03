@@ -7,6 +7,19 @@ import (
 )
 
 func TestCodemode120DeclarationCharacterBudget(t *testing.T) {
+	annotated := JSON{"type": "object", "properties": map[string]any{
+		"n": JSON{"type": "integer", "minimum": 1},
+	}}
+	if got := codemodeSchemaType(annotated, 0); got != "{\n  // @integer @minimum 1\n  n?: number;\n}" {
+		t.Fatalf("tagged declaration=%q", got)
+	}
+	if got := codemodeSchemaTypeBudget(annotated, 0, 20); got != "{ n?: number; }" {
+		t.Fatalf("tagless budget declaration=%q", got)
+	}
+	if got := codemodeSchemaTypeBudget(annotated, 0, 10); got != "unknown" {
+		t.Fatalf("over-budget declaration=%q", got)
+	}
+
 	properties := map[string]any{}
 	for i := 0; i < 50; i++ {
 		properties[fmt.Sprintf("field%d", i)] = JSON{"type": "string"}
