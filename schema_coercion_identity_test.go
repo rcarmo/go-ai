@@ -18,9 +18,19 @@ func TestSchemaCoerceCopyOnWriteIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	exactSchema, err := goai.CompileJSONSchema(json.RawMessage(`{"type":"object","properties":{"a":{"type":"object","properties":{"b":{"type":"array","items":{"type":"number"}}}},"c":{"type":"string"}},"required":["a","c"]}`), goai.JSONSchemaCompileOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	unchangedA := map[string]any{"b": []any{1, 2}}
-	unchangedC := map[string]any{"d": 1}
-	unchanged := map[string]any{"a": unchangedA, "c": unchangedC}
+	unchanged := map[string]any{"a": unchangedA, "c": "x"}
+	exactGot, err := exactSchema.Coerce(unchanged)
+	if err != nil || reflect.ValueOf(exactGot).Pointer() != reflect.ValueOf(unchanged).Pointer() {
+		t.Fatalf("exact no-change Coerce = %#v, %v", exactGot, err)
+	}
+
+	changedNoopC := map[string]any{"d": 1}
+	unchanged = map[string]any{"a": unchangedA, "c": changedNoopC}
 	got, err := compiled.Coerce(unchanged)
 	if err != nil {
 		t.Fatal(err)
@@ -28,7 +38,7 @@ func TestSchemaCoerceCopyOnWriteIdentity(t *testing.T) {
 	if reflect.ValueOf(got).Pointer() != reflect.ValueOf(unchanged).Pointer() {
 		t.Fatal("unchanged coercion replaced the root map")
 	}
-	if got.(map[string]any)["a"] != nil && reflect.ValueOf(got.(map[string]any)["a"]).Pointer() != reflect.ValueOf(unchangedA).Pointer() {
+	if reflect.ValueOf(got.(map[string]any)["a"]).Pointer() != reflect.ValueOf(unchangedA).Pointer() {
 		t.Fatal("unchanged coercion replaced a nested map")
 	}
 
@@ -57,6 +67,17 @@ func TestSchemaCoerceCopyOnWriteIdentity(t *testing.T) {
 	}
 	if !goai.SchemaEqual(root, map[string]any{"a": changedA, "c": map[string]any{"d": 1}}) {
 		t.Fatalf("changed result = %#v", root)
+	}
+
+	uncomparableSchema, err := goai.CompileJSONSchema(json.RawMessage(`{"type":"object","properties":{"x":{}}}`), goai.JSONSchemaCompileOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	uncomparable := struct{ V any }{V: []int{1}}
+	uncomparableInput := map[string]any{"x": uncomparable}
+	uncomparableGot, err := uncomparableSchema.Coerce(uncomparableInput)
+	if err != nil || reflect.ValueOf(uncomparableGot).Pointer() != reflect.ValueOf(uncomparableInput).Pointer() {
+		t.Fatalf("uncomparable no-change Coerce = %#v, %v", uncomparableGot, err)
 	}
 
 	frozenSchema := json.RawMessage(`{"type":"object","properties":{"n":{"type":"integer"}}}`)

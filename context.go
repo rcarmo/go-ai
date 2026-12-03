@@ -205,10 +205,10 @@ func schemaSameValue(left, right interface{}) bool {
 	case reflect.Slice:
 		return lv.Pointer() == rv.Pointer() && lv.Len() == rv.Len() && lv.Cap() == rv.Cap()
 	}
-	if lt.Comparable() {
-		return left == right
+	if lv.Comparable() && rv.Comparable() {
+		return lv.Interface() == rv.Interface()
 	}
-	return false
+	return reflect.DeepEqual(left, right)
 }
 
 func cloneSchemaStringMap(value map[string]interface{}) map[string]interface{} {

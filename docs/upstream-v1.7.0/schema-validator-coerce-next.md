@@ -18,7 +18,7 @@ The original packet found no difference on its then-selected analogous witnesses
 
 ## Copy-on-write identity receipt
 
-This exact public Go witness maps coerce.test.ts assertions at lines 59, 68, 69 and the runtime result at line 78. It does not claim JavaScript `Object.freeze` object identity, but it does run the same frozen-source JSON projection and prove the schema bytes remain unchanged. Go's representable map and slice identity is checked directly rather than replacing it with value equality alone.
+This exact public Go witness maps coerce.test.ts assertions at lines 59, 68 and 69. The line-78 runtime result is also ported through the same frozen-source JSON projection and immutable schema bytes, but remains partial because Go cannot supply the original JavaScript frozen-object precondition. Go's representable map and slice identity is checked directly rather than replacing it with value equality alone.
 
 ## Verification
 
