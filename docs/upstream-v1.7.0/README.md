@@ -47,11 +47,15 @@ Round 3 adds bounded unchanged-source comparisons beyond the 23 changed tests: t
 
 The exact candidate `5f724c1e3cc6423ec697088dbb339e176b342243` passed 97 focused Go tests twice across six packages without skips, with vet and Staticcheck v0.8.2. A fresh full-history clone reproduced the round-1 checks. The complete integration through `a499c555cf40c12b3ecc3ac40c3474413e6003b3` passed combined AI, Durable, Codemode and Schema selectors twice with vet and Staticcheck; separate focused selections covered the 101 prepared IDN-hostname and 24 IDN-email vectors. The [v1.7.0 crosswalk](test-crosswalk.tsv) records 8,475 scoped assertion sites across 311 directly scoped paths: 4,227 mapped, 3,964 partial and 284 unmatched. Separate byte-pinned file rows explicitly represent all 324 inventory paths, including the 13 zero-direct paths; those `gap` or `supplemental` rows are not relabeled as mapped assertion sites.
 
-The [non-live gap register](non-live-gap-register.md) indexes 4,248 partial/unmatched assertions and 13 zero-direct files, with exact Gortex call-path anchors. Offline AI native ledgers passed twice across provider/OAI/SSE/OAuth/public-test packages. The exact v1.7 Durable ledger selectors passed twice for `durable`, `durable/tools` and `internal/quickjs`; an earlier broad `durable` run failed on task, recovery, storage and conformance groups. Exact Codemode/Schema ledger-native selectors passed twice in root, Durable, Durable/tools, QuickJS and tests packages.
+The [non-live gap register](non-live-gap-register.md) indexes the current partial/unmatched assertions and 13 zero-direct files, with Gortex call-path anchors. Offline AI native ledgers passed twice across provider/OAI/SSE/OAuth/public-test packages. The exact v1.7 Durable ledger selectors passed twice for `durable`, `durable/tools` and `internal/quickjs`; an earlier broad `durable` run failed on task, recovery, storage and conformance groups. Exact Codemode/Schema ledger-native selectors passed twice in root, Durable, Durable/tools, QuickJS and tests packages.
 
 The [full offline audit at `399ef4a6`](non-live-durable-validation.md#full-offline-audit-after-provider-integration) passed all packages except Durable, where two recovery submission waits reached their deadlines. The earlier 18 Durable failures did not recur. The [combined offline gate at `9427b284`](non-live-durable-validation.md#combined-offline-gate) passed the complete shuffled Go suite, vet, Staticcheck and fresh-clone verification of the pinned ledger and inventory.
 
 The Go image fixtures, OpenAI reasoning replay and SSE helpers, Durable turn limits, usage and SQLite grouping, and the current Bedrock, Schema and Codemode cases use behaviour names. Source pins and published comparison inputs remain in the ledgers and fixtures. The turn-limit migration preserved all nine native scenarios and revalidated 1,354 historical locators.
+
+## Codemode and Schema closure
+
+The [combined offline gate](non-live-codemode-schema-validation.md#combined-codemode-and-schema-gate) passed at `ff2ba397`. The Codemode ledger records 217 mapped, 37 partial and 17 unmatched assertions. Schema records 757 mapped, 53 partial and four unmatched. Its [full fixture audit](schema-conformance-v170-audit.md) checks 4,213 vectors, separate from the direct assertion ledger.
 
 ## Open gaps
 

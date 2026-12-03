@@ -9,7 +9,7 @@
 
 A Go port of [`@earendil-works/pi-ai`](https://www.npmjs.com/package/@earendil-works/pi-ai) with the same broad shape: model discovery, streaming events, tool calls, OAuth helpers, and multi-provider request plumbing.
 
-The active target is official upstream **pi v1.7.0** across AI, Durable, Codemode and Schema, using pure Go (`CGO_ENABLED=0`). The [offline checkpoint](docs/upstream-v1.7.0/non-live-durable-validation.md#combined-offline-gate) passed the full shuffled Go suite, vet, Staticcheck and the pinned inventory checks. See the [v1.7.0 verification log](docs/upstream-v1.7.0/README.md) for scope and remaining gaps. Full upstream parity and release acceptance remain open.
+The active target is official upstream **pi v1.7.0** across AI, Durable, Codemode and Schema, using pure Go (`CGO_ENABLED=0`). The [offline checkpoint](docs/upstream-v1.7.0/non-live-codemode-schema-validation.md#combined-codemode-and-schema-gate) passed the full shuffled Go suite, vet, Staticcheck and the pinned inventory checks. See the [v1.7.0 verification log](docs/upstream-v1.7.0/README.md) for scope and remaining gaps. Full upstream parity and release acceptance remain open.
 
 ## Documentation
 

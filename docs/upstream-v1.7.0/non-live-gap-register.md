@@ -1,11 +1,11 @@
 # Non-live pi v1.7.0 gap register
 
-Active source pin: `fb0fe823539f6d04850f6e34748c01f01f212e1f`. Evidence base: `6b427ad93e7f2fc6d290b17bf121f5aa83a8d75f`. This register classifies, but does not weaken or relabel, existing partial/unmatched assertions.
+Active source pin: `fb0fe823539f6d04850f6e34748c01f01f212e1f`. Evidence base: `ff2ba3978fad5c24a068605740703f5661c746a7`. The register mirrors the current partial/unmatched assertion rows. Only the Codemode and Schema dispositions changed from the preceding checkpoint.
 
 ## Coverage baseline
 
-- Direct scoped assertion sites: **8,475** across **311** files.
-- Statuses: **4,227 mapped**, **3,964 partial**, **284 unmatched**.
+- Direct scoped assertion sites: **8,556** across **311** files.
+- Statuses: **4,352 mapped**, **3,910 partial**, **294 unmatched**.
 - Inventory: **324/324 files explicitly represented**.
 - Zero-direct live/helper files: **13**.
 - Live-provider execution is excluded from this register; deterministic provider HTTP/SSE fixtures remain executable.
@@ -14,16 +14,16 @@ Active source pin: `fb0fe823539f6d04850f6e34748c01f01f212e1f`. Evidence base: `6
 
 | Class | Partial/unmatched rows | Disposition |
 | --- | ---: | --- |
-| alternate-engine | 1782 | executable offline or explicitly bounded excluded |
+| alternate-engine | 1,782 | executable offline or explicitly bounded excluded |
 | ai-offline | 960 | executable offline or explicitly bounded excluded |
 | durable-sqlite | 521 | executable offline or explicitly bounded excluded |
-| host-worker-process | 304 | executable offline or explicitly bounded excluded |
+| host-worker-process | 313 | executable offline or explicitly bounded excluded |
 | credential-live | 258 | executable offline or explicitly bounded excluded |
 | implementation-adaptation | 160 | executable offline or explicitly bounded excluded |
-| schema | 157 | executable offline or explicitly bounded excluded |
+| schema | 80 | executable offline or explicitly bounded excluded |
 | javascript-identity | 75 | executable offline or explicitly bounded excluded |
+| codemode | 37 | executable offline or explicitly bounded excluded |
 | heap-boundary | 18 | executable offline or explicitly bounded excluded |
-| codemode | 13 | executable offline or explicitly bounded excluded |
 
 ## Gortex navigation anchors
 
@@ -50,7 +50,7 @@ Active source pin: `fb0fe823539f6d04850f6e34748c01f01f212e1f`. Evidence base: `6
 
 ## Machine-readable register
 
-The exact 4,248 partial/unmatched assertion rows are indexed in [non-live-gap-register.tsv](non-live-gap-register.tsv). Each row retains ledger, source ID, line, status and source-adaptation note. The TSV is an inventory aid, not an assertion pass claim.
+The exact 4,204 partial/unmatched assertion rows are indexed in [non-live-gap-register.tsv](non-live-gap-register.tsv). Each row retains ledger, source ID, line, status and source-adaptation note. The TSV is an inventory aid, not an assertion pass claim.
 
 ## Validation rule
 
