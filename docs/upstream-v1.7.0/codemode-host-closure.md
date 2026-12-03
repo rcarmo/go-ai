@@ -1,6 +1,6 @@
 # Codemode host closure on pi v1.7.0
 
-Runtime test packets: `a2629f8f0ed3942029d1d4c4c1f76f7e98a2fdf6` and `99c84205c42e73829ef8721f6a798a079aada7e6`.
+Runtime test packet chain: `a2629f8f0ed3942029d1d4c4c1f76f7e98a2fdf6`, `99c84205c42e73829ef8721f6a798a079aada7e6` and `8406a2fdda0ce062f5d6d89397e3aa66ad34ad00`.
 
 The scope is the pinned public host suites `packages/codemode/test/portable.test.ts` and `packages/codemode/test/worker-lifetime.test.ts` at `fb0fe823539f6d04850f6e34748c01f01f212e1f`. The unchanged files retained these SHA-256 values:
 
