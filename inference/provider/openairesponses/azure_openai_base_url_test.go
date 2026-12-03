@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	goai "github.com/rcarmo/go-ai"
@@ -19,11 +20,11 @@ func TestAzureOpenAIResponsesNonRootProxyMappedDeploymentSocket(t *testing.T) {
 		t.Fatal("missing pinned Azure Responses model")
 	}
 	model := *catalog
-	var requests int
+	var requests atomic.Int32
 	transport := redirectResponsesSourceTLS(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		requests++
-		if r.Method != http.MethodPost || r.URL.Path != "/proxy/openai/v1/responses" || r.URL.Query().Get("api-version") != "v1" || r.Host != "fixture.invalid" {
-			t.Errorf("unexpected Azure Responses socket request: %s %s%s host=%s", r.Method, r.URL.Path, r.URL.RawQuery, r.Host)
+		requests.Add(1)
+		if r.Method != http.MethodPost || r.URL.Path != "/proxy/openai/v1/responses" || r.URL.RawQuery != "api-version=v1" || r.Host != "fixture.invalid" {
+			t.Errorf("unexpected Azure Responses socket request: %s %s?%s host=%s", r.Method, r.URL.Path, r.URL.RawQuery, r.Host)
 		}
 		var body struct {
 			Model string `json:"model"`
@@ -36,16 +37,18 @@ func TestAzureOpenAIResponsesNonRootProxyMappedDeploymentSocket(t *testing.T) {
 	}))
 	zero := 0
 	var done *goai.DoneEvent
+	var doneEvents int
 	for event := range streamResponses(t.Context(), &model, &goai.Context{Messages: []goai.Message{goai.UserMessage("hello")}}, &goai.StreamOptions{APIKey: "test-key", AzureBaseURL: "https://fixture.invalid/proxy/openai/v1", AzureDeploymentName: "deployment-42", HTTPTransport: transport, MaxRetries: &zero}) {
 		switch value := event.(type) {
 		case *goai.DoneEvent:
+			doneEvents++
 			done = value
 		case *goai.ErrorEvent:
 			t.Fatal(value.Err)
 		}
 	}
-	if requests != 1 || done == nil || done.Message == nil || done.Message.Model != catalog.ID {
-		t.Fatalf("socket requests=%d completion=%#v catalog model=%q", requests, done, catalog.ID)
+	if requests.Load() != 1 || doneEvents != 1 || done == nil || done.Message == nil || done.Message.Model != catalog.ID || done.Message.ResponseID != "resp_socket" {
+		t.Fatalf("socket requests=%d done-events=%d completion=%#v catalog model=%q", requests.Load(), doneEvents, done, catalog.ID)
 	}
 }
 
