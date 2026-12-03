@@ -43,6 +43,7 @@ const projectionFiles = new Set([
 	"packages/schema/test/builders.test.ts",
 	"packages/schema/test/coerce-typebox.test.ts",
 	"packages/schema/test/typebox-static.test.ts",
+	"packages/schema/test/coerce.test.ts",
 	"packages/durable/test/tool-args-typebox.test.ts",
 ]);
 const isExpectLine = (file: string, line: string) => (projectionFiles.has(file) ? projectionExpectLine : expectLine).test(line);

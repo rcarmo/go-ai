@@ -32,6 +32,10 @@ go test . -run 'Schema' -count=1
 go test ./tests -run '^(TestUpstreamValidation|TestSourceV160SchemaRecursive)' -count=1
 ```
 
-After installing the ledger, the 46-unique-function native locator selection passed in both root and `tests` packages with `-shuffle=42 -count=2`. Locator validation covered 210 assertion sites across 88 source case records; the generated crosswalk records 165 mapped, 42 partial and three unmatched sites. Vet, Staticcheck v0.8.2 and a repeated crosswalk check are recorded in the lane outcome, not counted as original-runtime parity.
+After the original ledger installation, the 46-unique-function native locator selection passed in both root and `tests` packages with `-shuffle=42 -count=2`. The historical receipt covered 210 assertion sites across 88 source case records at 165 mapped, 42 partial and three unmatched sites. The current closure packet adds the four `expectTypeOf` static rows omitted by the original scanner and maps the representable TypeBox runtime projections, so the current validator/coerce ledger is 214 sites: 202 mapped, nine partial and three unmatched. Those counts are evidence-accounting values, not live/provider acceptance. Vet and Staticcheck are reported by the current lane receipts.
+
+## TypeBox runtime projection receipt
+
+`TestSchemaTypeBoxBuilderValidationProjection` consumes an unchanged-source TypeBox fixture at SHA-256 `5ca95ab809920f5051e1ae0375fe1fd50fbf8f89e47e9d8472dc1c773c01e928`. It uses the exact emitted Cyclic, Record, Object and Undefined JSON for the runtime assertions, while BigInt const/constraint values remain public in-memory `*big.Int` values. The test maps BigInt and undefined coercion/check/diagnostics, required-undefined presence, TypeBox object output, unresolved references, cyclic union conversion and Record member conversion. TypeScript-only static rows, JavaScript detached-function/freeze/member-presence seams, private pass-2 calls and direct cyclic host-object graphs remain explicitly partial or unmatched.
 
 This packet does not claim full Schema acceptance, profiling, provider acceptance, publication readiness, a JavaScript identity contract, or full handling of arbitrary cyclic host object graphs. No full acceptance, root-worktree validation, hosted CI or push is included.
