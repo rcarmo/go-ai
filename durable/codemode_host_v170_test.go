@@ -251,30 +251,19 @@ func TestSourceV170CodemodePortableRemoteAbortJoins(t *testing.T) {
 	if call.Name != "hang" {
 		t.Fatalf("missing hang call: %+v", call)
 	}
-	toolJoined := make(chan error, 1)
-	go func() {
-		<-caller.Done()
-		toolJoined <- caller.Err()
-	}()
 	cancelCaller()
 	if event, err := vm.Next(observe); !errors.Is(err, context.Canceled) || event.Call != nil || event.Drain != nil || event.Result != nil {
 		t.Fatalf("caller cancellation escaped as a terminal/event: event=%+v err=%v", event, err)
 	}
 	select {
-	case err := <-toolJoined:
-		if !errors.Is(err, context.Canceled) {
-			t.Fatal("admitted caller tool observed wrong cancellation:", err)
-		}
+	case <-joined:
 	case <-observe.Done():
-		t.Fatal("admitted caller tool did not observe cancellation")
+		t.Fatal("caller cancellation returned an error before the real remote transport joined")
 	}
+	// Close is cleanup only: caller cancellation above already had to join the
+	// real remote transport under the independent observer deadline.
 	if err := vm.Close(); err != nil {
 		t.Fatal(err)
-	}
-	select {
-	case <-joined:
-	default:
-		t.Fatal("remote close returned before transport joined")
 	}
 }
 
