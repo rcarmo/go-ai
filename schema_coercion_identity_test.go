@@ -18,7 +18,10 @@ func TestSchemaCoerceCopyOnWriteIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	exactSchema, err := goai.CompileJSONSchema(json.RawMessage(`{"type":"object","properties":{"a":{"type":"object","properties":{"b":{"type":"array","items":{"type":"number"}}}},"c":{"type":"string"}},"required":["a","c"]}`), goai.JSONSchemaCompileOptions{})
+	exactSchema, err := goai.CompileSchema(goai.Obj([]goai.SchemaProperty{
+		goai.Prop("a", goai.Obj([]goai.SchemaProperty{goai.Prop("b", goai.Arr(goai.Num()))})),
+		goai.Prop("c", goai.Str()),
+	}), goai.JSONSchemaCompileOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
