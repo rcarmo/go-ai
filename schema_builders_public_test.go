@@ -105,8 +105,10 @@ func TestSchemaPublicBuilders(t *testing.T) {
 			assertEmitted(t, tc.schema, emitted.Leaves[i])
 		})
 	}
-	if got := goai.OneOf(nil); len(got["enum"].([]any)) != 0 {
-		t.Fatalf("empty enum = %#v; want []", got["enum"])
+	emptyEnum := goai.OneOf(nil)
+	emptyJSON, err := json.Marshal(emptyEnum)
+	if err != nil || string(emptyJSON) != `{"enum":[]}` {
+		t.Fatalf("empty enum = %s, %v; want []", emptyJSON, err)
 	}
 
 	for _, tc := range []struct {
@@ -121,8 +123,8 @@ func TestSchemaPublicBuilders(t *testing.T) {
 		{"tuple arity invalid", goai.Tuple([]goai.Schema{goai.Str(), goai.Int()}), []any{"x"}, false},
 		{"object count valid", goai.Obj([]goai.SchemaProperty{goai.Opt("x", goai.Str())}, goai.SchemaOptions{"minProperties": 1}), map[string]any{"x": "x"}, true},
 		{"object count invalid", goai.Obj([]goai.SchemaProperty{goai.Opt("x", goai.Str())}, goai.SchemaOptions{"minProperties": 1}), map[string]any{}, false},
-		{"contains valid", goai.Arr(goai.Unknown(), goai.SchemaOptions{"contains": goai.Str(goai.SchemaOptions{"const": "x"}), "minContains": 1}), []any{"x"}, true},
-		{"contains invalid", goai.Arr(goai.Unknown(), goai.SchemaOptions{"contains": goai.Str(goai.SchemaOptions{"const": "x"}), "minContains": 1}), []any{"y"}, false},
+		{"contains valid", goai.Arr(goai.Unknown(), goai.SchemaOptions{"contains": goai.Str(goai.SchemaOptions{"const": "x"}), "minContains": 2}), []any{"x", "x"}, true},
+		{"contains invalid", goai.Arr(goai.Unknown(), goai.SchemaOptions{"contains": goai.Str(goai.SchemaOptions{"const": "x"}), "minContains": 2}), []any{"x", "y"}, false},
 		{"multiple valid", goai.Num(goai.SchemaOptions{"multipleOf": 2}), 4, true},
 		{"multiple invalid", goai.Num(goai.SchemaOptions{"multipleOf": 2}), 3, false},
 		{"bytes length invalid", goai.Bytes(goai.SchemaOptions{"maxLength": 1}), []byte{1, 2}, false},
@@ -227,7 +229,31 @@ func TestSchemaPublicBuilders(t *testing.T) {
 		t.Fatal("over-depth builder schema compiled")
 	}
 	if _, err := goai.CompileSchema(goai.Int(goai.SchemaOptions{"minimum": int64(9007199254740993)}), goai.JSONSchemaCompileOptions{}); err == nil {
-		t.Fatal("inexact JSON number bound compiled")
+		t.Fatal("inexact int64 JSON number bound compiled")
+	}
+	exactPowerOfTwo, err := goai.CompileSchema(goai.Int(goai.SchemaOptions{"minimum": json.Number("9007199254740992")}), goai.JSONSchemaCompileOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	valid, err = exactPowerOfTwo.Check(int64(9007199254740992))
+	if err != nil || !valid {
+		t.Fatalf("exact 2^53 JSON number bound = %t, %v; want true", valid, err)
+	}
+	invalidNativeBounds := []goai.Schema{
+		goai.Num(goai.SchemaOptions{"minimum": big.NewInt(1)}),
+		goai.Num(goai.SchemaOptions{"multipleOf": big.NewInt(1)}),
+	}
+	for _, schema := range invalidNativeBounds {
+		compiled, err := goai.CompileSchema(schema, goai.JSONSchemaCompileOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, invalid := range []json.Number{"2/1", "1e100000"} {
+			valid, err := compiled.Check(invalid)
+			if err != nil || valid {
+				t.Fatalf("non-JSON-number spelling %q = %t, %v; want false", invalid, valid, err)
+			}
+		}
 	}
 	wide := goai.Schema{"enum": make([]any, 1<<20)}
 	if _, err := goai.CompileSchema(wide, goai.JSONSchemaCompileOptions{}); err == nil {
