@@ -14,3 +14,22 @@ Environment: Go 1.27.3, `CGO_ENABLED=0`, `GOMAXPROCS=2`, `GOMEMLIMIT=650MiB`, `G
 Named unresolved examples include task recovery preparation/dispatch, synchronous document observer ownership, empty-batch rollback, deciding/final failure matrices, selected ancestor guards, codemode runtime identity fences, interrupted accounting, task/input receipt preservation, parked-scope aging, SQLite conformance, missing legacy `frames` fixtures, tool continuation ordering, and storage snapshot/adapter read preservation. These are ordinary SQLite/native failures, not live-provider exclusions.
 
 The broad run is evidence of remaining offline work, not a pass claim. The exact v1.7.0 ledger rerun then passed twice, shuffled: `durable` in 453.420s, `durable/tools` in 5.383s, provider controls, and `internal/quickjs` in 34.553s. This validates represented pinned contracts despite unrelated broad-suite failures.
+
+## Integrated checkpoint
+
+`47891dc414b1a2db94303b883d5312ee2f62f3ef` passed all [131 selected Durable groups](non-live-durable-checkpoint-tests.txt) with shuffle seed 42 in 153.579 seconds. The selection includes the storage regressions, recovery append and handover fault witnesses, and nested live-slot settlement. The run used Go 1.27.3, the shared verification lock and a loopback-only network namespace. The live-slot tests also passed twice at `7eaf4dda`, where vet and Staticcheck passed.
+
+The nested live-slot commit adopts the terminal summary and descendant removal with settlement. In the exceptional isolated UTF-16 case Go uses a private storage carrier; mounted read-only and observation values expose `summary.error`. Raw SQLite rows for that case differ from upstream.
+
+The [comparative call-path audit](gortex-parity/call-structure.md) also identified sibling cancellation before join. Its fix and the remaining Azure loopback fixture correction were still under review at this checkpoint. The full offline suite must run on the combined candidate before promotion to `main`. No live-provider or release acceptance work is included.
+
+To reproduce this selection on Linux, from the repository root:
+
+```sh
+source scripts/project-env.sh
+unset HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY http_proxy https_proxy all_proxy no_proxy PI_PARITY_WAVE2_LIVE
+export CGO_ENABLED=0 GOMAXPROCS=2 GOMEMLIMIT=650MiB GOGC=60 GOFLAGS=-p=1
+selector="^($(paste -sd'|' docs/upstream-v1.7.0/non-live-durable-checkpoint-tests.txt))$"
+flock /tmp/go-ai/v170-focused-verify.lock unshare -Urn sh -ec \
+  'ip link set lo up; exec go test ./durable -run "$1" -count=1 -shuffle=42 -timeout=15m' sh "$selector"
+```
