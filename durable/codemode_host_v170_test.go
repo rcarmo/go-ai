@@ -1,0 +1,449 @@
+package durable
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// Source: pi v1.7.0 packages/codemode/test/portable.test.ts:33-58.
+// The native API returns CodemodeResult rather than a JavaScript promise. The
+// assertions below therefore observe the same timeout class and tool cadence
+// through the public QuickJSSandbox boundary.
+func TestSourceV170CodemodePortableInterruptBudget(t *testing.T) {
+	for _, code := range []string{`while (true) {}`, `while (true) await null`} {
+		sandbox, err := NewQuickJSSandbox(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		vm, err := sandbox.Start(t.Context(), code, CodemodeStart{InterruptBudget: 1000})
+		if err != nil {
+			t.Fatal(err)
+		}
+		event, err := vm.Next(t.Context())
+		_ = vm.Close()
+		_ = sandbox.Close(context.Background())
+		if err != nil || event.Result == nil || !strings.Contains(event.Result.Error, "timeout: Execution exceeded its interrupt budget of 1000") {
+			t.Fatalf("interrupt-budget result = %+v, %v; code=%q", event, err, code)
+		}
+	}
+}
+
+func TestSourceV170CodemodePortableBudgetAcrossToolWaits(t *testing.T) {
+	sandbox, err := NewQuickJSSandbox(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sandbox.Close(context.Background())
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	vm, err := sandbox.Start(ctx, `for (;;) { for (let i = 0; i < 1e5; i++); await tools.tick(); }`, CodemodeStart{
+		InterruptBudget: 1000,
+		Tools:           []CodemodeToolDescription{{Name: "tick", Identifier: "tick"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer vm.Close()
+	calls := 0
+	for {
+		event, err := vm.Next(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if event.Call != nil {
+			calls++
+			if event.Call.Name != "tick" || event.Call.Arguments == nil {
+				t.Fatalf("unexpected tool call: %+v", event.Call)
+			}
+			if err := vm.Deliver(ctx, CodemodeDelivery{Seq: calls, Now: int64(calls), Call: *event.Call, HasValue: true, Value: true}); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		if event.Result == nil {
+			t.Fatalf("unexpected event: %+v", event)
+		}
+		if !strings.Contains(event.Result.Error, "timeout:") || calls <= 1 {
+			t.Fatalf("budget across waits lost: calls=%d result=%+v", calls, event.Result)
+		}
+		return
+	}
+}
+
+type joinedCodemodeRemoteV170 struct {
+	inner  CodemodeRemote
+	joined chan struct{}
+}
+
+func (r joinedCodemodeRemoteV170) Execute(ctx context.Context, code string, start CodemodeStart, exchange func(context.Context, CodemodeEvent) (CodemodeRemoteReply, error), receive func(context.Context) (CodemodeDelivery, error)) error {
+	defer close(r.joined)
+	return r.inner.Execute(ctx, code, start, exchange, receive)
+}
+
+func newCodemodeRemoteV170(t *testing.T) (*QuickJSSandbox, *RemoteCodemodeSandbox) {
+	t.Helper()
+	engine, err := NewQuickJSSandbox(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = engine.Close(context.Background()) })
+	return engine, &RemoteCodemodeSandbox{Remote: &CodemodeRemoteServer{Sandbox: engine}, Identity: engine.RuntimeIdentity()}
+}
+
+func driveCodemodeRemoteV170(t *testing.T, vm CodemodeExecution, ctx context.Context, deliver func(int, CodemodeCall) CodemodeDelivery) (CodemodeResult, int) {
+	t.Helper()
+	calls, deliveries := 0, 0
+	var pending *CodemodeCall
+	for {
+		event, err := vm.Next(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch {
+		case event.Call != nil:
+			calls++
+			if pending != nil {
+				t.Fatal("a second call arrived before the preceding drain")
+			}
+			copy := *event.Call
+			pending = &copy
+		case event.Drain != nil:
+			if err := vm.(CodemodeDrainExecution).AcknowledgeDrain(ctx, *event.Drain); err != nil {
+				t.Fatal(err)
+			}
+			if pending != nil {
+				deliveries++
+				if err := vm.Deliver(ctx, deliver(deliveries, *pending)); err != nil {
+					t.Fatal(err)
+				}
+				pending = nil
+			}
+		case event.Result != nil:
+			return *event.Result, calls
+		default:
+			t.Fatal("event union was empty")
+		}
+	}
+}
+
+// Source: pi v1.7.0 packages/codemode/test/portable.test.ts:61-91.
+func TestSourceV170CodemodePortableRemoteCallerTools(t *testing.T) {
+	engine, sandbox := newCodemodeRemoteV170(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	vm, err := sandbox.Start(ctx, `text('hi'); return await tools.add({ a: 1 })`, CodemodeStart{
+		RuntimeIdentity: engine.RuntimeIdentity(), ParallelCalls: true, DrainAcknowledgements: true,
+		Tools: []CodemodeToolDescription{{Name: "add", Identifier: "add"}},
+		Store: JSON{"k": float64(1)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer vm.Close()
+	seen := []JSON{}
+	result, calls := driveCodemodeRemoteV170(t, vm, ctx, func(seq int, call CodemodeCall) CodemodeDelivery {
+		seen = append(seen, call.Arguments)
+		return CodemodeDelivery{Seq: seq, Call: call, HasValue: true, Value: 2}
+	})
+	if result.Error != "" || !result.HasValue || !equalJSONValue(result.Value, float64(2)) || !strings.Contains(result.Output, "hi") {
+		t.Fatalf("remote result = %+v", result)
+	}
+	if calls != 1 || len(seen) != 1 || !equalJSONValue(seen[0]["a"], float64(1)) {
+		t.Fatalf("host execution crossed the boundary incorrectly: calls=%d seen=%+v", calls, seen)
+	}
+}
+
+// Source: pi v1.7.0 packages/codemode/test/portable.test.ts:93-107.
+func TestSourceV170CodemodePortableRemoteServerCaps(t *testing.T) {
+	engine, err := NewQuickJSSandbox(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer engine.Close(context.Background())
+	server := &CodemodeRemoteServer{Sandbox: engine, MaxInterruptBudget: 1000, MaxMemoryLimitBytes: 8 << 20}
+	sandbox := &RemoteCodemodeSandbox{Remote: server, Identity: engine.RuntimeIdentity()}
+	for _, tc := range []struct {
+		name string
+		code string
+		want string
+	}{
+		{"budget", `while (true) {}`, "interrupt"},
+		{"memory", `const parts = []; for (;;) parts.push('x'.repeat(1 << 20) + parts.length);`, "memory"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			vm, err := sandbox.Start(ctx, tc.code, CodemodeStart{
+				RuntimeIdentity: engine.RuntimeIdentity(), ParallelCalls: true, DrainAcknowledgements: true,
+				InterruptBudget: 1_000_000, MemoryLimitBytes: 128 << 20,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer vm.Close()
+			event, err := vm.Next(ctx)
+			if err != nil || event.Result == nil || !strings.Contains(strings.ToLower(event.Result.Error), tc.want) {
+				t.Fatalf("capped failure = %+v, %v; want %q", event, err, tc.want)
+			}
+		})
+	}
+}
+
+// Source: pi v1.7.0 packages/codemode/test/portable.test.ts:110-131.
+// Native close reports cancellation as an execution error, not a JS result. It
+// still waits for the remote adapter and VM to join before returning.
+func TestSourceV170CodemodePortableRemoteAbortJoins(t *testing.T) {
+	engine, base := newCodemodeRemoteV170(t)
+	joined := make(chan struct{})
+	sandbox := &RemoteCodemodeSandbox{Remote: joinedCodemodeRemoteV170{inner: base.Remote, joined: joined}, Identity: engine.RuntimeIdentity()}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	vm, err := sandbox.Start(ctx, `await tools.hang(); return 'never'`, CodemodeStart{
+		RuntimeIdentity: engine.RuntimeIdentity(), ParallelCalls: true, DrainAcknowledgements: true,
+		Tools: []CodemodeToolDescription{{Name: "hang", Identifier: "hang"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var call CodemodeCall
+	for {
+		event, err := vm.Next(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if event.Call != nil {
+			call = *event.Call
+			continue
+		}
+		if event.Drain != nil {
+			if err := vm.(CodemodeDrainExecution).AcknowledgeDrain(ctx, *event.Drain); err != nil {
+				t.Fatal(err)
+			}
+			break
+		}
+	}
+	if call.Name != "hang" {
+		t.Fatalf("missing hang call: %+v", call)
+	}
+	if err := vm.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-joined:
+	default:
+		t.Fatal("remote close returned before transport joined")
+	}
+}
+
+type failingCodemodeRemoteV170 struct{ mode string }
+
+func (r failingCodemodeRemoteV170) Execute(ctx context.Context, _ string, _ CodemodeStart, _ func(context.Context, CodemodeEvent) (CodemodeRemoteReply, error), _ func(context.Context) (CodemodeDelivery, error)) error {
+	switch r.mode {
+	case "failure":
+		return errors.New("object reset")
+	case "silent":
+		return nil
+	case "unreachable":
+		panic("no binding")
+	default:
+		return fmt.Errorf("unknown fixture %q", r.mode)
+	}
+}
+
+// Source: pi v1.7.0 packages/codemode/test/portable.test.ts:134-157.
+// Go preserves the failure on Next rather than pretending it is a script
+// result. The panic boundary is included to prove a host transport cannot hide
+// a failed peer behind a successful terminal result.
+func TestSourceV170CodemodePortableRemoteFailures(t *testing.T) {
+	for _, mode := range []string{"failure", "silent", "unreachable"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+			defer cancel()
+			vm, err := (&RemoteCodemodeSandbox{Remote: failingCodemodeRemoteV170{mode: mode}, Identity: "fixture"}).Start(ctx, `return 1`, CodemodeStart{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer vm.Close()
+			event, err := vm.Next(ctx)
+			if err == nil || event.Result != nil {
+				t.Fatalf("remote %s hid its failure: event=%+v err=%v", mode, event, err)
+			}
+			if mode == "failure" && !strings.Contains(err.Error(), "object reset") {
+				t.Fatal("transport cause was lost:", err)
+			}
+			if mode == "silent" && !strings.Contains(err.Error(), "without result") {
+				t.Fatal("silent peer was not distinguished:", err)
+			}
+			if mode == "unreachable" && !strings.Contains(err.Error(), "panicked") {
+				t.Fatal("transport panic was not contained:", err)
+			}
+		})
+	}
+}
+
+// Source: pi v1.7.0 packages/codemode/test/worker-lifetime.test.ts:72-177.
+// A native cancellation or timeout is a decided CodemodeResult only when the
+// VM itself reaches its terminal interrupt. Capacity is released exactly once
+// after the actual module-exit signal, unlike Node's mockable terminate/ref
+// instrumentation.
+func TestSourceV170CodemodeWorkerLifetimeDecisions(t *testing.T) {
+	for _, mode := range []string{"timeout", "abort", "close"} {
+		t.Run(mode, func(t *testing.T) {
+			var acquired, released, starts atomic.Int64
+			var exited <-chan struct{}
+			sandbox, err := NewQuickJSSandbox(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer sandbox.Close(context.Background())
+			sandbox.AcquireWorker = func() (func(), error) {
+				acquired.Add(1)
+				return func() {
+					released.Add(1)
+					if exited != nil {
+						select {
+						case <-exited:
+						default:
+							t.Error("capacity released before actual module exit")
+						}
+					}
+				}, nil
+			}
+			sandbox.OnWorkerStarted = func(done <-chan struct{}) error {
+				starts.Add(1)
+				exited = done
+				return nil
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			if mode == "abort" {
+				var stop context.CancelFunc
+				ctx, stop = context.WithCancel(ctx)
+				cancel = stop
+			}
+			start := CodemodeStart{InterruptBudget: 1000}
+			if mode == "timeout" {
+				start.InterruptBudget = 1
+			}
+			vm, err := sandbox.Start(ctx, `while (true) {}`, start)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if mode == "close" {
+				if err := vm.Close(); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				if mode == "abort" {
+					cancel()
+					if event, err := vm.Next(ctx); err == nil || event.Result != nil {
+						t.Fatalf("abort was not fenced as cancellation: event=%+v err=%v", event, err)
+					}
+				} else {
+					event, err := vm.Next(context.Background())
+					if err != nil || event.Result == nil || !strings.Contains(event.Result.Error, "timeout:") {
+						t.Fatalf("timeout lacked a terminal result: event=%+v err=%v", event, err)
+					}
+				}
+				_ = vm.Close()
+			}
+			if acquired.Load() != 1 || starts.Load() != 1 || released.Load() != 1 || exited == nil {
+				t.Fatalf("lifecycle counts: acquired=%d started=%d released=%d exited=%v", acquired.Load(), starts.Load(), released.Load(), exited != nil)
+			}
+			select {
+			case <-exited:
+			default:
+				t.Fatal("public settlement preceded actual module exit")
+			}
+		})
+	}
+}
+
+// Source: pi v1.7.0 packages/codemode/test/worker-lifetime.test.ts:181-202.
+// The start callback is the final startup fence. A callback failure must keep
+// private diagnostics out of the public result and prevent the script from
+// producing calls or output.
+func TestSourceV170CodemodeWorkerStartHookFirstCause(t *testing.T) {
+	var acquired, released, started atomic.Int64
+	var exited <-chan struct{}
+	sandbox, err := NewQuickJSSandbox(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sandbox.Close(context.Background())
+	sandbox.AcquireWorker = func() (func(), error) {
+		acquired.Add(1)
+		return func() { released.Add(1) }, nil
+	}
+	sandbox.OnWorkerStarted = func(done <-chan struct{}) error {
+		started.Add(1)
+		exited = done
+		return errors.New("private lifetime diagnostic")
+	}
+	vm, err := sandbox.Start(t.Context(), `text('must not publish'); await tools.guest();`, CodemodeStart{
+		Tools: []CodemodeToolDescription{{Name: "guest", Identifier: "guest"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer vm.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	event, err := vm.Next(ctx)
+	if err != nil || event.Result == nil || event.Call != nil || event.Drain != nil {
+		t.Fatalf("start failure event = %+v, %v", event, err)
+	}
+	if event.Result.Error != "sandbox: QuickJS worker-start callback failed" || event.Result.HasValue || strings.Contains(event.Result.Output, "must not publish") || strings.Contains(event.Result.Output, "guest") {
+		t.Fatalf("start failure exposed the wrong first cause or guest effects: %+v", event.Result)
+	}
+	if acquired.Load() != 1 || started.Load() != 1 || released.Load() != 1 || exited == nil {
+		t.Fatalf("start failure accounting: acquired=%d started=%d released=%d exit=%v", acquired.Load(), started.Load(), released.Load(), exited != nil)
+	}
+	select {
+	case <-exited:
+	default:
+		t.Fatal("start failure returned before module exit")
+	}
+}
+
+// Source: pi v1.7.0 packages/codemode/test/worker-lifetime.test.ts:160-177.
+func TestSourceV170CodemodeWorkerExitAccounting(t *testing.T) {
+	var acquired, released, started, exited atomic.Int64
+	sandbox, err := NewQuickJSSandbox(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sandbox.Close(context.Background())
+	sandbox.AcquireWorker = func() (func(), error) {
+		acquired.Add(1)
+		return func() { released.Add(1) }, nil
+	}
+	sandbox.OnWorkerStarted = func(done <-chan struct{}) error {
+		started.Add(1)
+		go func() { <-done; exited.Add(1) }()
+		return nil
+	}
+	for _, code := range []string{`return 1`, `return 2`} {
+		vm, err := sandbox.Start(t.Context(), code, CodemodeStart{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		event, err := vm.Next(t.Context())
+		_ = vm.Close()
+		if err != nil || event.Result == nil || event.Result.Error != "" {
+			t.Fatalf("run %q failed: event=%+v err=%v", code, event, err)
+		}
+	}
+	deadline := time.Now().Add(time.Second)
+	for exited.Load() != 2 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if acquired.Load() != 2 || started.Load() != 2 || released.Load() != 2 || exited.Load() != 2 {
+		t.Fatalf("exit accounting: acquired=%d started=%d released=%d exited=%d", acquired.Load(), started.Load(), released.Load(), exited.Load())
+	}
+}
