@@ -36,11 +36,11 @@ type oauthCallbackServer struct {
 type trackedOAuthCallbackListener struct {
 	net.Listener
 	mu    sync.Mutex
-	conns map[net.Conn]struct{}
+	conns map[net.Conn]http.ConnState
 }
 
 func newTrackedOAuthCallbackListener(listener net.Listener) *trackedOAuthCallbackListener {
-	return &trackedOAuthCallbackListener{Listener: listener, conns: make(map[net.Conn]struct{})}
+	return &trackedOAuthCallbackListener{Listener: listener, conns: make(map[net.Conn]http.ConnState)}
 }
 
 func (listener *trackedOAuthCallbackListener) Accept() (net.Conn, error) {
@@ -50,7 +50,7 @@ func (listener *trackedOAuthCallbackListener) Accept() (net.Conn, error) {
 	}
 	tracked := &trackedOAuthCallbackConn{Conn: conn, listener: listener}
 	listener.mu.Lock()
-	listener.conns[tracked] = struct{}{}
+	listener.conns[tracked] = http.StateNew
 	listener.mu.Unlock()
 	return tracked, nil
 }
@@ -61,11 +61,21 @@ func (listener *trackedOAuthCallbackListener) remove(conn net.Conn) {
 	listener.mu.Unlock()
 }
 
-func (listener *trackedOAuthCallbackListener) closeAllConnections() {
+func (listener *trackedOAuthCallbackListener) setState(conn net.Conn, state http.ConnState) {
+	listener.mu.Lock()
+	if _, ok := listener.conns[conn]; ok {
+		listener.conns[conn] = state
+	}
+	listener.mu.Unlock()
+}
+
+func (listener *trackedOAuthCallbackListener) closeConnections(onlyUnused bool) {
 	listener.mu.Lock()
 	conns := make([]net.Conn, 0, len(listener.conns))
-	for conn := range listener.conns {
-		conns = append(conns, conn)
+	for conn, state := range listener.conns {
+		if !onlyUnused || state == http.StateNew {
+			conns = append(conns, conn)
+		}
 	}
 	listener.mu.Unlock()
 	for _, conn := range conns {
@@ -135,21 +145,33 @@ func startOAuthCallbackServer(ctx context.Context, opts oauthCallbackOptions) (*
 	var completionErr error
 
 	mux := http.NewServeMux()
-	server := &http.Server{Handler: mux}
 	closed := make(chan struct{})
+	server := &http.Server{Handler: mux, ConnState: func(conn net.Conn, state http.ConnState) {
+		trackedListener.setState(conn, state)
+		if state == http.StateNew {
+			select {
+			case <-closed:
+				_ = conn.Close() // accepted during shutdown, after its snapshot
+			default:
+			}
+		}
+	}}
 	var closeOnce sync.Once
 	closeServer := func() error {
 		var closeErr error
 		closeOnce.Do(func() {
 			finishErr(net.ErrClosed)
 			close(closed)
+			// Shutdown does not consider a browser's unused preconnection
+			// idle yet. Drop unused sockets before draining active handlers.
+			trackedListener.closeConnections(true)
 			shutdownContext, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			defer cancel()
 			closeErr = server.Shutdown(shutdownContext)
 			if closeErr != nil {
 				_ = server.Close()
 			}
-			trackedListener.closeAllConnections()
+			trackedListener.closeConnections(false)
 		})
 		return closeErr
 	}
@@ -209,7 +231,7 @@ func startOAuthCallbackServer(ctx context.Context, opts oauthCallbackOptions) (*
 			finishErr(err)
 			closeOnce.Do(func() {
 				close(closed)
-				trackedListener.closeAllConnections()
+				trackedListener.closeConnections(false)
 			})
 		}
 	}()

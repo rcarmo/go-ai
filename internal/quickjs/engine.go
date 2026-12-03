@@ -472,8 +472,10 @@ func (e *Engine) execute(ctx context.Context, code string, opts Options, strictT
 	if err := v.setup(wasmCtx, opts); err != nil {
 		return finish(v.contextError(runCtx, ctx, err.Error()))
 	}
-	// The prefix shares the script's first line so line numbers match.
-	fnHandle, exc, err := v.eval(wasmCtx, "(async (tools, console) => {"+code+"\n})", "codemode.js")
+	// The prelude installs tools and console on globalThis. Do not bind
+	// parameters with those names: local const and let declarations may shadow
+	// them. The prefix shares the script's first line so line numbers match.
+	fnHandle, exc, err := v.eval(wasmCtx, "(async () => {"+code+"\n})", "codemode.js")
 	if err != nil {
 		return finish(v.contextError(runCtx, ctx, err.Error()))
 	}

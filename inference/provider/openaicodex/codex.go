@@ -706,7 +706,9 @@ func expireCodexWebSocketSession(key codexWebSocketSessionKey, entry *codexWebSo
 func requestBodyWithoutCodexInput(body map[string]interface{}) map[string]interface{} {
 	out := map[string]interface{}{}
 	for k, v := range body {
-		if k == "input" || k == "previous_response_id" || k == "type" {
+		switch k {
+		case "input", "previous_response_id", "type", "max_output_tokens":
+			// The cap applies to the new response; it still goes on the wire.
 			continue
 		}
 		out[k] = v

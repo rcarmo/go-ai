@@ -217,3 +217,99 @@ func mustJSONV170(t *testing.T, value any) []byte {
 	}
 	return wire
 }
+
+// pi v1.8.0 openai-completions-reasoning-details.test.ts (#9534, #12615).
+func TestStreamedReasoningDetailSignaturesAndIndexes(t *testing.T) {
+	const format = "anthropic-claude-v1"
+	const thought = "I should call the read tool."
+	toolCall := map[string]any{"tool_calls": []any{map[string]any{
+		"index": 0, "id": "call_1", "type": "function", "function": map[string]any{"name": "read", "arguments": `{"path":"README.md"}`},
+	}}}
+	for _, tc := range []struct {
+		name    string
+		entries []map[string]any
+		want    []map[string]any
+	}{
+		{
+			name: "signature after text",
+			entries: []map[string]any{
+				{"type": "reasoning.text", "text": thought, "index": 0},
+				{"type": "reasoning.text", "signature": "sha256:late-signature", "format": format, "index": 0},
+			},
+			want: []map[string]any{{"type": "reasoning.text", "text": thought, "signature": "sha256:late-signature", "format": format, "index": 0}},
+		},
+		{
+			name:    "standalone signature with null text",
+			entries: []map[string]any{{"type": "reasoning.text", "text": nil, "signature": "sha256:standalone-signature", "format": format, "index": 0}},
+			want:    []map[string]any{{"type": "reasoning.text", "text": "", "signature": "sha256:standalone-signature", "format": format, "index": 0}},
+		},
+		{
+			name: "different text indexes",
+			entries: []map[string]any{
+				{"type": "reasoning.text", "text": "", "signature": "S0", "format": format, "index": 0},
+				{"type": "reasoning.text", "text": "Checking the calendar.", "format": format, "index": 1},
+				{"type": "reasoning.text", "signature": "S1", "format": format, "index": 1},
+			},
+			want: []map[string]any{
+				{"type": "reasoning.text", "text": "", "signature": "S0", "format": format, "index": 0},
+				{"type": "reasoning.text", "text": "Checking the calendar.", "signature": "S1", "format": format, "index": 1},
+			},
+		},
+		{
+			// Source-derived guard for the same index check on summary entries.
+			name: "different summary indexes",
+			entries: []map[string]any{
+				{"type": "reasoning.summary", "summary": "first", "index": 0},
+				{"type": "reasoning.summary", "summary": "second", "index": 1},
+				{"type": "reasoning.text", "signature": "", "index": 2},
+			},
+			want: []map[string]any{
+				{"type": "reasoning.summary", "summary": "first", "index": 0},
+				{"type": "reasoning.summary", "summary": "second", "index": 1},
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var deltas []map[string]any
+			for _, entry := range tc.entries {
+				deltas = append(deltas, map[string]any{"reasoning_details": []any{entry}})
+			}
+			assistant := reasoningDetailStreamV170(t, append(deltas, toolCall, map[string]any{})...)
+			want := decodeJSONV170(t, string(mustJSONV170(t, tc.want)))
+			if len(assistant.Content) != 2 || assistant.Content[0].Type != "thinking" || assistant.Content[0].Thinking != "" ||
+				!reflect.DeepEqual(decodeJSONV170(t, assistant.Content[0].ThinkingSignature), want) || assistant.Content[1].Type != "toolCall" {
+				t.Fatalf("thinking and tool call = %#v, want signature %#v", assistant.Content, want)
+			}
+			model := &goai.Model{ID: assistant.Model, Name: "Replay", Provider: assistant.Provider, Api: assistant.Api, BaseURL: "https://openrouter.ai/api/v1"}
+			ctx := &goai.Context{Messages: []goai.Message{*assistant}, Tools: []goai.Tool{{Name: "read"}}}
+			requests, assistantMessages := 0, 0
+			transport := openaiTestRoundTripper(func(req *http.Request) (*http.Response, error) {
+				defer req.Body.Close()
+				requests++
+				// Decode the raw request below so an omitted text field cannot
+				// masquerade as an explicitly empty string.
+				var raw struct {
+					Messages []map[string]any `json:"messages"`
+				}
+				if err := json.NewDecoder(req.Body).Decode(&raw); err != nil {
+					return nil, err
+				}
+				for _, message := range raw.Messages {
+					if message["role"] != "assistant" {
+						continue
+					}
+					if got := message["reasoning_details"]; !reflect.DeepEqual(got, want) {
+						t.Errorf("wire reasoning details = %#v, want %#v", got, want)
+					}
+					assistantMessages++
+				}
+				return successfulSSETestResponse(req, "data: {\"choices\":[{\"index\":0,\"finish_reason\":\"stop\",\"delta\":{\"content\":\"ok\"}}]}\n\ndata: [DONE]\n\n"), nil
+			})
+			zero := 0
+			out, err := goai.Complete(t.Context(), model, ctx, &goai.StreamOptions{APIKey: "test", MaxRetries: &zero, HTTPTransport: transport})
+			if err != nil || out == nil || out.StopReason != goai.StopReasonStop || requests != 1 || assistantMessages != 1 {
+				t.Fatalf("replay result=%+v err=%v requests=%d assistant messages=%d", out, err, requests, assistantMessages)
+			}
+		})
+	}
+}

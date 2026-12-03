@@ -65,3 +65,36 @@ func TestOverflow140RequestSizeAndStatusBoundaries(t *testing.T) {
 		}
 	}
 }
+
+// pi v1.8.0 retry.test.ts: gateway SSE failures, Bedrock throttling and
+// malformed Gemini responses are transient; other Gemini errors are not.
+func TestRetryProviderMessageClassification(t *testing.T) {
+	for _, tc := range []struct {
+		message string
+		want    bool
+	}{
+		{"upstream_error: upstream SSE stream failed", true},
+		{"Provider stopped with: MALFORMED_RESPONSE", true},
+		{"Throttling error: Too many tokens, please wait before trying again.", true},
+		{"Throttling error: Too many requests, please wait before trying again.", true},
+		{"Validation error: unexpected Throttling error: prefix", false},
+		{"Provider stopped with: MALFORMED_FUNCTION_CALL", false},
+		{"Provider stopped with: SAFETY", false},
+	} {
+		t.Run(tc.message, func(t *testing.T) {
+			if got := IsRetryableAssistantError(&Message{StopReason: StopReasonError, ErrorMessage: tc.message}); got != tc.want {
+				t.Fatalf("retryable = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// pi v1.8.0 overflow.test.ts #12625: HTTP 400 can report a body cap even
+// when the provider's error prefix also looks retryable.
+func TestOverflowOpenCodeGoDecodedBodyLimit(t *testing.T) {
+	message := &Message{Provider: Provider("opencode-go"), StopReason: StopReasonError,
+		ErrorMessage: `400: {"param":null,"type":"invalid_request_error","code":"invalid_request_error","message":"Upstream request failed: [invalid_request_error] decoded body exceeds 50331648 bytes (request_id: gw-ede9672ddf8c-33635dd)"}`}
+	if !IsContextOverflow(message, 1_000_000) {
+		t.Fatal("OpenCode Go decoded body cap was not classified as overflow")
+	}
+}

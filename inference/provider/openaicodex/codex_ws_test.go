@@ -18,20 +18,26 @@ import (
 )
 
 func TestStreamViaWebSocketAutoUsesCachedDeltaAndDebugStats(t *testing.T) {
-	testCodexWebSocketCachedEffort(t, nil)
+	testCodexWebSocketCachedTurns(t, nil, nil)
 }
 
 // Source: pi v1.6.1 openai-codex-stream.test.ts:2464–2553, cached deltas across thinking levels.
 func TestSourceV160CodexWebSocketCachedEffort(t *testing.T) {
 	t.Run("source-low-high-high", func(t *testing.T) {
-		testCodexWebSocketCachedEffort(t, []goai.ThinkingLevel{goai.ThinkingLow, goai.ThinkingHigh, goai.ThinkingHigh})
+		testCodexWebSocketCachedTurns(t, []goai.ThinkingLevel{goai.ThinkingLow, goai.ThinkingHigh, goai.ThinkingHigh}, nil)
 	})
 	t.Run("supplemental-off", func(t *testing.T) {
-		testCodexWebSocketCachedEffort(t, []goai.ThinkingLevel{goai.ThinkingLow, goai.ThinkingHigh, goai.ThinkingLevel(goai.ThinkingOff)})
+		testCodexWebSocketCachedTurns(t, []goai.ThinkingLevel{goai.ThinkingLow, goai.ThinkingHigh, goai.ThinkingLevel(goai.ThinkingOff)}, nil)
 	})
 }
 
-func testCodexWebSocketCachedEffort(t *testing.T, levels []goai.ThinkingLevel) {
+// Source-derived from pi v1.8.0 openai-codex-responses.ts #12444:
+// the new output cap is sent on the continued response, not in the cache key.
+func TestCodexWebSocketCachedOutputCapChange(t *testing.T) {
+	testCodexWebSocketCachedTurns(t, nil, []int{1600, 800})
+}
+
+func testCodexWebSocketCachedTurns(t *testing.T, levels []goai.ThinkingLevel, outputCaps []int) {
 	t.Helper()
 	midEffort := len(levels) > 0
 	session := t.Name()
@@ -102,6 +108,9 @@ func testCodexWebSocketCachedEffort(t *testing.T, levels []goai.ThinkingLevel) {
 		if midEffort {
 			opts.Reasoning = &levels[i]
 		}
+		if outputCaps != nil {
+			opts.MaxTokens = &outputCaps[i]
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		var done *goai.Message
 		for ev := range goai.Stream(ctx, model, &goai.Context{Messages: messages}, opts) {
@@ -118,6 +127,9 @@ func testCodexWebSocketCachedEffort(t *testing.T, levels []goai.ThinkingLevel) {
 		}
 		messages = append(messages, *done)
 		body := <-received
+		if outputCaps != nil && body["max_output_tokens"] != float64(outputCaps[i]) {
+			t.Fatalf("max_output_tokens = %v, want %d", body["max_output_tokens"], outputCaps[i])
+		}
 		var previous any
 		if i > 0 {
 			previous = replies[i-1]

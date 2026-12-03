@@ -1110,7 +1110,7 @@ type reasoningDetail struct {
 	Format    string  `json:"format,omitempty"`
 	Index     *int    `json:"index,omitempty"`
 	Data      string  `json:"data,omitempty"`
-	Text      string  `json:"text,omitempty"`
+	Text      *string `json:"text,omitempty"`
 	Signature *string `json:"signature,omitempty"`
 	Summary   string  `json:"summary,omitempty"`
 }
@@ -1122,15 +1122,17 @@ func isEncryptedReasoningDetail(detail reasoningDetail) bool {
 func appendReasoningDetail(details []reasoningDetail, detail reasoningDetail) []reasoningDetail {
 	if len(details) > 0 {
 		last := &details[len(details)-1]
+		sameIndex := detail.Index == nil || last.Index == nil || *detail.Index == *last.Index
 		switch {
-		case detail.Type == "reasoning.text" && last.Type == "reasoning.text":
-			last.Text += detail.Text
-			if last.Signature == nil {
+		case sameIndex && detail.Type == "reasoning.text" && last.Type == "reasoning.text":
+			merged := *last.Text + *detail.Text
+			last.Text = &merged
+			if detail.Signature != nil && *detail.Signature != "" && (last.Signature == nil || *last.Signature == "") {
 				last.Signature = detail.Signature
 			}
 			fillReasoningDetailCommon(last, detail)
 			return details
-		case detail.Type == "reasoning.summary" && last.Type == "reasoning.summary":
+		case sameIndex && detail.Type == "reasoning.summary" && last.Type == "reasoning.summary":
 			last.Summary += detail.Summary
 			fillReasoningDetailCommon(last, detail)
 			return details
@@ -1176,12 +1178,22 @@ func isValidReasoningDetail(detail reasoningDetail) bool {
 	case "reasoning.encrypted":
 		return isEncryptedReasoningDetail(detail)
 	case "reasoning.text":
-		return detail.Text != ""
+		return detail.Text != nil
 	case "reasoning.summary":
 		return detail.Summary != ""
 	default:
 		return false
 	}
+}
+
+// A wire delta may carry a late signature without text. Normalize it before
+// journaling the detail so the replayed JSON still contains an empty string.
+func parseStreamedReasoningDetail(detail reasoningDetail) (reasoningDetail, bool) {
+	if detail.Type == "reasoning.text" && detail.Text == nil && detail.Signature != nil && *detail.Signature != "" {
+		empty := ""
+		detail.Text = &empty
+	}
+	return detail, isValidReasoningDetail(detail)
 }
 
 type sseToolCall struct {
@@ -1373,9 +1385,10 @@ func processSSEStreamWithOptions(body io.Reader, model *goai.Model, opts *goai.S
 			}
 		}
 		// reasoning_details are replay metadata. Keep them on a single thinking
-		// block signature, merging adjacent text/summary deltas in stream order.
-		for _, detail := range delta.ReasoningDetails {
-			if !isValidReasoningDetail(detail) {
+		// block signature, merging adjacent deltas for the same entry.
+		for _, raw := range delta.ReasoningDetails {
+			detail, ok := parseStreamedReasoningDetail(raw)
+			if !ok {
 				continue
 			}
 			streamedReasoningDetails = appendReasoningDetail(streamedReasoningDetails, detail)
@@ -1580,11 +1593,9 @@ func processSSEStreamWithOptions(body io.Reader, model *goai.Model, opts *goai.S
 }
 
 func flagOpenRouterEmptyStop(message *goai.Message, nativeReason string) {
-	if message.StopReason != goai.StopReasonStop {
-		return
-	}
-	switch strings.ToLower(nativeReason) {
-	case "stop", "end_turn", "stop_sequence", "eos", "complete", "completed", "pause_turn", "compaction", "end_of_stream":
+	// OpenRouter can report Gemini's malformed response as a stop after
+	// streaming reasoning. Preserve other native reasons as diagnostics.
+	if message.StopReason != goai.StopReasonStop || strings.ToLower(nativeReason) != "malformed_response" {
 		return
 	}
 	// A reasoning block does not make an otherwise failed turn usable.

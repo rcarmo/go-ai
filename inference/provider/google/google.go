@@ -758,8 +758,9 @@ func isValidBase64Signature(sig string) bool {
 	if len(data) == 0 || len(sig)-len(data) > 2 {
 		return false
 	}
+	// Google bytes fields accept both standard and URL-safe base64.
 	for _, c := range data {
-		if !((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '+' || c == '/') {
+		if !((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '+' || c == '/' || c == '_' || c == '-') {
 			return false
 		}
 	}

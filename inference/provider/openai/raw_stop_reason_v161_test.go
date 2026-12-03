@@ -9,7 +9,8 @@ import (
 	goai "github.com/rcarmo/go-ai"
 )
 
-// Source: pi v1.6.1 packages/ai/test/openai-completions-raw-stop-reason.test.ts.
+// Source: packages/ai/test/openai-completions-raw-stop-reason.test.ts,
+// including pi v1.8.0's narrower OpenRouter empty-stop classification.
 func TestSourceV161CompletionsRawStopReason(t *testing.T) {
 	for _, tc := range []struct {
 		name, id, delta, finish, native string
@@ -30,8 +31,14 @@ func TestSourceV161CompletionsRawStopReason(t *testing.T) {
 			"stop.MALFORMED_RESPONSE", "", false, "text", "Done.", false},
 		{"reasoning-only", "gen-8", `{"reasoning":"Let me think."}`, "stop", "MALFORMED_RESPONSE", true, goai.StopReasonError,
 			"stop.MALFORMED_RESPONSE", "OpenRouter returned an empty response (native_finish_reason: MALFORMED_RESPONSE)", true, "thinking", "Let me think.", false},
-		{"whitespace-other", "gen-9", `{"content":"  "}`, "stop", "OTHER", true, goai.StopReasonError,
-			"stop.OTHER", "OpenRouter returned an empty response (native_finish_reason: OTHER)", true, "text", "  ", false},
+		{"whitespace-malformed", "gen-9", `{"content":"  "}`, "stop", "malformed_response", true, goai.StopReasonError,
+			"stop.malformed_response", "OpenRouter returned an empty response (native_finish_reason: malformed_response)", true, "text", "  ", false},
+		{"whitespace-other", "gen-9", `{"content":"  "}`, "stop", "OTHER", true, goai.StopReasonStop,
+			"stop.OTHER", "", false, "text", "  ", false},
+		{"empty-other", "gen-10", "", "stop", "OTHER", true, goai.StopReasonStop,
+			"stop.OTHER", "", false, "", "", false},
+		{"empty-safety", "gen-10", "", "stop", "SAFETY", true, goai.StopReasonStop,
+			"stop.SAFETY", "", false, "", "", false},
 		{"clean-stop", "gen-10", "", "stop", "end_turn", true, goai.StopReasonStop,
 			"stop.end_turn", "", false, "", "", false},
 		{"mixed-case-clean-stop", "gen-11", "", "stop", "End_Turn", true, goai.StopReasonStop,

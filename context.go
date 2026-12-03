@@ -20,6 +20,7 @@ var overflowPatterns = []*regexp.Regexp{
 	// Go's word boundary is ASCII. Keep S ASCII-only too: JavaScript's
 	// non-Unicode /i does not equate it with the long s (ſ).
 	regexp.MustCompile(`(?i)\breque(?-i:[sS])t_too_large\b`),
+	regexp.MustCompile(`(?i)decoded body exceeds \d+ bytes`), // OpenCode Go HTTP 400 body cap
 	regexp.MustCompile(`(?i)input is too long(?: for requested model)?`),
 	regexp.MustCompile(`(?i)input exceeds (?:the )?(?:model )?context length`),
 	regexp.MustCompile(`(?i)input length.*(?:exceeds|over).*limit`),

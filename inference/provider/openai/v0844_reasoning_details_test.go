@@ -46,10 +46,11 @@ func TestV0844OpenAICompletionsReasoningDetailsMergeAndReplay(t *testing.T) {
 		t.Fatalf("invalid thinking signature: %v", err)
 	}
 	wantSignature := "sha256:text-signature"
+	wantText := "The user wants the time."
 	wantID := "call_1"
 	wantIndex := 0
 	want := []reasoningDetail{
-		{Type: "reasoning.text", Text: "The user wants the time.", Signature: &wantSignature, Format: "openai-responses-v1", Index: &wantIndex},
+		{Type: "reasoning.text", Text: &wantText, Signature: &wantSignature, Format: "openai-responses-v1", Index: &wantIndex},
 		{Type: "reasoning.summary", Summary: "Looked up time.", Format: "openai-responses-v1", Index: &wantIndex},
 		{Type: "reasoning.encrypted", ID: &wantID, Data: "encrypted-signature"},
 		{Type: "reasoning.summary", Summary: "After encrypted block.", Format: "openai-responses-v1", Index: &wantIndex},

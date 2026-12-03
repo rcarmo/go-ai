@@ -93,17 +93,25 @@ func mainGoogleStopChunk(reason string, tool bool) string {
 	}
 	return string(raw)
 }
+
+// pi v1.8.0 google-raw-stop-reason.test.ts exercises the same terminal
+// classification on both Gemini and Vertex, including a retryable malformed response.
 func TestUpstreamMainGoogleRawStopErrors(t *testing.T) {
-	for _, tc := range []struct {
-		api goai.Api
-		raw string
-	}{{goai.ApiGoogleGenerativeAI, "MALFORMED_FUNCTION_CALL"}, {goai.ApiGoogleVertex, "SAFETY"}} {
-		t.Run(string(tc.api), func(t *testing.T) {
-			message, _ := captureMainGoogleStream(t, tc.api, []string{mainGoogleStopChunk(tc.raw, false)}, nil)
-			if message.StopReason != goai.StopReasonError || message.RawStopReason != tc.raw || message.ErrorMessage != "Provider stopped with: "+tc.raw {
-				t.Fatalf("message %#v", message)
-			}
-		})
+	for _, api := range []goai.Api{goai.ApiGoogleGenerativeAI, goai.ApiGoogleVertex} {
+		for _, tc := range []struct {
+			raw   string
+			retry bool
+		}{{"MALFORMED_FUNCTION_CALL", false}, {"SAFETY", false}, {"MALFORMED_RESPONSE", true}} {
+			t.Run(string(api)+"/"+tc.raw, func(t *testing.T) {
+				message, _ := captureMainGoogleStream(t, api, []string{mainGoogleStopChunk(tc.raw, false)}, nil)
+				if message.StopReason != goai.StopReasonError || message.RawStopReason != tc.raw || message.ErrorMessage != "Provider stopped with: "+tc.raw {
+					t.Fatalf("message %#v", message)
+				}
+				if got := goai.IsRetryableAssistantError(message); got != tc.retry {
+					t.Fatalf("retryable = %v, want %v", got, tc.retry)
+				}
+			})
+		}
 	}
 }
 func TestUpstreamMainGoogleRawStopTools(t *testing.T) {

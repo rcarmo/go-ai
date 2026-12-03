@@ -155,10 +155,21 @@ func TestGoogleSharedGemini3UnsignedToolCallsDoesNotAddSkipThoughtSignatureValid
 
 func TestGoogleSharedGemini3UnsignedToolCallsPreservesValidThoughtSignatureForSameProviderAndModel(t *testing.T) {
 	model := makeGemini3UpstreamModel(goai.ApiGoogleGenerativeAI, goai.ProviderGoogle, "gemini-3-pro-preview")
-	validSig := "AAAAAAAAAAAAAAAAAAAAAA=="
-	parts := functionCallParts(findModelTurnForGoogleShared(t, convertMessages(model, makeGemini3UnsignedToolCallContext(model, validSig))).Parts)
-	if len(parts) != 2 || parts[0].ThoughtSignature != validSig || parts[1].ThoughtSignature != "" {
-		t.Fatalf("function call parts=%#v, want first signature %q and second unsigned", parts, validSig)
+	// pi v1.8.0 google-shared-gemini3-unsigned-tool-call.test.ts #12637
+	// adds a URL-safe signature to the existing same-provider/model case.
+	for _, validSig := range []string{"AAAAAAAAAAAAAAAAAAAAAA==", "AY89a18tFAnVDb0ig_7rIyoV", "_-AA"} {
+		t.Run(validSig, func(t *testing.T) {
+			parts := functionCallParts(findModelTurnForGoogleShared(t, convertMessages(model, makeGemini3UnsignedToolCallContext(model, validSig))).Parts)
+			if len(parts) != 2 || parts[0].ThoughtSignature != validSig || parts[1].ThoughtSignature != "" {
+				t.Fatalf("function call parts=%#v, want first signature %q and second unsigned", parts, validSig)
+			}
+			other := *model
+			other.ID = "other-model"
+			parts = functionCallParts(findModelTurnForGoogleShared(t, convertMessages(model, makeGemini3UnsignedToolCallContext(&other, validSig))).Parts)
+			if len(parts) != 2 || parts[0].ThoughtSignature != "" || parts[1].ThoughtSignature != "" {
+				t.Fatalf("signature crossed model identity: %#v", parts)
+			}
+		})
 	}
 }
 
