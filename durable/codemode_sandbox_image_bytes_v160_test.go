@@ -90,9 +90,14 @@ func TestV160CodemodeNativeLargeImageData(t *testing.T) {
 	}
 	defer engine.Close(context.Background())
 	large := v160LargePNGData()
-	// The unchanged literal is above the native setup cap. Keep that
-	// boundary separate from the ability to emit exactly the same bytes.
-	literal := engine.Execute(ctx, v160LargeImageScript(large), quickjs.Options{})
+	// The unchanged literal is 1,048,671 source bytes, above the native
+	// 1,048,576-byte setup cap. Keep that source-admission boundary separate
+	// from the ability to emit the same 1,048,588 base64 bytes by generation.
+	literalSource := v160LargeImageScript(large)
+	if len(literalSource) != 1_048_671 || len(large) != 1_048_588 {
+		t.Fatalf("pinned image/source lengths changed: source=%d image=%d", len(literalSource), len(large))
+	}
+	literal := engine.Execute(ctx, literalSource, quickjs.Options{})
 	if literal.OK || literal.Error == nil || literal.Error.Kind != quickjs.ErrorSandbox || literal.Error.Message != "invalid or oversized QuickJS setup input" || len(literal.Output) != 0 {
 		t.Fatalf("inline literal ok=%v error=%v outputs=%d; want source-size refusal", literal.OK, literal.Error, len(literal.Output))
 	}
