@@ -145,15 +145,16 @@ func TestSourceV170CodemodePortableRemoteCallerTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer vm.Close()
-	seen := []JSON{}
+	seen := []CodemodeCall{}
 	result, calls := driveCodemodeRemoteV170(t, vm, ctx, func(seq int, call CodemodeCall) CodemodeDelivery {
-		seen = append(seen, call.Arguments)
+		seen = append(seen, call)
 		return CodemodeDelivery{Seq: seq, Call: call, HasValue: true, Value: 2}
 	})
-	if result.Error != "" || !result.HasValue || !equalJSONValue(result.Value, float64(2)) || !strings.Contains(result.Output, "hi") {
-		t.Fatalf("remote result = %+v", result)
+	const rendered = "==> text 1/2 <==\nhi\n==> text 2/2 <==\n2"
+	if result.Error != "" || !result.HasValue || !equalJSONValue(result.Value, float64(2)) || result.Output != rendered {
+		t.Fatalf("remote result = %+v; want exact value and rendering %q", result, rendered)
 	}
-	if calls != 1 || len(seen) != 1 || !equalJSONValue(seen[0]["a"], float64(1)) {
+	if calls != 1 || len(seen) != 1 || seen[0].ID != 1 || seen[0].Global || seen[0].Name != "add" || len(seen[0].Arguments) != 1 || !equalJSONValue(seen[0].Arguments["a"], float64(1)) {
 		t.Fatalf("host execution crossed the boundary incorrectly: calls=%d seen=%+v", calls, seen)
 	}
 }
@@ -165,32 +166,50 @@ func TestSourceV170CodemodePortableRemoteServerCaps(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer engine.Close(context.Background())
-	server := &CodemodeRemoteServer{Sandbox: engine, MaxInterruptBudget: 1000, MaxMemoryLimitBytes: 8 << 20}
-	sandbox := &RemoteCodemodeSandbox{Remote: server, Identity: engine.RuntimeIdentity()}
-	for _, tc := range []struct {
-		name string
-		code string
-		want string
-	}{
-		{"budget", `while (true) {}`, "interrupt"},
-		{"memory", `const parts = []; for (;;) parts.push('x'.repeat(1 << 20) + parts.length);`, "memory"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-			defer cancel()
-			vm, err := sandbox.Start(ctx, tc.code, CodemodeStart{
-				RuntimeIdentity: engine.RuntimeIdentity(), ParallelCalls: true, DrainAcknowledgements: true,
-				InterruptBudget: 1_000_000, MemoryLimitBytes: 128 << 20,
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer vm.Close()
-			event, err := vm.Next(ctx)
-			if err != nil || event.Result == nil || !strings.Contains(strings.ToLower(event.Result.Error), tc.want) {
-				t.Fatalf("capped failure = %+v, %v; want %q", event, err, tc.want)
-			}
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	budgetServer := &RemoteCodemodeSandbox{Remote: &CodemodeRemoteServer{Sandbox: engine, MaxInterruptBudget: 1000}, Identity: engine.RuntimeIdentity()}
+	vm, err := budgetServer.Start(ctx, `while (true) {}`, CodemodeStart{
+		RuntimeIdentity: engine.RuntimeIdentity(), ParallelCalls: true, DrainAcknowledgements: true,
+		InterruptBudget: 1_000_000, MemoryLimitBytes: 128 << 20,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	event, err := vm.Next(ctx)
+	_ = vm.Close()
+	const budgetError = "timeout: Execution exceeded its interrupt budget of 1000 polls"
+	if err != nil || event.Result == nil || event.Result.Error != budgetError {
+		t.Fatalf("capped budget = %+v, %v; want %q", event, err, budgetError)
+	}
+
+	// This bounded allocation is a positive control at the requested 128 MiB
+	// heap and a negative control once the same request is capped at 8 MiB.
+	const memoryCode = `const parts=[]; for(let i=0;i<20;i++) parts.push('x'.repeat(1 << 20)); return parts.length;`
+	runMemory := func(t *testing.T, maximum int) CodemodeResult {
+		t.Helper()
+		server := &RemoteCodemodeSandbox{Remote: &CodemodeRemoteServer{Sandbox: engine, MaxMemoryLimitBytes: maximum}, Identity: engine.RuntimeIdentity()}
+		vm, err := server.Start(ctx, memoryCode, CodemodeStart{
+			RuntimeIdentity: engine.RuntimeIdentity(), ParallelCalls: true, DrainAcknowledgements: true,
+			InterruptBudget: DefaultCodemodeInterruptBudget, MemoryLimitBytes: 128 << 20,
 		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer vm.Close()
+		result, _ := driveCodemodeRemoteV170(t, vm, ctx, func(int, CodemodeCall) CodemodeDelivery {
+			t.Fatal("bounded memory script issued a tool call")
+			return CodemodeDelivery{}
+		})
+		return result
+	}
+	uncapped := runMemory(t, 128<<20)
+	if uncapped.Error != "" || !uncapped.HasValue || !equalJSONValue(uncapped.Value, float64(20)) {
+		t.Fatalf("128 MiB positive control failed: %+v", uncapped)
+	}
+	capped := runMemory(t, 8<<20)
+	if capped.Error == "" || capped.HasValue || !strings.Contains(strings.ToLower(capped.Error), "memory") {
+		t.Fatalf("8 MiB negative control failed to prove the server cap: %+v", capped)
 	}
 }
 
@@ -201,18 +220,20 @@ func TestSourceV170CodemodePortableRemoteAbortJoins(t *testing.T) {
 	engine, base := newCodemodeRemoteV170(t)
 	joined := make(chan struct{})
 	sandbox := &RemoteCodemodeSandbox{Remote: joinedCodemodeRemoteV170{inner: base.Remote, joined: joined}, Identity: engine.RuntimeIdentity()}
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	vm, err := sandbox.Start(ctx, `await tools.hang(); return 'never'`, CodemodeStart{
+	caller, cancelCaller := context.WithCancel(t.Context())
+	defer cancelCaller()
+	vm, err := sandbox.Start(caller, `await tools.hang(); return 'never'`, CodemodeStart{
 		RuntimeIdentity: engine.RuntimeIdentity(), ParallelCalls: true, DrainAcknowledgements: true,
 		Tools: []CodemodeToolDescription{{Name: "hang", Identifier: "hang"}},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
+	observe, stopObserve := context.WithTimeout(t.Context(), 5*time.Second)
+	defer stopObserve()
 	var call CodemodeCall
 	for {
-		event, err := vm.Next(ctx)
+		event, err := vm.Next(observe)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -221,7 +242,7 @@ func TestSourceV170CodemodePortableRemoteAbortJoins(t *testing.T) {
 			continue
 		}
 		if event.Drain != nil {
-			if err := vm.(CodemodeDrainExecution).AcknowledgeDrain(ctx, *event.Drain); err != nil {
+			if err := vm.(CodemodeDrainExecution).AcknowledgeDrain(observe, *event.Drain); err != nil {
 				t.Fatal(err)
 			}
 			break
@@ -229,6 +250,23 @@ func TestSourceV170CodemodePortableRemoteAbortJoins(t *testing.T) {
 	}
 	if call.Name != "hang" {
 		t.Fatalf("missing hang call: %+v", call)
+	}
+	toolJoined := make(chan error, 1)
+	go func() {
+		<-caller.Done()
+		toolJoined <- caller.Err()
+	}()
+	cancelCaller()
+	if event, err := vm.Next(observe); !errors.Is(err, context.Canceled) || event.Call != nil || event.Drain != nil || event.Result != nil {
+		t.Fatalf("caller cancellation escaped as a terminal/event: event=%+v err=%v", event, err)
+	}
+	select {
+	case err := <-toolJoined:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatal("admitted caller tool observed wrong cancellation:", err)
+		}
+	case <-observe.Done():
+		t.Fatal("admitted caller tool did not observe cancellation")
 	}
 	if err := vm.Close(); err != nil {
 		t.Fatal(err)
@@ -296,6 +334,7 @@ func TestSourceV170CodemodeWorkerLifetimeDecisions(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			var acquired, released, starts atomic.Int64
 			var exited <-chan struct{}
+			startedWorker := make(chan struct{})
 			sandbox, err := NewQuickJSSandbox(t.Context())
 			if err != nil {
 				t.Fatal(err)
@@ -317,40 +356,62 @@ func TestSourceV170CodemodeWorkerLifetimeDecisions(t *testing.T) {
 			sandbox.OnWorkerStarted = func(done <-chan struct{}) error {
 				starts.Add(1)
 				exited = done
+				close(startedWorker)
 				return nil
 			}
-			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-			defer cancel()
+			base, stopBase := context.WithTimeout(t.Context(), 5*time.Second)
+			defer stopBase()
+			startCtx := base
+			cancelStart := func() {}
 			if mode == "abort" {
-				var stop context.CancelFunc
-				ctx, stop = context.WithCancel(ctx)
-				cancel = stop
+				startCtx, cancelStart = context.WithCancel(base)
 			}
 			start := CodemodeStart{InterruptBudget: 1000}
 			if mode == "timeout" {
 				start.InterruptBudget = 1
 			}
-			vm, err := sandbox.Start(ctx, `while (true) {}`, start)
+			vm, err := sandbox.Start(startCtx, `while (true) {}`, start)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if mode == "close" {
-				if err := vm.Close(); err != nil {
-					t.Fatal(err)
+			observe, stopObserve := context.WithTimeout(t.Context(), 3*time.Second)
+			defer stopObserve()
+			select {
+			case <-startedWorker:
+			case <-observe.Done():
+				t.Fatal("worker admission never started")
+			}
+			if mode == "abort" {
+				cancelStart()
+				if event, err := vm.Next(observe); !errors.Is(err, context.Canceled) || event.Result != nil {
+					t.Fatalf("abort was not fenced as caller cancellation: event=%+v err=%v", event, err)
 				}
 			} else {
-				if mode == "abort" {
-					cancel()
-					if event, err := vm.Next(ctx); err == nil || event.Result != nil {
-						t.Fatalf("abort was not fenced as cancellation: event=%+v err=%v", event, err)
-					}
-				} else {
-					event, err := vm.Next(context.Background())
-					if err != nil || event.Result == nil || !strings.Contains(event.Result.Error, "timeout:") {
-						t.Fatalf("timeout lacked a terminal result: event=%+v err=%v", event, err)
+				if mode == "close" {
+					if err := sandbox.Close(context.Background()); err != nil {
+						t.Fatal(err)
 					}
 				}
-				_ = vm.Close()
+				event, err := vm.Next(observe)
+				if err != nil || event.Result == nil {
+					t.Fatalf("%s lacked a terminal result: event=%+v err=%v", mode, event, err)
+				}
+				want := "timeout: Execution exceeded its interrupt budget of 1 polls"
+				if mode == "close" {
+					want = "aborted: Sandbox closed"
+				}
+				if event.Result.Error != want {
+					t.Fatalf("%s outcome = %q; want %q", mode, event.Result.Error, want)
+				}
+			}
+			if mode != "close" {
+				if err := sandbox.Close(context.Background()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			releaseDeadline := time.Now().Add(time.Second)
+			for released.Load() != 1 && time.Now().Before(releaseDeadline) {
+				time.Sleep(time.Millisecond)
 			}
 			if acquired.Load() != 1 || starts.Load() != 1 || released.Load() != 1 || exited == nil {
 				t.Fatalf("lifecycle counts: acquired=%d started=%d released=%d exited=%v", acquired.Load(), starts.Load(), released.Load(), exited != nil)
@@ -359,6 +420,9 @@ func TestSourceV170CodemodeWorkerLifetimeDecisions(t *testing.T) {
 			case <-exited:
 			default:
 				t.Fatal("public settlement preceded actual module exit")
+			}
+			if err := vm.Close(); err != nil {
+				t.Fatal(err)
 			}
 		})
 	}
@@ -428,14 +492,14 @@ func TestSourceV170CodemodeWorkerExitAccounting(t *testing.T) {
 		go func() { <-done; exited.Add(1) }()
 		return nil
 	}
-	for _, code := range []string{`return 1`, `return 2`} {
+	for index, code := range []string{`return 1`, `return 2`} {
 		vm, err := sandbox.Start(t.Context(), code, CodemodeStart{})
 		if err != nil {
 			t.Fatal(err)
 		}
 		event, err := vm.Next(t.Context())
 		_ = vm.Close()
-		if err != nil || event.Result == nil || event.Result.Error != "" {
+		if err != nil || event.Result == nil || event.Result.Error != "" || !event.Result.HasValue || !equalJSONValue(event.Result.Value, float64(index+1)) {
 			t.Fatalf("run %q failed: event=%+v err=%v", code, event, err)
 		}
 	}
