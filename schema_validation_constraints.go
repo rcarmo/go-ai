@@ -223,14 +223,15 @@ func schemaNumberMultiple(value interface{}, divisor float64) bool {
 
 // Canonical exact numeric spellings make 1 and 1.0 equal without conflating
 // numbers and strings. Encoding/json sorts object keys. Hash-map membership
-// avoids quadratic comparison work for large arrays. Explicit undefined values
-// cannot be encoded as JSON, so their structural class falls back to SchemaEqual.
+// avoids quadratic comparison work for large arrays. Explicit undefined and
+// *big.Int values cannot use JSON equality without losing their type, so those
+// structural classes fall back to SchemaEqual.
 func schemaUniqueItems(items []interface{}) bool {
 	seen := make(map[string]bool, len(items))
-	var undefinedItems []interface{}
+	var nativeItems []interface{}
 	active := make(map[toolSchemaValueKey]bool)
 	nodes := 0
-	hasUndefined := false
+	hasNative := false
 	var canonical func(interface{}, int) (interface{}, error)
 	canonical = func(value interface{}, depth int) (interface{}, error) {
 		nodes++
@@ -273,7 +274,13 @@ func schemaUniqueItems(items []interface{}) bool {
 		case nil, string, bool:
 			return value, nil
 		case SchemaUndefined:
-			hasUndefined = true
+			hasNative = true
+			return nil, nil
+		case *big.Int:
+			if value == nil {
+				return nil, fmt.Errorf("nil bigint unique item")
+			}
+			hasNative = true
 			return nil, nil
 		default:
 			return nil, fmt.Errorf("non-JSON unique item")
@@ -303,6 +310,11 @@ func schemaUniqueItems(items []interface{}) bool {
 				return false
 			}
 			key = "n:" + number
+		case *big.Int:
+			if value == nil {
+				return false
+			}
+			key = "z:" + value.String()
 		case string:
 			key = "s:" + value
 		case bool:
@@ -310,18 +322,18 @@ func schemaUniqueItems(items []interface{}) bool {
 		case nil:
 			key = "null"
 		default:
-			hasUndefined = false
+			hasNative = false
 			value, err := canonical(item, 0)
 			if err != nil {
 				return false
 			}
-			if hasUndefined {
-				for _, previous := range undefinedItems {
+			if hasNative {
+				for _, previous := range nativeItems {
 					if SchemaEqual(item, previous) {
 						return false
 					}
 				}
-				undefinedItems = append(undefinedItems, item)
+				nativeItems = append(nativeItems, item)
 				continue
 			}
 			data, err := json.Marshal(value)

@@ -28,23 +28,26 @@ Result: **three files passed; 235 tests passed and two skipped**. The two skips 
 
 `TestSchemaTypeBoxCoercionProjection` records the 229 conversion invocations in the 200 unique source case names. Each is compared through the public `CompileJSONSchema(...).Coerce` and optional `Check` paths after discarding TypeBox's symbol keys through its ordinary string-key JSON projection.
 
-- 191 invocations map directly.
+- 191 invocations map directly from the JSON fixture.
 - Three invocations remain partial because the original deliberately calls private `convertOnly` (TypeBox pass 2); public `Coerce` also runs pi-schema's primitive type pass 3. The source result and the public result are both retained in the fixture and the public result is checked.
-- 35 invocations remain partial because their input or result uses JavaScript `undefined`, `bigint`, or `-0` identity. They are retained as source records, not silently claimed as JSON parity.
+- `TestSchemaTypeBoxNativeScalarProjection` directly maps the other 21 fixtures whose schema is ordinary JSON: JavaScript `undefined`, `bigint` and `-0` are supplied with the public Go `SchemaUndefined`, `*big.Int` and signed-float carriers. It verifies root and array conversion, own-member undefined preservation, primitive conversions, non-conversion identity by value, signed zero and scalar-versus-type-array behavior.
+- 14 invocations remain partial because their TypeBox schema contains a BigInt `const`; no raw JSON spelling or wire value carries that schema literal through `CompileJSONSchema(json.RawMessage, ...)`.
 - The original's two explicit symbol skips remain partial. TypeBox's symbol-keyed kind and optional/readonly markers are omitted from JSON projection exactly as the original test comment describes.
+
+`TestSchemaEqualityBigIntValues` supplies the missing source-derived checks for BigInt value equality and `uniqueItems`: equal BigInts compare equal, BigInt and ordinary number values remain distinct, including nested values. The existing mutable-*big.Int ownership test still proves that coercion cannot expose caller-owned integers through a returned pointer.
 
 `TestSchemaBuilderJSONProjection` checks the emitted-schema semantics for plain objects, leaves, arrays, records, tuples, nullable/open objects, unconstrained unsafe schemas, bigint, recursive `$id`/`$ref` nesting and diagnostic ordering. `TestSchemaTypeBoxStaticJSONProjection` checks the corresponding runtime JSON projection. TypeScript-only `Static`, optional/readonly object shape and compile-time type narrowing have no Go generic counterpart and remain partial rather than being replaced by weaker runtime claims.
 
-No semantic difference was demonstrated on the public native paths. Production code is unchanged.
+The original and JSON-projection baseline exposed no difference on the 191 already-representable invocations. The added typed public inputs reproduced real omissions for BigInt/undefined-to-scalar coercion and BigInt equality; this packet fixes those paths while retaining the documented JS-only, private-pass and non-JSON-schema boundaries.
 
 ## Local gates
 
-Focused tests run twice with shuffle seed 42 under the shared `/work/port-lanes/.v170-focused-verify.lock`, `CGO_ENABLED=0`, `GOMEMLIMIT=650MiB`, `GOMAXPROCS=2`, `GOFLAGS=-p=1` and Go 1.27.3:
+Focused tests run twice with shuffle seed 42 under the shared `/tmp/go-ai/v170-focused-verify.lock`, `CGO_ENABLED=0`, `GOMEMLIMIT=650MiB`, `GOMAXPROCS=2`, `GOFLAGS=-p=1` and Go 1.27.3:
 
 ```sh
 go test . \
-  -run '^TestSchema(BuilderJSONProjection|TypeBoxCoercionProjection|TypeBoxStaticJSONProjection)$' \
+  -run '^TestSchema(BuilderJSONProjection|TypeBoxCoercionProjection|TypeBoxNativeScalarProjection|TypeBoxStaticJSONProjection|EqualityBigIntValues)$' \
   -shuffle=42 -count=2
 ```
 
-`make vet` and Staticcheck v0.8.2 (`make staticcheck`) also passed under the same lock and resource ceiling. The scope excludes production changes, live provider calls, profiling, hosted CI, full acceptance, publishing and pushing.
+`go vet ./...` passed under the same lock and resource ceiling. The scope excludes live provider calls, profiling, hosted CI, full acceptance, publishing and pushing.
