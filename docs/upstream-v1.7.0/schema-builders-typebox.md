@@ -44,7 +44,7 @@ The original and JSON-projection baseline exposed no difference on the 191 alrea
 
 The 21 promoted locator rows are covered by the public `CompileJSONSchema(...).Coerce` and `Check` paths in `TestSchemaTypeBoxNativeScalarProjection`, at the reviewed correction commit `3e39036846911729022189495dc884271178bceb`. The exact ordinary-JSON schemas are retained; BigInt, undefined and negative zero enter only as the documented in-memory carriers. Raw JSON input still does not opt into non-JSON conversions, and the source's scalar-versus-type-array distinction is asserted separately.
 
-The follow-on supplemental controls cover pass-3 continuation from an unchanged `bigint` candidate to a later `string`/`number` candidate, plus `SchemaEqual` and linear, type-aware `uniqueItems` keys for nested native BigInts. Comparisons use length-delimited structural tokens, the existing 256-depth/1,048,576-node budget, and a collision control that distinguishes a native BigInt from lookalike plain JSON objects.
+The follow-on supplemental controls cover pass-3 continuation from an unchanged `bigint` candidate to a later `string`/`number` candidate, plus `SchemaEqual` and linear, type-aware `uniqueItems` keys for nested native BigInts. Comparisons use length-delimited structural tokens, the existing 256-depth/1,048,576-node budget, and a collision control that distinguishes a native BigInt from lookalike plain JSON objects. The structural key gets an independent bounded pass, so it does not halve the accepted value-node budget; a 524,280-entry nested native witness remains valid.
 
 ## Local gates
 

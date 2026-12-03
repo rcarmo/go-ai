@@ -329,9 +329,13 @@ func schemaUniqueItems(items []interface{}) bool {
 				return false
 			}
 			if hasNative {
+				// The type-aware key is a second linear pass. Give it its own
+				// budget so it does not halve the existing accepted value-node
+				// limit of the first canonical traversal.
 				var native strings.Builder
 				active := make(map[toolSchemaValueKey]bool)
-				if err := writeSchemaUniqueNativeKey(&native, item, 0, &nodes, active); err != nil {
+				nativeNodes := 0
+				if err := writeSchemaUniqueNativeKey(&native, item, 0, &nativeNodes, active); err != nil {
 					return false
 				}
 				key = "x:" + native.String()

@@ -129,6 +129,18 @@ func TestSchemaEqualityBigIntValues(t *testing.T) {
 	if checkErr != nil || valid {
 		t.Fatalf("over-depth native unique item: Check = %t, %v; want false", valid, checkErr)
 	}
+
+	// The linear native-key pass must retain the existing 1<<20 value-node
+	// budget rather than consuming it twice for the same structure.
+	large := make([]any, 524280)
+	shared := big.NewInt(1)
+	for i := range large {
+		large[i] = shared
+	}
+	valid, checkErr = compiled.Check([]any{large})
+	if checkErr != nil || !valid {
+		t.Fatalf("bounded native unique item: Check = %t, %v; want true", valid, checkErr)
+	}
 }
 
 func decodeSchemaEqualityJSON(t *testing.T, raw string) any {
