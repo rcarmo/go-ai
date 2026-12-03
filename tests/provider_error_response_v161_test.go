@@ -24,7 +24,9 @@ func TestSourceV161ProviderErrorResponse(t *testing.T) {
 	}{
 		{goai.ApiOpenAICompletions, "/chat/completions", true},
 		{goai.ApiOpenAIResponses, "/responses", true},
-		{goai.ApiAzureOpenAIResponses, "/deployments/test-model/responses?api-version=v1", true},
+		// Pinned v1.7.0 azure-openai-responses.ts:150-157 uses the OpenAI v1
+		// client base URL and passes the deployment as the request model.
+		{goai.ApiAzureOpenAIResponses, "/responses?api-version=v1", true},
 		{goai.ApiAnthropicMessages, "/v1/messages", true},
 		{goai.ApiGoogleGenerativeAI, "/models/test-model:streamGenerateContent?alt=sse", false},
 	} {

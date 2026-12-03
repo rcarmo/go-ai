@@ -274,7 +274,10 @@ func TestSourceV160CacheRetentionCompletions(t *testing.T) {
 			})
 		})
 	}
-	for _, id := range []string{"deepseek-v4.1-flash", "deepseek-v4-pro", "kimi-k2.5", "kimi-k2.6", "minimax-m2.7"} {
+	// Pinned v1.7.0 providers/data/opencode.json contains no kimi-k2.5 or
+	// kimi-k2.6 records; those retired models must not be reintroduced into the
+	// generated catalog or hidden by synthesizing test models.
+	for _, id := range []string{"deepseek-v4.1-flash", "deepseek-v4-pro", "minimax-m2.7"} {
 		t.Run("opencode/"+id, func(t *testing.T) {
 			model := requireModel(t, "opencode", id)
 			if compat := model.CompletionsCompat; compat == nil || compat.SupportsLongCacheRetention == nil || *compat.SupportsLongCacheRetention {

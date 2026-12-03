@@ -3,12 +3,54 @@ package openairesponses
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"net/http"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	goai "github.com/rcarmo/go-ai"
 )
+
+func TestAzureOpenAIResponsesNonRootProxyMappedDeploymentSocket(t *testing.T) {
+	goai.RegisterBuiltinModels()
+	catalog := goai.GetModel(goai.ProviderAzureOpenAI, "gpt-4o-mini")
+	if catalog == nil {
+		t.Fatal("missing pinned Azure Responses model")
+	}
+	model := *catalog
+	var requests atomic.Int32
+	transport := redirectResponsesSourceTLS(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		if r.Method != http.MethodPost || r.URL.Path != "/proxy/openai/v1/responses" || r.URL.RawQuery != "api-version=v1" || r.Host != "fixture.invalid" {
+			t.Errorf("unexpected Azure Responses socket request: %s %s?%s host=%s", r.Method, r.URL.Path, r.URL.RawQuery, r.Host)
+		}
+		var body struct {
+			Model string `json:"model"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Model != "deployment-42" {
+			t.Errorf("Azure deployment body = %+v, err=%v", body, err)
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, `data: {"type":"response.completed","response":{"id":"resp_socket","status":"completed","usage":{"input_tokens":1,"output_tokens":1,"total_tokens":2,"input_tokens_details":{"cached_tokens":0}}}}`+"\n\ndata: [DONE]\n\n")
+	}))
+	zero := 0
+	var done *goai.DoneEvent
+	var doneEvents int
+	for event := range streamResponses(t.Context(), &model, &goai.Context{Messages: []goai.Message{goai.UserMessage("hello")}}, &goai.StreamOptions{APIKey: "test-key", AzureBaseURL: "https://fixture.invalid/proxy/openai/v1", AzureDeploymentName: "deployment-42", HTTPTransport: transport, MaxRetries: &zero}) {
+		switch value := event.(type) {
+		case *goai.DoneEvent:
+			doneEvents++
+			done = value
+		case *goai.ErrorEvent:
+			t.Fatal(value.Err)
+		}
+	}
+	if requests.Load() != 1 || doneEvents != 1 || done == nil || done.Message == nil || done.Message.Model != catalog.ID || done.Message.ResponseID != "resp_socket" {
+		t.Fatalf("socket requests=%d done-events=%d completion=%#v catalog model=%q", requests.Load(), doneEvents, done, catalog.ID)
+	}
+}
 
 func TestAzureOpenAIBaseURLNormalizesCognitiveServicesRootEndpoints(t *testing.T) {
 	assertAzureBaseURL(t, "https://marc-quicktests-resource.cognitiveservices.azure.com", "https://marc-quicktests-resource.cognitiveservices.azure.com/openai/v1")
