@@ -1,6 +1,7 @@
 package goai_test
 
 import (
+	"encoding/json"
 	"math/big"
 	"testing"
 
@@ -40,5 +41,32 @@ func TestSchemaPublicBigIntLiteralCoercion(t *testing.T) {
 				t.Fatalf("Coerce(%#v) = %#v; want %#v", tc.input, got, tc.want)
 			}
 		})
+	}
+
+	for _, schema := range []goai.Schema{
+		goai.BigInt(goai.SchemaOptions{"const": big.NewInt(1)}),
+		goai.BigInt(goai.SchemaOptions{"enum": []any{big.NewInt(1)}}),
+	} {
+		compiled, err := goai.CompileSchema(schema, goai.JSONSchemaCompileOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, raw := range []json.RawMessage{json.RawMessage(`"true"`), json.RawMessage(`1`)} {
+			got, err := compiled.Coerce(raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var want any
+			if err := json.Unmarshal(raw, &want); err != nil {
+				t.Fatal(err)
+			}
+			if !goai.SchemaEqual(got, want) {
+				t.Fatalf("raw Coerce(%s) = %#v; want decoded %s", raw, got, raw)
+			}
+			value, issues, err := compiled.Parse(raw)
+			if err != nil || value != nil || len(issues) == 0 {
+				t.Fatalf("raw Parse(%s) = %#v, %#v, %v; want rejection", raw, value, issues, err)
+			}
+		}
 	}
 }

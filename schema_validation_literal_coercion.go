@@ -2,7 +2,7 @@ package goai
 
 import "math/big"
 
-func convertSchemaLiteral(literal, value interface{}) (interface{}, bool) {
+func convertSchemaLiteral(literal, value interface{}, allowNative bool) (interface{}, bool) {
 	if SchemaEqual(literal, value) {
 		return value, false
 	}
@@ -13,6 +13,9 @@ func convertSchemaLiteral(literal, value interface{}) (interface{}, bool) {
 	case bool:
 		kind = "boolean"
 	case *big.Int:
+		if !allowNative {
+			return value, false
+		}
 		candidate := coerceSchemaBigInt(value)
 		if SchemaEqual(candidate, literal) {
 			return candidate, true
