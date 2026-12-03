@@ -33,3 +33,21 @@ selector="^($(paste -sd'|' docs/upstream-v1.7.0/non-live-durable-checkpoint-test
 flock /tmp/go-ai/v170-focused-verify.lock unshare -Urn sh -ec \
   'ip link set lo up; exec go test ./durable -run "$1" -count=1 -shuffle=42 -timeout=15m' sh "$selector"
 ```
+
+## Full offline audit after provider integration
+
+The full shuffled suite at `399ef4a6ebaad28379b1df0c3bcfdf1265a0ebc0` returned a non-zero exit. All packages except `durable` passed, including `durable/tools` in 22.193 seconds and `internal/quickjs` in 30.664 seconds. None of the 18 failures from the previous shuffled Durable audit recurred. The Durable package ran for 839.234 seconds and reported two submission-wait deadlines:
+
+| Test | Wait |
+| --- | --- |
+| `TestTaskRecoveryToolOutcomePanicRollbackFallbackAndReopen/panic/sqlite` | First submission settlement after the injected application callback panic |
+| `TestTaskRecoveryGenerationDecidingFinalFailureMatrix/sqlite/deciding/uncertain-before` | Submission settlement after reopening the uncertain SQLite deciding append |
+
+An earlier preflight timed out in `TestRead120InvocationModelLimitsAndNonvision/negative-width`. The case did not recur in the full run. These results do not establish the causes of the deadlines. The full offline gate remains open, and the sibling-abort witness has not been integrated into this candidate.
+
+Reproduce with Go 1.27.3 and the environment shown above, using the same loopback-only namespace and lock:
+
+```sh
+flock /tmp/go-ai/v170-focused-verify.lock unshare -Urn sh -ec \
+  'ip link set lo up; exec make test TEST_FLAGS="-count=1 -shuffle=42 -timeout=90m"'
+```

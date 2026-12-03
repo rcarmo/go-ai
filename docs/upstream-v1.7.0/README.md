@@ -49,6 +49,8 @@ The exact candidate `5f724c1e3cc6423ec697088dbb339e176b342243` passed 97 focused
 
 The [non-live gap register](non-live-gap-register.md) indexes 4,248 partial/unmatched assertions and 13 zero-direct files, with exact Gortex call-path anchors. Offline AI native ledgers passed twice across provider/OAI/SSE/OAuth/public-test packages. The exact v1.7 Durable ledger selectors passed twice for `durable`, `durable/tools` and `internal/quickjs`; a separate broad `durable` run remains red on existing task/recovery/storage/conformance groups and is recorded rather than hidden. Exact Codemode/Schema ledger-native selectors passed twice in root, Durable, Durable/tools, QuickJS and tests packages.
 
+The [full offline audit at `399ef4a6`](non-live-durable-validation.md#full-offline-audit-after-provider-integration) passed all packages except Durable, where two recovery submission waits reached their deadlines. The earlier 18 Durable failures did not recur.
+
 The Go image fixtures, OpenAI reasoning replay and SSE helpers, Durable turn limits, usage and SQLite grouping, and the current Bedrock, Schema and Codemode cases use behaviour names. Source pins and published comparison inputs remain in the ledgers and fixtures. The turn-limit migration preserved all nine native scenarios and revalidated 1,354 historical locators.
 
 ## Open gaps
