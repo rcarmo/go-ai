@@ -233,6 +233,7 @@ func (s *RemoteCodemodeSandbox) Start(ctx context.Context, code string, start Co
 			case <-linked.Done():
 			}
 		} else if terminalEvent != nil {
+			e.finished.Store(true)
 			select {
 			case e.events <- remoteCodemodeEvent{event: *terminalEvent}:
 			case <-linked.Done():
@@ -307,6 +308,13 @@ func (e *remoteCodemodeExecution) Next(ctx context.Context) (CodemodeEvent, erro
 		return received.event, received.err
 	case <-ctx.Done():
 		return CodemodeEvent{}, ctx.Err()
+	case <-e.done:
+		select {
+		case received := <-e.events:
+			return received.event, received.err
+		default:
+			return CodemodeEvent{}, reject("codemode execution finished")
+		}
 	case <-e.ctx.Done():
 		select {
 		case received := <-e.events:
@@ -444,7 +452,6 @@ func (e *remoteCodemodeExecution) admitEvent(event CodemodeEvent, start Codemode
 			return reject("remote success before drain acknowledgement")
 		}
 		e.terminal = true
-		e.finished.Store(true)
 	}
 	return nil
 }

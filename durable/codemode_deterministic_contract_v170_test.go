@@ -2,6 +2,7 @@ package durable_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"math"
 	"reflect"
@@ -45,7 +46,7 @@ func TestPublicCodemodeV170GlobalDetailsAndRejectionProperties(t *testing.T) {
 			return [found, error instanceof Error, error.message, error.name, error.structuredOutput];
 		}
 	`, durable.CodemodeStart{
-		StartedAt: deterministicStartedAtV170, Seed: 1,
+		StartedAt: deterministicStartedAtV170, Seed: 1, ParallelCalls: true, DrainAcknowledgements: true,
 		Globals: []durable.CodemodeGlobalDescription{{Name: "search", Spread: true}},
 		Tools:   []durable.CodemodeToolDescription{{Name: "echo", Identifier: "echo"}},
 	})
@@ -58,6 +59,13 @@ func TestPublicCodemodeV170GlobalDetailsAndRejectionProperties(t *testing.T) {
 		!reflect.DeepEqual(jsonValueV170(t, global.Arguments), jsonValueV170(t, durable.JSON{"args": []any{"x", 2}})) {
 		t.Fatalf("global call=%+v", global)
 	}
+	initial := nextDeterministicV170(t, vm)
+	if initial.Drain == nil || *initial.Drain != (durable.CodemodeDrain{DeliveryID: 0, Issued: 1}) {
+		t.Fatalf("initial global drain=%+v", initial.Drain)
+	}
+	if err := vm.(durable.CodemodeDrainExecution).AcknowledgeDrain(ctx, *initial.Drain); err != nil {
+		t.Fatal(err)
+	}
 	if err := vm.Deliver(ctx, durable.CodemodeDelivery{Seq: 1, Call: global, HasValue: true, Value: []string{"found"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -65,14 +73,28 @@ func TestPublicCodemodeV170GlobalDetailsAndRejectionProperties(t *testing.T) {
 	if tool.ID != 2 || tool.Global || tool.Name != "echo" {
 		t.Fatalf("tool call=%+v", tool)
 	}
+	idle := nextDeterministicV170(t, vm)
+	if idle.Drain == nil || *idle.Drain != (durable.CodemodeDrain{DeliveryID: 1, Issued: 2}) {
+		t.Fatalf("global idle drain=%+v", idle.Drain)
+	}
+	if err := vm.(durable.CodemodeDrainExecution).AcknowledgeDrain(ctx, *idle.Drain); err != nil {
+		t.Fatal(err)
+	}
 	if err := vm.Deliver(ctx, durable.CodemodeDelivery{
-		Seq: 2, Call: tool, Error: "denied", Properties: durable.JSON{"structuredOutput": durable.JSON{"code": 7}},
+		Seq: 2, Call: tool, Error: "no", Properties: durable.JSON{"structuredOutput": durable.JSON{"code": 7}},
 	}); err != nil {
 		t.Fatal(err)
 	}
+	finalDrain := nextDeterministicV170(t, vm)
+	if finalDrain.Drain == nil || finalDrain.Drain.DeliveryID != 2 || finalDrain.Drain.Issued != 2 || !finalDrain.Drain.Final {
+		t.Fatalf("global final drain=%+v", finalDrain.Drain)
+	}
+	if err := vm.(durable.CodemodeDrainExecution).AcknowledgeDrain(ctx, *finalDrain.Drain); err != nil {
+		t.Fatal(err)
+	}
 	result := terminalV170(t, vm, ctx)
-	want := []any{[]any{"found"}, true, "denied", "Error", durable.JSON{"code": 7}}
-	if !reflect.DeepEqual(jsonValueV170(t, result.Value), jsonValueV170(t, want)) || !strings.Contains(result.Output, "==> text 1/2 <==\ndenied") {
+	want := []any{[]any{"found"}, true, "no", "Error", durable.JSON{"code": 7}}
+	if !reflect.DeepEqual(jsonValueV170(t, result.Value), jsonValueV170(t, want)) || !strings.Contains(result.Output, "==> text 1/2 <==\nno") {
 		t.Fatalf("caught rejection=%#v", result.Value)
 	}
 	if !reflect.DeepEqual(result.Calls, []durable.CodemodeCallStatus{{Name: "echo", Status: "error"}}) ||
@@ -112,20 +134,57 @@ func TestPublicCodemodeV170DeliveryOwnershipAndToolNames(t *testing.T) {
 	if err := vm.Deliver(ctx, durable.CodemodeDelivery{Seq: 1, Call: waiting, Error: "x", Properties: durable.JSON{"bad": math.NaN()}}); err == nil {
 		t.Fatal("non-finite rejection properties were admitted")
 	}
-	value := durable.JSON{"answer": 42}
-	if err := vm.Deliver(ctx, durable.CodemodeDelivery{Seq: 1, Call: waiting, HasValue: true, Value: value}); err != nil {
+	if err := vm.Deliver(ctx, durable.CodemodeDelivery{Seq: 1, Call: waiting, HasValue: true, Value: "fine"}); err != nil {
 		t.Fatal(err)
 	}
-	value["answer"] = 0
 	result := terminalV170(t, vm, ctx)
-	if !reflect.DeepEqual(jsonValueV170(t, result.Value), jsonValueV170(t, durable.JSON{"answer": 42})) {
-		t.Fatalf("delivery ownership=%#v", result.Value)
+	if result.Value != "fine" {
+		t.Fatalf("delivery retry after serialization failure=%#v", result.Value)
 	}
 	if state := vm.(durable.CodemodeExecutionFinished); !state.Finished() {
 		t.Fatal("terminal execution did not report finished")
 	}
 	if err := vm.Deliver(nil, durable.CodemodeDelivery{Value: make(chan int)}); err != nil {
 		t.Fatal("finished delivery must no-op before DTO/context validation:", err)
+	}
+
+	ownedVM, err := sandbox.Start(ctx, `return await tools.wait({});`, durable.CodemodeStart{
+		StartedAt: deterministicStartedAtV170, Seed: 1,
+		Tools: []durable.CodemodeToolDescription{{Name: "wait", Identifier: "wait"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ownedVM.Close()
+	ownedCall := callV170(t, ownedVM, ctx)
+	value := durable.JSON{"answer": 42}
+	if err := ownedVM.Deliver(ctx, durable.CodemodeDelivery{Seq: 1, Call: ownedCall, HasValue: true, Value: value}); err != nil {
+		t.Fatal(err)
+	}
+	value["answer"] = 0
+	ownedResult := terminalV170(t, ownedVM, ctx)
+	if !reflect.DeepEqual(jsonValueV170(t, ownedResult.Value), jsonValueV170(t, durable.JSON{"answer": 42})) {
+		t.Fatalf("delivery ownership=%#v", ownedResult.Value)
+	}
+
+	propertyRetry, err := sandbox.Start(ctx, `return await tools.wait({});`, durable.CodemodeStart{
+		StartedAt: deterministicStartedAtV170, Seed: 1,
+		Tools: []durable.CodemodeToolDescription{{Name: "wait", Identifier: "wait"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer propertyRetry.Close()
+	propertyCall := callV170(t, propertyRetry, ctx)
+	if err := propertyRetry.Deliver(ctx, durable.CodemodeDelivery{Seq: 1, Call: propertyCall, Error: "x", Properties: durable.JSON{"bad": math.NaN()}}); err == nil {
+		t.Fatal("invalid rejection properties were admitted")
+	}
+	if err := propertyRetry.Deliver(ctx, durable.CodemodeDelivery{Seq: 1, Call: propertyCall, HasValue: true, Value: 1}); err != nil {
+		t.Fatal(err)
+	}
+	propertyResult := terminalV170(t, propertyRetry, ctx)
+	if propertyResult.Value != json.Number("1") {
+		t.Fatalf("rejection-property retry value=%#v", propertyResult.Value)
 	}
 
 	pending, err := sandbox.Start(ctx, `await Promise.all([tools.wait({n: 1}), tools.wait({n: 2})]);`, durable.CodemodeStart{
@@ -197,6 +256,24 @@ func TestPublicCodemodeV170TerminalPositionForSuccessAndThrow(t *testing.T) {
 	initial := terminalV170(t, immediate, ctx)
 	if initial.During == nil || *initial.During != (durable.CodemodeWorkerDuring{Seq: 0, Issued: 0}) {
 		t.Fatalf("immediate terminal position=%+v", initial.During)
+	}
+
+	returned, err := sandbox.Start(ctx, `await tools.echo({n: 1}); return await tools.echo({n: 2});`, durable.CodemodeStart{
+		StartedAt: deterministicStartedAtV170, Seed: 1,
+		Tools: []durable.CodemodeToolDescription{{Name: "echo", Identifier: "echo"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer returned.Close()
+	returnedOne := callV170(t, returned, ctx)
+	deliverDeterministicV170(t, returned, 1, deterministicStartedAtV170+1000, returnedOne, nil)
+	returnedTwo := callV170(t, returned, ctx)
+	deliverDeterministicV170(t, returned, 2, deterministicStartedAtV170+2000, returnedTwo, 2)
+	returnedResult := terminalV170(t, returned, ctx)
+	if returnedResult.Value != json.Number("2") || returnedResult.During == nil ||
+		*returnedResult.During != (durable.CodemodeWorkerDuring{Seq: 2, Issued: 2}) {
+		t.Fatalf("returned terminal position=%+v", returnedResult)
 	}
 
 	vm, err := sandbox.Start(ctx, `

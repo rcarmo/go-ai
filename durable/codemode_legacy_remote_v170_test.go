@@ -94,29 +94,48 @@ func (e *legacyRemoteExecutionV170) AcknowledgeDrain(ctx context.Context, drain 
 	return err
 }
 
-type captureLegacyStartV170 struct{ starts chan bool }
-
-func (r captureLegacyStartV170) Execute(ctx context.Context, _ string, start CodemodeStart, exchange func(context.Context, CodemodeEvent) (CodemodeRemoteReply, error), _ func(context.Context) (CodemodeDelivery, error)) error {
-	r.starts <- start.SequenceDrains
-	_, err := exchange(ctx, CodemodeEvent{Result: &CodemodeResult{Error: "stopped"}})
-	return err
-}
-
-func TestCodemodeV170VersionZeroCustomRemoteDoesNotNegotiateSequences(t *testing.T) {
-	starts := make(chan bool, 1)
-	sandbox := &RemoteCodemodeSandbox{Remote: captureLegacyStartV170{starts: starts}, Identity: "legacy-capture-v170"}
-	vm, err := sandbox.Start(context.Background(), "", CodemodeStart{Version: 0})
+func TestCodemodeV170VersionZeroCustomRemoteUsesLegacyDrainWire(t *testing.T) {
+	sandbox := &RemoteCodemodeSandbox{Remote: legacyWireRemoteV170{}, Identity: "legacy-wire-v170"}
+	vm, err := sandbox.Start(context.Background(), "", CodemodeStart{
+		Version: 0, ParallelCalls: true, DrainAcknowledgements: true,
+		Tools: []CodemodeToolDescription{{Name: "codemode_slow"}, {Name: "codemode_fast"}},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer vm.Close()
-	if sequence := <-starts; sequence {
-		t.Fatal("unadvertised custom remote received sequence-drain capability")
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	if event, err := vm.Next(ctx); err != nil || event.Result == nil {
-		t.Fatal(event, err)
+	calls := map[int]CodemodeCall{}
+	for range 2 {
+		event, err := vm.Next(ctx)
+		if err != nil || event.Call == nil {
+			t.Fatal(event, err)
+		}
+		calls[event.Call.ID] = *event.Call
+	}
+	initial, err := vm.Next(ctx)
+	if err != nil || initial.Drain == nil || initial.Drain.DeliveryID != 0 || initial.Drain.Issued != 2 {
+		t.Fatal(initial, err)
+	}
+	if err := vm.(CodemodeDrainExecution).AcknowledgeDrain(ctx, *initial.Drain); err != nil {
+		t.Fatal(err)
+	}
+	for seq, id := range []int{2, 1} {
+		if err := vm.Deliver(ctx, CodemodeDelivery{Seq: seq + 1, Call: calls[id], HasValue: true, Value: nil}); err != nil {
+			t.Fatal(err)
+		}
+		drain, err := vm.Next(ctx)
+		if err != nil || drain.Drain == nil || drain.Drain.DeliveryID != id {
+			t.Fatalf("legacy drain seq=%d call=%d event=%+v err=%v", seq+1, id, drain, err)
+		}
+		if err := vm.(CodemodeDrainExecution).AcknowledgeDrain(ctx, *drain.Drain); err != nil {
+			t.Fatal(err)
+		}
+	}
+	result, err := vm.Next(ctx)
+	if err != nil || result.Result == nil || result.Result.Error != "" {
+		t.Fatal(result, err)
 	}
 }
 

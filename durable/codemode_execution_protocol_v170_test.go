@@ -93,6 +93,70 @@ func TestCodemodeV170NextDeadlineWhileAcquireHookIsHeld(t *testing.T) {
 	close(release)
 }
 
+type heldTerminalRemoteV170 struct {
+	published chan struct{}
+	release   chan struct{}
+	trailing  error
+}
+
+func (r heldTerminalRemoteV170) Execute(ctx context.Context, _ string, _ CodemodeStart, exchange func(context.Context, CodemodeEvent) (CodemodeRemoteReply, error), _ func(context.Context) (CodemodeDelivery, error)) error {
+	if _, err := exchange(ctx, CodemodeEvent{Result: &CodemodeResult{Error: "terminal"}}); err != nil {
+		return err
+	}
+	close(r.published)
+	<-r.release
+	return r.trailing
+}
+
+func TestCodemodeV170RemoteFinishedWaitsForTransportReturn(t *testing.T) {
+	for _, trailing := range []error{nil, errors.New("transport failed after result")} {
+		name := "accepted"
+		if trailing != nil {
+			name = "trailing-failure"
+		}
+		t.Run(name, func(t *testing.T) {
+			published, release := make(chan struct{}), make(chan struct{})
+			sandbox := &RemoteCodemodeSandbox{Remote: heldTerminalRemoteV170{published: published, release: release, trailing: trailing}, Identity: "held-terminal-v170"}
+			vm, err := sandbox.Start(context.Background(), "", CodemodeStart{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer vm.Close()
+			select {
+			case <-published:
+			case <-time.After(3 * time.Second):
+				t.Fatal("transport did not publish result")
+			}
+			state := vm.(CodemodeExecutionFinished)
+			if state.Finished() {
+				close(release)
+				t.Fatal("execution finished before transport acceptance")
+			}
+			if err := vm.Deliver(context.Background(), CodemodeDelivery{Seq: 1, Call: CodemodeCall{ID: 1, Name: "late", Arguments: JSON{}}, HasValue: true, Value: nil}); err == nil {
+				close(release)
+				t.Fatal("delivery was silently ignored while transport remained unaccepted")
+			}
+			close(release)
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			event, err := vm.Next(ctx)
+			if trailing == nil {
+				if err != nil || event.Result == nil || event.Result.Error != "terminal" {
+					t.Fatalf("accepted terminal=%+v err=%v", event, err)
+				}
+			} else if !errors.Is(err, trailing) {
+				t.Fatalf("trailing failure=%v", err)
+			}
+			if !state.Finished() {
+				t.Fatal("finished remained false after transport terminal publication")
+			}
+			if _, err := vm.Next(ctx); err == nil {
+				t.Fatal("Next accepted a stale event after terminal completion")
+			}
+		})
+	}
+}
+
 func TestCodemodeV170NextDeadlineWhileStartHookIsHeld(t *testing.T) {
 	sandbox, err := NewQuickJSSandbox(context.Background())
 	if err != nil {

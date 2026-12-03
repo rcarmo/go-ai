@@ -127,7 +127,7 @@ func TestPublicCodemodeV170DeterministicSeedAndClockBoundaries(t *testing.T) {
 
 	replay := startDeterministicV170(t, sandbox, source, 1)
 	replayCallEvent := nextDeterministicV170(t, replay)
-	if replayCallEvent.Call == nil || !reflect.DeepEqual(jsonValueV170(t, replayCallEvent.Call.Arguments), jsonValueV170(t, call.Arguments)) {
+	if replayCallEvent.Call == nil || !reflect.DeepEqual(*replayCallEvent.Call, call) {
 		t.Fatalf("replay call diverged: %+v %+v", call, replayCallEvent.Call)
 	}
 	deliverDeterministicV170(t, replay, 1, deterministicStartedAtV170+1000, *replayCallEvent.Call, "ok")
