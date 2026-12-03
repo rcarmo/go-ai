@@ -52,6 +52,10 @@ The 21 promoted locator rows are covered by the public `CompileJSONSchema(...).C
 
 The follow-on supplemental controls cover pass-3 continuation from an unchanged `bigint` candidate to a later `string`/`number` candidate, plus `SchemaEqual` and linear, type-aware `uniqueItems` keys for nested native BigInts. Comparisons use length-delimited structural tokens, the existing 256-depth/1,048,576-node budget, and a collision control that distinguishes a native BigInt from lookalike plain JSON objects. The structural key gets an independent bounded pass, so it does not halve the accepted value-node budget; a 530,000-entry nested native witness remains valid.
 
+## Bounded Schema closure remainder
+
+The eight pinned Schema test files now account for **814 assertion/source call locators: 757 mapped, 53 partial and four unmatched**. The 41 builder/TypeBox residuals are nine TypeScript static-brand/narrowing assertions, 27 TypeBox `Static`/symbol-marker assertions, two explicitly skipped JavaScript `Symbol` values and three calls to TypeBox's private `convertOnly` pass. Validator/coerce retains four TypeScript static rows, one JavaScript freeze precondition, one detached-function binding row and three direct cyclic host-object graph rows as partial; JavaScript member-presence and disabled-`Function` observations account for three unmatched rows. Shared-schema retention retains JavaScript function identity/WeakRef and private regex-count boundaries. These are not erased as broad “Go adaptations”: each locator keeps a named boundary and public-path evidence where one exists.
+
 ## Local gates
 
 Focused tests run twice with shuffle seed 42 under the shared `/tmp/go-ai/v170-focused-verify.lock`, `CGO_ENABLED=0`, `GOMEMLIMIT=650MiB`, `GOMAXPROCS=2`, `GOFLAGS=-p=1` and Go 1.27.3:
