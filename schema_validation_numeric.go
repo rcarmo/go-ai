@@ -111,23 +111,55 @@ func compareSchemaNumberBound(value any, bound any) (int, bool) {
 	case float64:
 		return compareSchemaNumber(value, bound)
 	case int:
-		return compareSchemaNumber(value, float64(bound))
+		return compareSchemaNativeBound(value, int64(bound))
 	case int64:
-		return compareSchemaNumber(value, float64(bound))
+		return compareSchemaNativeBound(value, bound)
 	case json.Number:
-		parsed, err := bound.Float64()
-		if err != nil || math.IsNaN(parsed) || math.IsInf(parsed, 0) {
-			return 0, false
-		}
-		return compareSchemaNumber(value, parsed)
+		return compareSchemaNativeBound(value, bound)
 	case *big.Int:
-		number, ok := value.(*big.Int)
-		if !ok || number == nil || bound == nil {
-			return 0, false
-		}
-		return number.Cmp(bound), true
+		return compareSchemaNativeBound(value, bound)
 	default:
 		return 0, false
+	}
+}
+
+func compareSchemaNativeBound(value, bound any) (int, bool) {
+	number, ok := schemaNumericRat(value)
+	if !ok {
+		return 0, false
+	}
+	limit, ok := schemaNumericRat(bound)
+	if !ok {
+		return 0, false
+	}
+	return number.Cmp(limit), true
+}
+
+func schemaNumericRat(value any) (*big.Rat, bool) {
+	switch value := value.(type) {
+	case int:
+		return new(big.Rat).SetInt64(int64(value)), true
+	case int64:
+		return new(big.Rat).SetInt64(value), true
+	case *big.Int:
+		if value == nil {
+			return nil, false
+		}
+		return new(big.Rat).SetInt(value), true
+	case float64:
+		if math.IsNaN(value) || math.IsInf(value, 0) {
+			return nil, false
+		}
+		return new(big.Rat).SetFloat64(value), true
+	case json.Number:
+		text := string(value)
+		if len(text) == 0 || len(text) > 1<<20 {
+			return nil, false
+		}
+		number, ok := new(big.Rat).SetString(text)
+		return number, ok
+	default:
+		return nil, false
 	}
 }
 

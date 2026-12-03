@@ -105,6 +105,39 @@ func TestSchemaPublicBuilders(t *testing.T) {
 			assertEmitted(t, tc.schema, emitted.Leaves[i])
 		})
 	}
+	if got := goai.OneOf(nil); len(got["enum"].([]any)) != 0 {
+		t.Fatalf("empty enum = %#v; want []", got["enum"])
+	}
+
+	for _, tc := range []struct {
+		name   string
+		schema goai.Schema
+		value  any
+		valid  bool
+	}{
+		{"string minimum valid", goai.Str(goai.SchemaOptions{"minLength": 1}), "x", true},
+		{"string minimum invalid", goai.Str(goai.SchemaOptions{"minLength": 1}), "", false},
+		{"tuple arity valid", goai.Tuple([]goai.Schema{goai.Str(), goai.Int()}), []any{"x", 1}, true},
+		{"tuple arity invalid", goai.Tuple([]goai.Schema{goai.Str(), goai.Int()}), []any{"x"}, false},
+		{"object count valid", goai.Obj([]goai.SchemaProperty{goai.Opt("x", goai.Str())}, goai.SchemaOptions{"minProperties": 1}), map[string]any{"x": "x"}, true},
+		{"object count invalid", goai.Obj([]goai.SchemaProperty{goai.Opt("x", goai.Str())}, goai.SchemaOptions{"minProperties": 1}), map[string]any{}, false},
+		{"contains valid", goai.Arr(goai.Unknown(), goai.SchemaOptions{"contains": goai.Str(goai.SchemaOptions{"const": "x"}), "minContains": 1}), []any{"x"}, true},
+		{"contains invalid", goai.Arr(goai.Unknown(), goai.SchemaOptions{"contains": goai.Str(goai.SchemaOptions{"const": "x"}), "minContains": 1}), []any{"y"}, false},
+		{"multiple valid", goai.Num(goai.SchemaOptions{"multipleOf": 2}), 4, true},
+		{"multiple invalid", goai.Num(goai.SchemaOptions{"multipleOf": 2}), 3, false},
+		{"bytes length invalid", goai.Bytes(goai.SchemaOptions{"maxLength": 1}), []byte{1, 2}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			compiled, err := goai.CompileSchema(tc.schema, goai.JSONSchemaCompileOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			valid, err := compiled.Check(tc.value)
+			if err != nil || valid != tc.valid {
+				t.Fatalf("Check(%#v) = %t, %v; want %t", tc.value, valid, err, tc.valid)
+			}
+		})
+	}
 
 	metric := goai.Nullable(goai.BigInt(goai.SchemaOptions{"minimum": big.NewInt(0)}))
 	compiled, err = goai.CompileSchema(metric, goai.JSONSchemaCompileOptions{})
@@ -130,6 +163,27 @@ func TestSchemaPublicBuilders(t *testing.T) {
 		t.Fatal(err)
 	}
 	largeBound.SetInt64(0)
+	divisor, ok := new(big.Int).SetString("9007199254740993", 10)
+	if !ok {
+		t.Fatal("bad bigint divisor")
+	}
+	multipleBigInt, err := goai.CompileSchema(goai.BigInt(goai.SchemaOptions{"multipleOf": divisor}), goai.JSONSchemaCompileOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		value any
+		valid bool
+	}{
+		{big.NewInt(9007199254740993), true},
+		{new(big.Int).Mul(new(big.Int).Set(divisor), big.NewInt(2)), true},
+		{big.NewInt(9007199254740992), false},
+	} {
+		valid, err := multipleBigInt.Check(tc.value)
+		if err != nil || valid != tc.valid {
+			t.Fatalf("multipleOf Check(%#v) = %t, %v; want %t", tc.value, valid, err, tc.valid)
+		}
+	}
 	for _, tc := range []struct {
 		value any
 		valid bool
@@ -171,6 +225,13 @@ func TestSchemaPublicBuilders(t *testing.T) {
 	}
 	if _, err := goai.CompileSchema(deep, goai.JSONSchemaCompileOptions{}); err == nil {
 		t.Fatal("over-depth builder schema compiled")
+	}
+	if _, err := goai.CompileSchema(goai.Int(goai.SchemaOptions{"minimum": int64(9007199254740993)}), goai.JSONSchemaCompileOptions{}); err == nil {
+		t.Fatal("inexact JSON number bound compiled")
+	}
+	wide := goai.Schema{"enum": make([]any, 1<<20)}
+	if _, err := goai.CompileSchema(wide, goai.JSONSchemaCompileOptions{}); err == nil {
+		t.Fatal("over-width builder schema compiled")
 	}
 
 	tree := goai.Recursive("Tree", func(self goai.Schema) goai.Schema {

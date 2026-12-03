@@ -3,6 +3,7 @@ package goai
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"math/big"
 	"reflect"
 )
@@ -88,7 +89,8 @@ func Lit(value any, options ...SchemaOptions) Schema {
 
 // OneOf builds an enum schema from the given values.
 func OneOf(values []any, options ...SchemaOptions) Schema {
-	out := append([]any(nil), values...)
+	out := make([]any, len(values))
+	copy(out, values)
 	return schemaWithOptions(Schema{"enum": out}, options)
 }
 
@@ -220,6 +222,10 @@ func CompileSchema(schema map[string]any, options JSONSchemaCompileOptions) (*Co
 	return &CompiledJSONSchema{schema: root, prepared: v}, nil
 }
 
+func schemaSafeJSONNumber(value int64) bool {
+	return value >= -9007199254740991 && value <= 9007199254740991
+}
+
 type schemaCloneVisit struct {
 	typ    reflect.Type
 	ptr    uintptr
@@ -254,6 +260,9 @@ func cloneSchemaObject(value any, active map[schemaCloneVisit]bool, depth int, n
 		if leave != nil {
 			defer leave()
 		}
+		if len(value) > 1<<20-*nodes {
+			return nil, fmt.Errorf("schema clone work limit")
+		}
 		out := make(map[string]any, len(value))
 		for key, child := range value {
 			copy, err := cloneSchemaObject(child, active, depth+1, nodes)
@@ -270,6 +279,9 @@ func cloneSchemaObject(value any, active map[schemaCloneVisit]bool, depth int, n
 		}
 		if leave != nil {
 			defer leave()
+		}
+		if len(value) > 1<<20-*nodes {
+			return nil, fmt.Errorf("schema clone work limit")
 		}
 		out := make(map[string]any, len(value))
 		for key, child := range value {
@@ -288,6 +300,9 @@ func cloneSchemaObject(value any, active map[schemaCloneVisit]bool, depth int, n
 		if leave != nil {
 			defer leave()
 		}
+		if len(value) > 1<<20-*nodes {
+			return nil, fmt.Errorf("schema clone work limit")
+		}
 		out := make([]any, len(value))
 		for i, child := range value {
 			copy, err := cloneSchemaObject(child, active, depth+1, nodes)
@@ -302,8 +317,29 @@ func cloneSchemaObject(value any, active map[schemaCloneVisit]bool, depth int, n
 			return nil, fmt.Errorf("nil bigint schema literal")
 		}
 		return new(big.Int).Set(value), nil
-	case nil, bool, string, float64, int, int64, json.Number:
+	case nil, bool, string:
 		return value, nil
+	case float64:
+		if math.IsNaN(value) || math.IsInf(value, 0) {
+			return nil, fmt.Errorf("non-finite schema number")
+		}
+		return value, nil
+	case int:
+		if !schemaSafeJSONNumber(int64(value)) {
+			return nil, fmt.Errorf("schema integer %d is outside JavaScript's exact number range", value)
+		}
+		return float64(value), nil
+	case int64:
+		if !schemaSafeJSONNumber(value) {
+			return nil, fmt.Errorf("schema integer %d is outside JavaScript's exact number range", value)
+		}
+		return float64(value), nil
+	case json.Number:
+		parsed, err := value.Float64()
+		if err != nil || math.IsNaN(parsed) || math.IsInf(parsed, 0) || !SchemaEqual(value, parsed) {
+			return nil, fmt.Errorf("schema number %q is outside JavaScript's exact number range", value)
+		}
+		return parsed, nil
 	default:
 		return nil, fmt.Errorf("unsupported schema value %T", value)
 	}
