@@ -30,3 +30,13 @@ No production change is justified by this original-only execution.
 `codemode-zero-crosswalk.jsonl` records every direct source assertion in both files. It contains 19 declaration cases and 54 sandbox source cases: 73 case records and 156 assertion sites overall. The mapped sites use named native Go test locators; the declaration budget calls and the two sandbox cases identified in `codemode-sandbox.md` are explicit `partial` adaptations. The Node `vm.Script`, worker-path, WASM, `--watch` and bridge-packet controls remain `unmatched` because they test nonportable host/Worker/process boundaries.
 
 The current native locators passed twice under the project environment with `CGO_ENABLED=0`, Go 1.27.3, `GOMAXPROCS=2`, `GOMEMLIMIT=650MiB`, `GOGC=60`, `GOFLAGS=-p=1` and the shared focused-verification lock. `go vet` and Staticcheck v0.8.2 passed for `./internal/quickjs ./durable`. Assertion validation accepted 3,579 locators against both the Oracle checkout and pinned Git bytes, and the regenerated v1.7.0 crosswalk check passed with 42 mapped and 5 adapted declaration sites plus 99 mapped, 3 adapted and 7 unmatched sandbox sites.
+
+# Accepted boundary packet 96d5fa49
+
+Commit `96d5fa49825c5963144558eabd8c9b11e26f1de4` completed the five declaration-budget mappings. The tagged default, the explicit 20-character transition with tags removed, the 10-character `unknown` fallback, the 50-property 100-character fallback and the unbounded `field49` projection now have exact native assertions.
+
+The packet does not relabel the large-image adaptation. The unchanged source is 1,048,671 bytes, exceeding the retained 1,048,576-byte setup-input boundary by 95 bytes. The native control instead generates and emits the same 1,048,588 base64 bytes, then verifies both image blocks' order, MIME, byte length and SHA-256. Preserving that source-size refusal avoids weakening an existing admission control.
+
+The close-after-execute assertion remains shape-qualified: public Go `Start` followed by `Next` reports a terminal sandbox result containing `closed`, produces no guest output, and acquires/starts zero workers. Upstream instead rejects the JavaScript `execute` Promise.
+
+The three selectors passed three shuffled repetitions in 2.499s under loopback-only `unshare -Urn`; `go vet ./durable` also passed. The receipt log is `/tmp/go-ai/codemode-schema-closure/codemode-boundary-packet-1.log`.
