@@ -9,19 +9,19 @@
 
 A Go port of [`@earendil-works/pi-ai`](https://www.npmjs.com/package/@earendil-works/pi-ai) with the same broad shape: model discovery, streaming events, tool calls, OAuth helpers, and multi-provider request plumbing.
 
-The accepted baseline is upstream **v1.4.0**. Current work targets **all aspects of official upstream v1.5.0** across pi-ai, pi-durable and pi-codemode, including their interactions, using pure Go (`CGO_ENABLED=0`). Full v1.5.0 alignment and release acceptance are unverified; the [release inventory](docs/upstream-v1.5.0/README.md) records the current scope and gaps. Published releases and their verification remain in [RELEASE.md](RELEASE.md).
+The active target is official upstream **pi v1.7.0** across AI, Durable, Codemode and Schema, using pure Go (`CGO_ENABLED=0`). The [offline checkpoint](docs/upstream-v1.7.0/non-live-durable-validation.md#combined-offline-gate) passed the full shuffled Go suite, vet, Staticcheck and the pinned inventory checks. See the [v1.7.0 verification log](docs/upstream-v1.7.0/README.md) for scope and remaining gaps. Full upstream parity and release acceptance remain open.
 
 ## Documentation
 
 * [Go Reference](https://pkg.go.dev/github.com/rcarmo/go-ai) has the published API surface.
 * [Basic usage](docs/basic-usage.md), [model selection](docs/model-selection.md), [prompt/context handling](docs/prompts-and-context.md), [tool calling](docs/tool-calling.md), and [image handling](docs/image-handling.md) cover the common paths.
-* [Harness helpers](docs/HARNESS.md) describe the in-memory agent/session utilities; [native durable harness](docs/durable/README.md) covers persisted conversations, tasks, tools and recovery. The [pi-durable deviation register](docs/upstream-v1.5.0/durable-deviations.md) tracks remaining semantic incompatibilities and their acceptance criteria.
+* [Harness helpers](docs/HARNESS.md) describe the in-memory agent/session utilities; [native durable harness](docs/durable/README.md) covers persisted conversations, tasks, tools and recovery. The [v1.7.0 gap register](docs/upstream-v1.7.0/non-live-gap-register.md) tracks partial and unmatched upstream assertions.
 * [RELEASE.md](RELEASE.md), the [v1.3.0 changed-path inventory](docs/v130/changed-paths.json) and [acceptance record](docs/v130/acceptance.md) record audit scope, adaptations and verification limits.
 
 ## Features
 
 * One `Stream`/`Complete` entry point over the registered provider implementation, with channel-based text, thinking, and tool-call events.
-* Generated registries for text/chat, image and classifier models, checked against pinned upstream records. Full v1.5.0 catalogue alignment is unverified.
+* Generated registries for text/chat, image and classifier models, checked against pinned upstream records.
 * JSON-compatible message, context, tool, usage, diagnostic, and stream-option types for cross-language transcript hand-off.
 * Tool calling with JSON Schema parameters, strict/constrained sampling helpers where providers expose them, and partial JSON parsing for streamed arguments.
 * Reasoning/thinking support, including signed thinking replay, Anthropic managed effort markers, raw stop reasons, and provider-specific compatibility flags.
@@ -153,13 +153,13 @@ The generated catalog also includes provider metadata for OpenRouter, xAI, Groq,
 
 * This is a Go library, so JavaScript-only surfaces such as a Workers `env.AI.fetch` binding are adapted as Go interfaces and helpers rather than copied as runtime globals.
 * Provider SDK behaviour is not always byte-for-byte identical. Where Go uses its own HTTP transport or an official Go SDK, the request/stream semantics are tested against deterministic fixtures and recorded in the release ledger.
-* Live-provider smoke tests that require credentials stay out of the local gate. The repository favours deterministic wire, parser, replay, catalog, OAuth, and validation tests, with current verification limits recorded in the [v1.5.0 inventory](docs/upstream-v1.5.0/README.md).
+* Live-provider smoke tests that require credentials stay out of the local gate. The repository favours deterministic wire, parser, replay, catalog, OAuth, and validation tests, with current verification limits recorded in the [v1.7.0 inventory](docs/upstream-v1.7.0/README.md).
 * `CompactContext` is deliberately simple tail truncation. If you need semantic summaries or specialised transcript retention, add that in your agent layer.
-* The durable API targets the active official pi-durable v1.5.0 contract. Earlier native durable APIs and journal formats are not compatibility guarantees; consult the durable documentation before upgrading.
+* The durable API targets the official pi-durable v1.7.0 contract. Earlier native durable APIs and journal formats are not compatibility guarantees; consult the durable documentation before upgrading.
 
 ## Storage qualification
 
-SQLite is the sole storage backend for the pure-Go v1.5.0 target. `durable.OpenSQLite` uses `modernc.org/sqlite` with `CGO_ENABLED=0`, without a C compiler or system SQLite dependency. Memory/Journal implementations and constructors have been removed; existing data and published assets are not deleted or automatically migrated. CGO-only files, stubs, skips and optional-SQLite paths leave the requirement unmet. Focused CGO=0 conformance and fault checks now pass for the native storage layer; see the [SQLite-only checkpoint](docs/upstream-v1.5.0/sqlite-only.md). SQLite is unavailable where the driver or secure locking is unsupported; the private connector boundary preserves unrelated package builds. Upstream storage facade/schema/migration parity and broader platform acceptance are unverified. Older CGO-enabled results retain their original scope.
+SQLite is the sole storage backend for the pure-Go port. `durable.OpenSQLite` uses `modernc.org/sqlite` with `CGO_ENABLED=0`, without a C compiler or system SQLite dependency. Memory/Journal implementations and constructors have been removed; existing data and published assets are not deleted or automatically migrated. CGO-only files, stubs, skips and optional-SQLite paths leave the requirement unmet. Focused CGO=0 conformance and fault checks now pass for the native storage layer; see the [SQLite-only checkpoint](docs/upstream-v1.5.0/sqlite-only.md). SQLite is unavailable where the driver or secure locking is unsupported; the private connector boundary preserves unrelated package builds. Upstream storage facade/schema/migration parity and broader platform acceptance are unverified. Older CGO-enabled results retain their original scope.
 
 The native storage formats have their own ownership, durability and resource limits; upstream file interoperability and universal power-loss guarantees are outside those contracts. See [package storage details](durable/doc.go).
 
@@ -177,7 +177,7 @@ Temporary files use `/workspace/tmp/go-ai` locally, or a portable project-named 
 
 ## Compatibility/versioning
 
-The accepted baseline is upstream v1.4.0; the active target is official v1.5.0 of pi-ai, pi-durable and pi-codemode, with relevant schema/dependency contracts. Contexts, messages, events, tools, usage, and many provider compatibility fields are intended to serialize in the same shape as upstream so logs and agent state can move between Go and TypeScript when the supported surface overlaps.
+Contexts, messages, events, tools, usage, and many provider compatibility fields are intended to serialize in the same shape as upstream so logs and agent state can move between Go and TypeScript when the supported surface overlaps.
 
 Release audits update `RELEASE.md`, the generated catalogs, and the per-release manifests in `docs/`. Tags should be treated as upstream-aligned checkpoints rather than a promise that every upstream runtime surface exists unchanged in Go.
 

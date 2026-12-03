@@ -11,7 +11,7 @@
 
 Environment: Go 1.27.3, `CGO_ENABLED=0`, `GOMAXPROCS=2`, `GOMEMLIMIT=650MiB`, `GOGC=60`, `GOFLAGS=-p=1`, shared verification lock, `-count=2 -shuffle=42`. `durable/tools` passed in 48.724s; `durable` was red after 229.177s with demonstrated non-live groups.
 
-Named unresolved examples include task recovery preparation/dispatch, synchronous document observer ownership, empty-batch rollback, deciding/final failure matrices, selected ancestor guards, codemode runtime identity fences, interrupted accounting, task/input receipt preservation, parked-scope aging, SQLite conformance, missing legacy `frames` fixtures, tool continuation ordering, and storage snapshot/adapter read preservation. These are ordinary SQLite/native failures, not live-provider exclusions.
+At that baseline, failing groups included task recovery preparation/dispatch, synchronous document observer ownership, empty-batch rollback, deciding/final failure matrices, selected ancestor guards, codemode runtime identity fences, interrupted accounting, task/input receipt preservation, parked-scope aging, SQLite conformance, missing legacy `frames` fixtures, tool continuation ordering, and storage snapshot/adapter read preservation. These are ordinary SQLite/native failures, not live-provider exclusions.
 
 The broad run is evidence of remaining offline work, not a pass claim. The exact v1.7.0 ledger rerun then passed twice, shuffled: `durable` in 453.420s, `durable/tools` in 5.383s, provider controls, and `internal/quickjs` in 34.553s. This validates represented pinned contracts despite unrelated broad-suite failures.
 
@@ -43,7 +43,7 @@ The full shuffled suite at `399ef4a6ebaad28379b1df0c3bcfdf1265a0ebc0` returned a
 | `TestTaskRecoveryToolOutcomePanicRollbackFallbackAndReopen/panic/sqlite` | First submission settlement after the injected application callback panic |
 | `TestTaskRecoveryGenerationDecidingFinalFailureMatrix/sqlite/deciding/uncertain-before` | Submission settlement after reopening the uncertain SQLite deciding append |
 
-An earlier preflight timed out in `TestRead120InvocationModelLimitsAndNonvision/negative-width`. The case did not recur in the full run. These results do not establish the causes of the deadlines. The full offline gate remains open, and the sibling-abort witness has not been integrated into this candidate.
+An earlier preflight timed out in `TestRead120InvocationModelLimitsAndNonvision/negative-width`. The case did not recur in the full run. These results do not establish the causes of the deadlines. The full offline gate was red on this candidate, which did not include the sibling-abort witness.
 
 Reproduce with Go 1.27.3 and the environment shown above, using the same loopback-only namespace and lock:
 
@@ -51,3 +51,11 @@ Reproduce with Go 1.27.3 and the environment shown above, using the same loopbac
 flock /tmp/go-ai/v170-focused-verify.lock unshare -Urn sh -ec \
   'ip link set lo up; exec make test TEST_FLAGS="-count=1 -shuffle=42 -timeout=90m"'
 ```
+
+## Combined offline gate
+
+Runtime commit `9427b284475c021390799b0fd8225e74b1f0515d` passed the full shuffled Go suite with Go 1.27.3 on Linux arm64, `CGO_ENABLED=0`, seed 42, and the loopback-only command above. `durable` passed in 792.239 seconds, `durable/tools` in 26.701 seconds and `internal/quickjs` in 32.429 seconds. Neither recovery deadline from the preceding full audit recurred. Both cases also passed 12 isolated repetitions on the preceding runtime; their earlier deadlines have no confirmed cause.
+
+The combined candidate includes audited sibling cancellation before join and atomic live-slot summary and descendant removal. The cancellation tests distinguish confirmed rejection from uncertain storage settlement, verify the first cause, and compare stored child terminal receipts with stored parent decisions. The new nested tests and selected cancellation controls passed twice after the merge (13.825 seconds). Three unchanged upstream nested-tool cases passed against pinned bytes before integration.
+
+Vet and Staticcheck v0.8.2 passed on the same runtime commit. A fresh clone verified 8,475 direct assertion locators across 311 paths, all 324 inventory files, and 1,400 changed paths. The 3,964 partial and 284 unmatched assertions retain their recorded dispositions. This gate did not use live providers, alternate Durable engines, or real Windows PowerShell. It did not run acceptance profiling or hosted release checks.
