@@ -64,8 +64,10 @@ The [first runtime batch](first-runtime-batch.md) adds the upstream-to-Go crossw
 
 [Image preparation](image-preparation.md) records declared-MIME re-encoding, the native encode order and the SQLite projection controls. The full offline suite, vet and Staticcheck passed on `d3356bb3`.
 
+[Image processor lifetime](image-lifetime.md) records the verified Node and local Workerd originals, native ownership and cancellation, and the 12-megapixel fixture that exceeds Go's resample scratch budget. The native runtime is unchanged.
+
 ## Open release gaps
-- **Durable runtime:** image processor lifetimes and backend-specific behaviour still need disposition. Real Windows execution and a native Windows shell remain outside the verified scope.
+- **Durable runtime:** remaining SQLite, scheduler and Session cases need disposition. Real Windows execution and a native Windows shell remain outside the verified scope.
 - **AI:** OpenRouter chat image routing and the remaining changed provider tests are open. Published catalog differences are inventoried; the Go records have not been regenerated.
 
 Live credentials, alternate engines, hosted CI, and release gates were not run.
