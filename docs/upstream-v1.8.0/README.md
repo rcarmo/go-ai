@@ -47,7 +47,8 @@ The [first runtime batch](first-runtime-batch.md) adds the upstream-to-Go crossw
 [Session identities](session-identities.md) records the verified request-ID, document-key, kind and recoverable-read cases. The full offline suite, vet and Staticcheck passed on `b5c188a8`. The receipt notes the remaining Go kind/filter constraints.
 
 ## Open release gaps
-- **Durable runtime:** schema-less Codemode truncation warnings must reach the model outside the guest value, stay bounded in call order, and survive replay. The new image behaviour, view lifetime, and filesystem flush contracts also need native verification.
+- **Durable Codemode:** [Nested truncation and replay](codemode-truncation.md) passes focused Go and pinned source checks. The full-suite rerun is pending.
+- **Durable runtime:** the new image behaviour, view lifetime, and filesystem flush contracts still need native verification.
 - **AI:** OpenRouter chat image routing and the remaining changed provider tests are open. Published catalog differences are inventoried; the Go records have not been regenerated.
 
 Live credentials, alternate engines, hosted CI, and release gates were not run.
