@@ -33,20 +33,12 @@ func NativeImageProcessor(ctx context.Context, bytes []byte, mime string, limits
 	if limits.MaxWidth <= 0 || limits.MaxHeight <= 0 || limits.MaxBase64 <= 0 {
 		return nil, nil
 	}
-	image, err := PrepareImage(ctx, bytes, mime, limits)
+	image, err := prepareImage(ctx, bytes, mime, limits, true)
 	if err != nil {
 		if ctx != nil && ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
 		return nil, nil
-	}
-	if image.OriginalWidth != 0 {
-		if orientation := imageOrientation(bytes); orientation >= 5 && orientation <= 8 {
-			image.OriginalWidth, image.OriginalHeight = image.OriginalHeight, image.OriginalWidth
-		}
-		if image.Width == image.OriginalWidth && image.Height == image.OriginalHeight {
-			image.OriginalWidth, image.OriginalHeight = 0, 0
-		}
 	}
 	return &image, nil
 }

@@ -3,14 +3,10 @@ package tools
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"errors"
 	_ "golang.org/x/image/bmp"
 	_ "golang.org/x/image/webp"
 	"image"
-	"image/jpeg"
-	"image/png"
-	"math"
 )
 
 // ImageLimits bounds dimensions and base64 characters (the upstream maxBase64
@@ -18,7 +14,8 @@ import (
 type ImageLimits struct {
 	MaxWidth, MaxHeight, MaxBase64 int
 	// JPEGQuality selects the first lossy encoding attempt (1..100).
-	// Zero selects 80. Later attempts use the pinned 85/70/55/40 ladder.
+	// Zero selects the pinned 80/70/55/40 ladder. An explicit override
+	// keeps the legacy Go fallback sequence.
 	JPEGQuality int
 }
 type PreparedImage struct {
@@ -29,7 +26,13 @@ type PreparedImage struct {
 	OriginalWidth, OriginalHeight int
 }
 
+// PrepareImage is the strict file-preparation entry point: its MIME must match
+// the decoded image. NativeImageProcessor is the provider-facing counterpart.
 func PrepareImage(ctx context.Context, data []byte, mimeType string, limits ImageLimits) (PreparedImage, error) {
+	return prepareImage(ctx, data, mimeType, limits, false)
+}
+
+func prepareImage(ctx context.Context, data []byte, mimeType string, limits ImageLimits, model bool) (PreparedImage, error) {
 	if ctx == nil {
 		return PreparedImage{}, errors.New("nil image context")
 	}
@@ -54,9 +57,6 @@ func PrepareImage(ctx context.Context, data []byte, mimeType string, limits Imag
 	if limits.JPEGQuality < 0 || limits.JPEGQuality > 100 {
 		return PreparedImage{}, errors.New("image JPEG quality outside 1..100")
 	}
-	if limits.JPEGQuality == 0 {
-		limits.JPEGQuality = 80
-	}
 	if animatedPNG(data) {
 		return PreparedImage{}, errors.New("animated PNG is not supported")
 	}
@@ -72,7 +72,7 @@ func PrepareImage(ctx context.Context, data []byte, mimeType string, limits Imag
 		return PreparedImage{}, e
 	}
 	actual := "image/" + format
-	if actual != mimeType {
+	if !model && actual != mimeType {
 		return PreparedImage{}, errors.New("image MIME mismatch")
 	}
 	orientation := imageOrientation(data)
@@ -80,70 +80,19 @@ func PrepareImage(ctx context.Context, data []byte, mimeType string, limits Imag
 	if e = ctx.Err(); e != nil {
 		return PreparedImage{}, e
 	}
-	width, height := upright.Bounds().Dx(), upright.Bounds().Dy()
-	result := PreparedImage{Width: width, Height: height, MimeType: actual}
-	if orientation == 1 && width <= limits.MaxWidth && height <= limits.MaxHeight && base64.StdEncoding.EncodedLen(len(data)) <= limits.MaxBase64 && (format == "png" || format == "jpeg" || format == "gif" || format == "webp") {
-		result.Data = append([]byte(nil), data...)
-		return result, nil
+	from := imageSize{upright.Bounds().Dx(), upright.Bounds().Dy()}
+	if actual == mimeType && mayReturnImageAsIs(data, mimeType, orientation, limits) && withinImageLimits(from, limits) {
+		return PreparedImage{Data: append([]byte(nil), data...), Width: from.width, Height: from.height, MimeType: actual}, nil
 	}
-	scale := math.Min(1, math.Min(float64(limits.MaxWidth)/float64(width), float64(limits.MaxHeight)/float64(height)))
-	w, h := max(1, int(math.Round(float64(width)*scale))), max(1, int(math.Round(float64(height)*scale)))
-	for {
-		if e := ctx.Err(); e != nil {
-			return PreparedImage{}, e
-		}
-		raster, err := resizeLanczos3(ctx, upright, w, h)
-		if err != nil {
-			return PreparedImage{}, err
-		}
-		var encoded bytes.Buffer
-		tryPNG := func() bool {
-			encoded.Reset()
-			if e := png.Encode(&encoded, raster); e != nil {
-				return false
-			}
-			if base64.StdEncoding.EncodedLen(encoded.Len()) > limits.MaxBase64 {
-				return false
-			}
-			result.MimeType = "image/png"
-			return true
-		}
-		tryJPEG := func() bool {
-			for _, quality := range imageJPEGQualities(limits.JPEGQuality) {
-				encoded.Reset()
-				if e := jpeg.Encode(&encoded, raster, &jpeg.Options{Quality: quality}); e != nil {
-					return false
-				}
-				if base64.StdEncoding.EncodedLen(encoded.Len()) <= limits.MaxBase64 {
-					result.MimeType = "image/jpeg"
-					return true
-				}
-			}
-			return false
-		}
-		accepted := false
-		if format == "jpeg" {
-			accepted = tryJPEG() || tryPNG()
-		} else {
-			accepted = tryPNG() || tryJPEG()
-		}
-		if accepted {
-			result.Data = append([]byte(nil), encoded.Bytes()...)
-			result.Width = w
-			result.Height = h
-			if result.MimeType != actual {
-				result.ConvertedFrom = actual
-			}
-			if w != config.Width || h != config.Height || orientation != 1 {
-				result.OriginalWidth = config.Width
-				result.OriginalHeight = config.Height
-			}
-			return result, nil
-		}
-		if w == 1 && h == 1 {
-			return PreparedImage{}, errors.New("image cannot fit base64 limit")
-		}
-		w = max(1, int(math.Floor(float64(w)*.75)))
-		h = max(1, int(math.Floor(float64(h)*.75)))
+	first := fittedImageSize(from, limits)
+	encoder := &nativeImageEncoder{upright: upright}
+	if err := encoder.shrink(ctx, first); err != nil {
+		return PreparedImage{}, err
 	}
+	result, err := encodeImageToFit(ctx, encoder, from, first, mimeType, limits)
+	if err == nil && !model && orientation != 1 {
+		// The older strict file API reports raw dimensions for orientation changes.
+		result.OriginalWidth, result.OriginalHeight = config.Width, config.Height
+	}
+	return result, err
 }
