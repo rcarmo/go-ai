@@ -50,8 +50,12 @@ The [first runtime batch](first-runtime-batch.md) adds the upstream-to-Go crossw
 
 [Truncation and replay](codemode-truncation.md) passed the full shuffled offline Go suite, vet and Staticcheck at `f2e40d4b`. The earlier deadline failures did not reproduce in a focused baseline/candidate comparison or on that full rerun.
 
+## Durable view and observer lifetime
+
+[Observer lifetime](view-observer-lifetime.md) records the conversation and document lifetime fix, absent-conversation diagnostic and last-detach race. The full offline suite, vet and Staticcheck passed on `8214d0c3`. The synchronous task-graph observer remains unmatched.
+
 ## Open release gaps
-- **Durable runtime:** the new image behaviour, view lifetime, and filesystem flush contracts still need native verification.
+- **Durable runtime:** the synchronous task-graph observer, new image behaviour and filesystem flush contracts still need native verification.
 - **AI:** OpenRouter chat image routing and the remaining changed provider tests are open. Published catalog differences are inventoried; the Go records have not been regenerated.
 
 Live credentials, alternate engines, hosted CI, and release gates were not run.
