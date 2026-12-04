@@ -185,6 +185,14 @@ func (o *sessionDocumentObservation) release() (sessionDocumentObserver, bool) {
 	}
 	return observer, true
 }
+
+// Detach removes this observer without ending it or retaining its first value.
+func (o *sessionDocumentObservation) Detach() {
+	if o != nil {
+		o.detach()
+	}
+}
+
 func (o *sessionDocumentObservation) detach() { _, _ = o.release() }
 
 func reportDocumentObserver(observer sessionDocumentObserver, ctx context.Context, err error) {

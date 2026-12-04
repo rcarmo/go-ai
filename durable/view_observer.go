@@ -16,13 +16,19 @@ type ViewObserver struct {
 // ViewObservation owns its attachment and the readonly initial revision.
 // Detach is idempotent and suppresses subsequent advances and end callbacks.
 type ViewObservation struct {
-	Value    ConversationView
+	Value ConversationView
+	*viewObserverGuard
+}
+
+// Both the subscription and the promoted Detach method retain this guard.
+// The attachment value belongs only to the returned ViewObservation.
+type viewObserverGuard struct {
 	mu       sync.Mutex
 	watch    *ConversationWatch
 	observer ViewObserver
 }
 
-func (o *ViewObservation) release() (*ConversationWatch, ViewObserver) {
+func (o *viewObserverGuard) release() (*ConversationWatch, ViewObserver) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	watch, observer := o.watch, o.observer
@@ -30,7 +36,7 @@ func (o *ViewObservation) release() (*ConversationWatch, ViewObserver) {
 	o.observer = ViewObserver{}
 	return watch, observer
 }
-func (o *ViewObservation) Detach() {
+func (o *viewObserverGuard) Detach() {
 	if o == nil {
 		return
 	}
@@ -38,7 +44,7 @@ func (o *ViewObservation) Detach() {
 		watch.sub.Stop()
 	}
 }
-func (o *ViewObservation) end(end WatchEnd) {
+func (o *viewObserverGuard) end(end WatchEnd) {
 	watch, observer := o.release()
 	if watch == nil {
 		return
@@ -56,7 +62,7 @@ func (o *ViewObservation) end(end WatchEnd) {
 		watch.sub.session.reportListener(context.Background(), err)
 	}
 }
-func (o *ViewObservation) advance(frame PublicationFrame) {
+func (o *viewObserverGuard) advance(frame PublicationFrame) {
 	o.mu.Lock()
 	watch, observer := o.watch, o.observer
 	o.mu.Unlock()
@@ -93,7 +99,7 @@ func (h *Harness) ObserveConversation(ctx context.Context, id ID, observer ViewO
 	if observer.Advance == nil || observer.End == nil {
 		return nil, reject("incomplete conversation observer")
 	}
-	observation := &ViewObservation{observer: observer}
+	observation := &ViewObservation{viewObserverGuard: &viewObserverGuard{observer: observer}}
 	conversation := &ConversationHandle{h: h, id: id}
 	if _, err := conversation.attachWatch(ctx, observation, window...); err != nil {
 		return nil, err

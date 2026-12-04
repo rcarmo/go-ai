@@ -143,7 +143,7 @@ func runHarnessDocumentObserverOwnerRetirement(t *testing.T, testRollback bool) 
 		}); !errors.Is(err, rollback) {
 			t.Fatalf("rollback control: %v", err)
 		}
-		if len(calls) != 0 || !h.session.documentPinned(observation.guard.id) {
+		if len(calls) != 0 || !h.session.documentPinned(observation.id) {
 			t.Fatal("rolled-back retirement delivered or released its pin")
 		}
 	}

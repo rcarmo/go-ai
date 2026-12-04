@@ -2,6 +2,7 @@ package durable
 
 import (
 	"context"
+	"fmt"
 	"sync"
 )
 
@@ -112,7 +113,7 @@ type ConversationWatch struct {
 	current            ConversationViewCopy
 	readonlyCurrent    ConversationView
 	readonlyHead       ConversationView
-	observer           *ViewObservation
+	observer           *viewObserverGuard
 	mount              *conversationViewMount
 	sub                *CommitSubscription
 	limits             Limits
@@ -136,6 +137,9 @@ func (c *ConversationHandle) attachWatch(ctx context.Context, observation *ViewO
 	}
 	var watch *ConversationWatch
 	_, sub, err := c.h.session.subscribeCommits(ctx, func(state Snapshot, p *CommitSubscription) error {
+		if _, exists := state.Conversations[c.id]; !exists {
+			return fmt.Errorf("Conversation %d does not exist", c.id)
+		}
 		value, err := buildConversationWindow(state, c.id, c.h.session.limits, bounds)
 		if err != nil {
 			return err
@@ -159,7 +163,7 @@ func (c *ConversationHandle) attachWatch(ctx context.Context, observation *ViewO
 		if observation != nil {
 			observation.watch = watch
 			observation.Value = frozen
-			watch.observer = observation
+			watch.observer = observation.viewObserverGuard
 		}
 		p.conversation = watch
 		return nil

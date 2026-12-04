@@ -81,7 +81,9 @@ func (h *Harness) ObserveDefinition(ctx context.Context, def *DocumentDefinition
 	}
 	observation, found, err := h.session.ObserveDefinition(ctx, def, owner, key, observer)
 	if err == nil && h.closing.Load() {
-		observation.Detach()
+		if observation != nil {
+			observation.Detach()
+		}
 		return nil, false, ErrClosed
 	}
 	return observation, found, err

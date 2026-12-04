@@ -26,13 +26,8 @@ type DocumentCall struct {
 // Detach is idempotent and suppresses subsequent advances and end callbacks.
 type DocumentObservation struct {
 	Value ReadonlyValue
-	guard *sessionDocumentObservation
-}
-
-func (o *DocumentObservation) Detach() {
-	if o != nil && o.guard != nil {
-		o.guard.detach()
-	}
+	// A bound Detach method keeps only the guard, never the first value.
+	*sessionDocumentObservation
 }
 
 // ObserveDefinition atomically attaches to an existing typed document address.
@@ -51,6 +46,6 @@ func (s *Session) ObserveDefinition(ctx context.Context, def *DocumentDefinition
 	if err != nil || !found {
 		return nil, found, err
 	}
-	observation.guard = guard
+	observation.sessionDocumentObservation = guard
 	return observation, true, nil
 }
