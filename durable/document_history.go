@@ -182,7 +182,7 @@ func (c *storeCore) FindDocument(ctx context.Context, address DocumentAddress, a
 	if err := requestValidation(validateDocumentPoint(at)); err != nil {
 		return Document{}, false, err
 	}
-	if !validKind(address.Kind) || (!address.Family && address.Key != "") {
+	if !validDocumentKind(address.Kind) || (!address.Family && address.Key != "") {
 		return Document{}, false, storageRequest("invalid document address")
 	}
 	for _, id := range ids(c.state.Documents) {
@@ -208,7 +208,7 @@ func (c *storeCore) ScanDocuments(ctx context.Context, q DocumentQuery, limit in
 	if err := validateDocumentPoint(q.At); err != nil {
 		return Page[Document]{}, err
 	}
-	if q.Kind != "" && !validKind(q.Kind) {
+	if q.Kind != "" && !validDocumentKind(q.Kind) {
 		return Page[Document]{}, storageRequest("invalid document kind")
 	}
 	if err := checkPage(c.limits, limit); err != nil {

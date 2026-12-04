@@ -6,6 +6,7 @@ import (
 	"errors"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 
@@ -348,7 +349,7 @@ func TestSessionSubmissionReadersPreserveWrapperAndFailureAuthority(t *testing.T
 				if method == "submission" {
 					return s.Submission(ctx, 2)
 				}
-				return s.SubmissionByRequest(ctx, 1, "")
+				return s.SubmissionByRequest(ctx, 1, "lookup")
 			}
 			actual, found, err := read(bg)
 			if err != nil || !found || actual.ID != 44 || !adapter.lineOwned || adapter.calls != 1 {
@@ -534,7 +535,7 @@ func TestV150SubmissionRequestPresenceReopenAndCheckpoint(t *testing.T) {
 	}
 }
 
-func TestV150SubmissionRequestPresenceSessionAndHarness(t *testing.T) {
+func TestV180SubmissionRequestPresenceSessionAndHarness(t *testing.T) {
 	store, err := newTestSQLite(t)
 	if err != nil {
 		t.Fatal(err)
@@ -544,27 +545,30 @@ func TestV150SubmissionRequestPresenceSessionAndHarness(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, err := c.Submit(bg, Input{Type: "write", Content: "one", RequestIDPresent: true})
+	if _, err := c.Submit(bg, Input{Type: "write", Content: "empty", RequestIDPresent: true}); err == nil || !strings.Contains(err.Error(), "Request ID") {
+		t.Fatalf("explicitly empty request ID: %v", err)
+	}
+	first, err := c.Submit(bg, Input{Type: "write", Content: "one", RequestID: "dedup", RequestIDPresent: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	duplicate, err := c.Submit(bg, Input{Type: "write", Content: "ignored", RequestIDPresent: true})
+	duplicate, err := c.Submit(bg, Input{Type: "write", Content: "ignored", RequestID: "dedup", RequestIDPresent: true})
 	if err != nil || duplicate.ID() != first.ID() {
-		t.Fatalf("empty key dedup: %v %v", duplicate, err)
+		t.Fatalf("request dedup: %v %v", duplicate, err)
 	}
 	absent, err := c.Submit(bg, Input{Type: "write", Content: "two"})
 	if err != nil || absent.ID() == first.ID() {
 		t.Fatalf("absent key deduped: %v %v", absent, err)
 	}
-	if _, err := c.Submit(bg, Input{Type: "input", Content: "cross type", RequestIDPresent: true}); err == nil {
-		t.Fatal("cross-type empty-key reuse accepted")
+	if _, err := c.Submit(bg, Input{Type: "input", Content: "cross type", RequestID: "dedup", RequestIDPresent: true}); err == nil {
+		t.Fatal("cross-type key reuse accepted")
 	}
 	status, err := first.Status(bg)
 	if err != nil || !status.RequestIDPresent {
 		t.Fatalf("status lost presence: %+v %v", status, err)
 	}
-	// The public transaction API also expresses explicit empty presence without
-	// requiring callers to manufacture a JSON decoder side effect.
+	// An admitted nonempty ID stays present through settlement. Legacy empty
+	// wire presence has a separate storage and checkpoint witness.
 	var id ID
 	_, err = h.Commit(bg, func(tx *Tx) (any, error) {
 		var err error
@@ -575,7 +579,7 @@ func TestV150SubmissionRequestPresenceSessionAndHarness(t *testing.T) {
 		if err := tx.createConversationRecord(Conversation{ID: conv}); err != nil {
 			return nil, err
 		}
-		createdSubmission, err := tx.CreateSubmission(SubmissionCreate{Conversation: conv, Type: "continue", Status: "placed", RequestIDPresent: true})
+		createdSubmission, err := tx.CreateSubmission(SubmissionCreate{Conversation: conv, Type: "continue", Status: "placed", RequestID: "settle", RequestIDPresent: true})
 		id = createdSubmission.ID
 		return nil, err
 	})
@@ -587,7 +591,7 @@ func TestV150SubmissionRequestPresenceSessionAndHarness(t *testing.T) {
 		if err != nil {
 			return nil, err
 		}
-		if !ok || !record.RequestIDPresent {
+		if !ok || !record.RequestIDPresent || record.RequestID != "settle" {
 			t.Fatalf("tx lost presence %+v", record)
 		}
 		return nil, tx.SettleSubmission(id, SubmissionSettlement{Status: "unanswered", Reason: ""})

@@ -912,7 +912,7 @@ func validateStateMode(candidate *Snapshot, l Limits, final bool, prior Snapshot
 		// SQLite, but cannot create one or introduce one via a frame checkpoint.
 		old := prior.Documents[v.ID]
 		metadataOnly := documentMetadataOnly(v) && documentMetadataOnly(old) && v.RetiredAt == old.RetiredAt && v.CreatedAt == old.CreatedAt && sameAddress(v, old)
-		if !validKind(v.Kind) || (!metadataOnly && (v.Version < 1 || v.Version > MaxID || v.Value == nil)) || v.CreatedAt == 0 || v.CreatedAt > s.Seq || v.RetiredAt > s.Seq || (v.Retired != (v.RetiredAt != 0)) || (v.RetiredAt != 0 && v.RetiredAt < v.CreatedAt) {
+		if !validDocumentKind(v.Kind) || (!metadataOnly && (v.Version < 1 || v.Version > MaxID || v.Value == nil)) || v.CreatedAt == 0 || v.CreatedAt > s.Seq || v.RetiredAt > s.Seq || (v.Retired != (v.RetiredAt != 0)) || (v.RetiredAt != 0 && v.RetiredAt < v.CreatedAt) {
 			return reject("invalid document")
 		}
 		if err := validDocumentPolicy(v); err != nil {

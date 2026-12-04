@@ -288,7 +288,7 @@ func TestMainPublicCommitObserverCanonicalTableRecords(t *testing.T) {
 		if err != nil {
 			return nil, err
 		}
-		createdSubmission, err := tx.CreateSubmission(SubmissionCreate{Conversation: conversation, Type: "write", Status: "queued", RequestIDPresent: true})
+		createdSubmission, err := tx.CreateSubmission(SubmissionCreate{Conversation: conversation, Type: "write", Status: "queued", RequestID: "observed", RequestIDPresent: true})
 		submission = createdSubmission.ID
 		return nil, err
 	})
@@ -310,7 +310,7 @@ func TestMainPublicCommitObserverCanonicalTableRecords(t *testing.T) {
 		}
 		byType[immutableViewMember(t, change, "type").String()] = immutableViewMember(t, change, "value").Copy()
 	}
-	expected := JSON{"conversation": JSON{"id": conversation}, "entry": JSON{"id": entry, "conversationId": conversation, "kind": "note", "data": JSON{"n": 1}}, "task": JSON{"id": task, "conversationId": conversation, "kind": "oracle.public.task", "version": 1, "input": nil, "background": false, "abortRequested": false, "state": JSON{"status": "pending", "checkpoint": JSON{"phase": "run"}}}, "submission": JSON{"id": submission, "conversationId": conversation, "type": "write", "status": "queued", "requestId": ""}}
+	expected := JSON{"conversation": JSON{"id": conversation}, "entry": JSON{"id": entry, "conversationId": conversation, "kind": "note", "data": JSON{"n": 1}}, "task": JSON{"id": task, "conversationId": conversation, "kind": "oracle.public.task", "version": 1, "input": nil, "background": false, "abortRequested": false, "state": JSON{"status": "pending", "checkpoint": JSON{"phase": "run"}}}, "submission": JSON{"id": submission, "conversationId": conversation, "type": "write", "status": "queued", "requestId": "observed"}}
 	// expected IDs are typed Go IDs; normalise only this fixture's JSON scalars.
 	owned, err := ownJSONValue(expected, s.limits)
 	if err != nil {

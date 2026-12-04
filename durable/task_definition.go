@@ -34,6 +34,9 @@ func validTaskKey(value string, limits Limits) bool {
 }
 
 func DefineTask(options TaskDefinitionOptions) (*TaskDefinition, error) {
+	if problem := indexedIdentityProblem("Task kind", options.Kind); problem != "" {
+		return nil, reject(problem)
+	}
 	if !validTaskKey(options.Kind, DefaultLimits()) || options.Version == 0 || options.Version > MaxID || options.Initial == nil || options.Abort == nil || len(options.Phases) == 0 || len(options.Phases) > DefaultLimits().MaxMembers {
 		return nil, reject("invalid task definition")
 	}

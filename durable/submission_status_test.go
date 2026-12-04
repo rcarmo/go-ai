@@ -138,7 +138,7 @@ func TestSubmissionAbortOwnsOnlyItsCanonicalRecordAndInboxItem(t *testing.T) {
 				trace := goai.TelemetryCarrier{"probe": "kept"}
 				_, err := h.Commit(bg, func(tx *Tx) (any, error) {
 					var err error
-					target, err = tx.CreateSubmission(SubmissionCreate{Conversation: c.ID(), Type: kind, Status: "queued", RequestIDPresent: true, Trace: &trace})
+					target, err = tx.CreateSubmission(SubmissionCreate{Conversation: c.ID(), Type: kind, Status: "queued", RequestID: "target", RequestIDPresent: true, Trace: &trace})
 					if err != nil {
 						return nil, err
 					}
@@ -179,7 +179,7 @@ func TestSubmissionAbortOwnsOnlyItsCanonicalRecordAndInboxItem(t *testing.T) {
 					switch immutableViewMember(t, change, "type").String() {
 					case "submission":
 						submissions++
-						want := JSON{"id": float64(target.ID), "conversationId": float64(c.ID()), "type": kind, "status": "unanswered", "reason": "aborted", "requestId": "", "trace": JSON{"probe": "kept"}}
+						want := JSON{"id": float64(target.ID), "conversationId": float64(c.ID()), "type": kind, "status": "unanswered", "reason": "aborted", "requestId": "target", "trace": JSON{"probe": "kept"}}
 						if !equalJSONValue(value.Copy(), want) {
 							t.Fatal("exact canonical aborted record", value.Copy(), want)
 						}

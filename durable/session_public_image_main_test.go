@@ -67,7 +67,7 @@ func TestMainSessionPublicRecordScansUsePublishedImage(t *testing.T) {
 		batch := Batch{Writes: []Write{
 			{Op: "create-conversation", Conversation: &Conversation{ID: ids[0]}},
 			{Op: "put-task", Task: &task},
-			{Op: "put-submission", Submission: &Submission{ID: ids[2], Conversation: ids[0], RequestIDPresent: true, Type: "write", Status: "failed", Value: JSON{"errorCode": "host", "detail": JSON{"x": 1}}}},
+			{Op: "put-submission", Submission: &Submission{ID: ids[2], Conversation: ids[0], RequestID: "lookup", RequestIDPresent: true, Type: "write", Status: "failed", Value: JSON{"errorCode": "host", "detail": JSON{"x": 1}}}},
 		}}
 		if _, err := s.core.apply(bg, batch, true); err != nil {
 			t.Fatal(err)
@@ -104,7 +104,7 @@ func TestMainSessionPublicRecordScansUsePublishedImage(t *testing.T) {
 			if err != nil || found != published {
 				t.Fatal("submission publication", sub, found, err)
 			}
-			byRequest, found, err := s.SubmissionByRequest(bg, ids[0], "")
+			byRequest, found, err := s.SubmissionByRequest(bg, ids[0], "lookup")
 			if err != nil || found != published {
 				t.Fatal("request publication", byRequest, found, err)
 			}
@@ -272,8 +272,8 @@ func TestSessionPrimaryRecordReadsUseExactKeys(t *testing.T) {
 		{"conversation-disjoint-entry", entryKey(2), false},
 		{"visible-disjoint-append", appendKey(1), false},
 		{"submission", submissionKey(3), true},
-		{"submission-disjoint-request", requestKey(1, ""), false},
-		{"request", requestKey(1, ""), true},
+		{"submission-disjoint-request", requestKey(1, "lookup"), false},
+		{"request", requestKey(1, "lookup"), true},
 		{"request-disjoint-record", submissionKey(3), false},
 		{"request-disjoint-conversation", conversationKey(1), false},
 	} {
@@ -297,7 +297,7 @@ func TestSessionPrimaryRecordReadsUseExactKeys(t *testing.T) {
 				if submission != 3 {
 					return nil, errors.New("unexpected submission ID")
 				}
-				return nil, tx.putSubmissionRecord(Submission{ID: submission, Conversation: 1, RequestIDPresent: true, Type: "write", Status: "pending", Value: JSON{}})
+				return nil, tx.putSubmissionRecord(Submission{ID: submission, Conversation: 1, RequestID: "lookup", RequestIDPresent: true, Type: "write", Status: "pending", Value: JSON{}})
 			}); err != nil {
 				t.Fatal(err)
 			}
@@ -323,7 +323,7 @@ func TestSessionPrimaryRecordReadsUseExactKeys(t *testing.T) {
 					var found bool
 					var err error
 					if strings.HasPrefix(tc.name, "request") {
-						record, found, err = s.SubmissionByRequest(ctx, 1, "")
+						record, found, err = s.SubmissionByRequest(ctx, 1, "lookup")
 					} else {
 						record, found, err = s.Submission(ctx, 3)
 					}

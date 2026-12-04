@@ -392,6 +392,9 @@ func (s *Session) SubmissionByRequest(ctx context.Context, conversation ID, requ
 	if err = checkReadIDs(conversation); err != nil {
 		return
 	}
+	if problem := indexedIdentityProblem("Request ID", request); problem != "" {
+		return SubmissionRecord{}, false, storageRequest(problem)
+	}
 	if err = s.touch(ctx, requestKey(conversation, request)); err != nil {
 		return
 	}
@@ -430,6 +433,9 @@ func (t *Tx) Submission(id ID) (SubmissionRecord, bool, error) {
 	return record, found, err
 }
 func (t *Tx) SubmissionByRequest(conversation ID, request string) (SubmissionRecord, bool, error) {
+	if problem := indexedIdentityProblem("Request ID", request); problem != "" {
+		return SubmissionRecord{}, false, storageRequest(problem)
+	}
 	if err := t.enterTableRead("submissionByRequest", requestKey(conversation, request)); err != nil {
 		return SubmissionRecord{}, false, err
 	}

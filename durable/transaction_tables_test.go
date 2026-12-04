@@ -488,7 +488,7 @@ func TestTxSubmissionLookupFencesAfterTableWrite(t *testing.T) {
 func TestTxSubmissionByRequestCommittedLookupAndFence(t *testing.T) {
 	s := taskConformanceStoreV150(t)
 	id := mint(t, s)
-	submissionCommit(t, s, SubmissionRecord{ID: id, Conversation: 1, Type: "continue", Status: "placed", RequestIDPresent: true})
+	submissionCommit(t, s, SubmissionRecord{ID: id, Conversation: 1, Type: "continue", Status: "placed", RequestID: "lookup", RequestIDPresent: true})
 	session, err := OpenSession(s)
 	if err != nil {
 		t.Fatal(err)
@@ -496,11 +496,11 @@ func TestTxSubmissionByRequestCommittedLookupAndFence(t *testing.T) {
 	defer session.Close(bg)
 	_, err = session.Commit(bg, func(tx *Tx) (any, error) {
 		reader := tx
-		actual, found, err := reader.SubmissionByRequest(1, "")
+		actual, found, err := reader.SubmissionByRequest(1, "lookup")
 		if err != nil || !found || actual.ID != id || !actual.RequestIDPresent {
 			t.Fatal(actual, found, err)
 		}
-		if _, found, err := reader.SubmissionByRequest(99, ""); err != nil || found {
+		if _, found, err := reader.SubmissionByRequest(99, "lookup"); err != nil || found {
 			t.Fatal(found, err)
 		}
 		fresh, err := tx.mintID()
@@ -510,7 +510,7 @@ func TestTxSubmissionByRequestCommittedLookupAndFence(t *testing.T) {
 		if err = tx.appendEntryRecord(Entry{ID: fresh, Conversation: 1, Kind: "note"}); err != nil {
 			return nil, err
 		}
-		_, _, err = reader.SubmissionByRequest(1, "")
+		_, _, err = reader.SubmissionByRequest(1, "lookup")
 		var fenced *ReadAfterWrite
 		if !errors.As(err, &fenced) || fenced.Method != "submissionByRequest" {
 			t.Fatal(err)
@@ -831,7 +831,7 @@ func TestTxSubmissionCreateReturnsRecordSurface(t *testing.T) {
 	var created SubmissionRecord
 	_, err = session.Commit(bg, func(tx *Tx) (any, error) {
 		var err error
-		created, err = tx.CreateSubmission(SubmissionCreate{Conversation: 1, Type: "input", Status: "unanswered", Reason: "", RequestIDPresent: true, Detail: &TaskValue{Present: true, Value: detail}, Trace: &trace})
+		created, err = tx.CreateSubmission(SubmissionCreate{Conversation: 1, Type: "input", Status: "unanswered", Reason: "", RequestID: "create", RequestIDPresent: true, Detail: &TaskValue{Present: true, Value: detail}, Trace: &trace})
 		if err != nil {
 			return nil, err
 		}
@@ -842,7 +842,7 @@ func TestTxSubmissionCreateReturnsRecordSurface(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := SubmissionRecord{ID: created.ID, Conversation: 1, Type: "input", Status: "unanswered", Reason: "", RequestIDPresent: true, Detail: &TaskValue{Present: true, Value: JSON{"nested": []any{"owned"}}}, Trace: &goai.TelemetryCarrier{"traceparent": "owned"}}
+	want := SubmissionRecord{ID: created.ID, Conversation: 1, Type: "input", Status: "unanswered", Reason: "", RequestID: "create", RequestIDPresent: true, Detail: &TaskValue{Present: true, Value: JSON{"nested": []any{"owned"}}}, Trace: &goai.TelemetryCarrier{"traceparent": "owned"}}
 	if created.ID == 0 {
 		t.Fatal("missing created identity")
 	}
@@ -996,7 +996,7 @@ func TestTxSubmissionReadersUseInstalledWrapperAuthority(t *testing.T) {
 	adapter := &submissionReadFaultStorage{Storage: s.store, session: s}
 	s.taskBookkeeping(func() { s.store = adapter })
 	_, err := s.Commit(bg, func(tx *Tx) (any, error) {
-		record, found, err := tx.SubmissionByRequest(1, "")
+		record, found, err := tx.SubmissionByRequest(1, "lookup")
 		if err != nil || !found || record.ID != 44 {
 			t.Fatal("transaction request read bypassed wrapper", record, found, err)
 		}

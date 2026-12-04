@@ -30,7 +30,13 @@ type CheckpointInfo struct{ DeltasSinceBase uint64 }
 type DocumentDefinition struct{ options DefinitionOptions }
 
 func DefineDocument(options DefinitionOptions) (*DocumentDefinition, error) {
-	if !validKind(options.Kind) || options.Version == 0 || options.Version > MaxID || options.Initial == nil || options.CheckpointWhen == nil {
+	if !validDocumentKind(options.Kind) {
+		if problem := indexedIdentityProblem("Document kind", options.Kind); problem != "" {
+			return nil, reject(problem)
+		}
+		return nil, reject("invalid Document kind")
+	}
+	if options.Version == 0 || options.Version > MaxID || options.Initial == nil || options.CheckpointWhen == nil {
 		return nil, reject("invalid document definition")
 	}
 	if options.Scope != "session" && options.Scope != "conversation" && options.Scope != "task" {
@@ -55,7 +61,10 @@ func definitionAddress(def *DocumentDefinition, owner ID, key *string) (Document
 	}
 	address := DocumentAddress{Scope: o.Scope, Owner: owner, Kind: o.Kind, Family: o.Family}
 	if key != nil {
-		address.Key = *key
+		address.Key = documentIdentityKey(*key)
+		if problem := indexedIdentityProblem("Document key", address.Key); problem != "" {
+			return DocumentAddress{}, reject(problem)
+		}
 	}
 	return address, nil
 }
@@ -205,7 +214,7 @@ func (s *Session) UnloadDocuments(ctx context.Context) error {
 func (s *Session) watchDefinitionValue(ctx context.Context, def *DocumentDefinition, owner ID, key *string) (Document, JSON, bool, error) {
 	address, e := definitionAddress(def, owner, key)
 	if e != nil {
-		return Document{}, nil, false, e
+		return Document{}, nil, false, requestValidation(e)
 	}
 	return s.loadCurrentDefinition(ctx, def, address)
 }
@@ -296,7 +305,7 @@ func (s *Session) loadCurrentDefinition(ctx context.Context, def *DocumentDefini
 func (s *Session) touchDefinition(ctx context.Context, def *DocumentDefinition, owner ID, key *string, at ID, historical bool) error {
 	address, err := definitionAddress(def, owner, key)
 	if err != nil {
-		return err
+		return requestValidation(err)
 	}
 	if !historical {
 		return s.touch(ctx, documentKey(address))
@@ -670,7 +679,7 @@ func (s *Session) cachedDefinitionSnapshot(ctx context.Context, def *DocumentDef
 	}
 	address, err := definitionAddress(def, owner, key)
 	if err != nil {
-		return nil, false, false, err
+		return nil, false, false, requestValidation(err)
 	}
 	for _, held := range s.heldDocuments {
 		if documentAddress(held.record) == address && held.record.Version == def.options.Version && held.readonly != nil {

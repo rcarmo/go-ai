@@ -38,7 +38,7 @@ func TestDocumentDefinitionFamilySeedScopeAndSealedOwnership(t *testing.T) {
 			retained = JSON{"seed": seed, "nested": JSON{"value": "owned"}}
 			return retained, nil
 		}})
-		key := ""
+		key := "member"
 		seed := JSON{"input": "first"}
 		var escaped *DocumentHandle
 		var id ID

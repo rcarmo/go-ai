@@ -17,8 +17,8 @@ type Input struct {
 	// its model contribution. ID/placement are assigned at admission.
 	Entry     *Entry
 	RequestID string
-	// RequestIDPresent supplies an explicitly empty deduplication key. Nonempty
-	// RequestID implies presence, preserving existing callers.
+	// RequestIDPresent distinguishes an explicitly supplied ID from omission.
+	// Nonempty RequestID implies presence; a supplied empty ID is invalid.
 	RequestIDPresent bool
 	// Type accepts "input", "write" and "continue". Empty, "follow-up" and
 	// "steer" remain accepted as legacy input spellings.
@@ -252,6 +252,11 @@ func (c *ConversationHandle) prepareSubmissionInput(input Input) (Input, error) 
 	}
 	if input.Type != "follow-up" && input.Type != "steer" && input.Type != "write" && input.Type != "continue" {
 		return input, ErrUnsupported
+	}
+	if input.RequestIDPresent || input.RequestID != "" {
+		if problem := indexedIdentityProblem("Request ID", input.RequestID); problem != "" {
+			return input, reject(problem)
+		}
 	}
 	if len(input.RequestID) > h.session.limits.MaxRequestIDBytes {
 		return input, reject("request ID limit")
