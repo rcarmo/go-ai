@@ -46,8 +46,11 @@ The [first runtime batch](first-runtime-batch.md) adds the upstream-to-Go crossw
 
 [Session identities](session-identities.md) records the verified request-ID, document-key, kind and recoverable-read cases. The full offline suite, vet and Staticcheck passed on `b5c188a8`. The receipt notes the remaining Go kind/filter constraints.
 
+## Durable Codemode nested output warnings
+
+[Truncation and replay](codemode-truncation.md) passed the full shuffled offline Go suite, vet and Staticcheck at `f2e40d4b`. The earlier deadline failures did not reproduce in a focused baseline/candidate comparison or on that full rerun.
+
 ## Open release gaps
-- **Durable Codemode:** [Nested truncation and replay](codemode-truncation.md) passes focused Go and pinned source checks. The full-suite rerun is pending.
 - **Durable runtime:** the new image behaviour, view lifetime, and filesystem flush contracts still need native verification.
 - **AI:** OpenRouter chat image routing and the remaining changed provider tests are open. Published catalog differences are inventoried; the Go records have not been regenerated.
 
