@@ -8,11 +8,11 @@ The tests and implementations in `harness-observers.test.ts`, `harness-view.test
 
 | Pinned `harness-observers.test.ts` | Native witness |
 | --- | --- |
-| 295–344: release the first value and attach context while retaining only detach | `TestV180ObserversDoNotKeepFirstRevisionOrAttachContext` updates a real conversation and document, then uses weak references to the retired readonly nodes and independent attachment contexts. Conversation and document arms are covered; the synchronous task-graph arm remains unmatched. |
+| 295–344: release the first value and attach context while retaining only detach | `TestV180ObserversDoNotKeepFirstRevisionOrAttachContext` updates a real conversation and document, then uses weak references to the retired readonly nodes and independent attachment contexts. Conversation and document arms are covered; the synchronous task-graph arm was covered in the [follow-up packet](task-graph-observer.md). |
 | 356–368: missing conversation, SQLite arm | `TestV180AbsentConversationDoesNotMountOrFailSession` checks the exact error, no registered mount/subscription and a usable Session. |
 | 371–412: last detach while a new observer waits, then both thinking levels are high | `TestV180PendingObserverHydratesAfterLastMountDetaches` holds an actual SQLite publication, waits for the new attachment to reach the barrier, detaches the old mount and checks a new mount plus the next entry revision. Go reads an adopted snapshot after the barrier; this covers the observable race outcome, not the original's separate entry-row scan timing. |
 
-Go's `WatchTaskGraph` is asynchronous and its context governs the watch lifetime. It does not cover the synchronous task-graph observer or its attachment-only context. The source's memory and Chord Store backend arms are outside this SQLite packet.
+Go's `WatchTaskGraph` is asynchronous and its context governs the watch lifetime. It does not stand in for the synchronous task-graph observer or its attachment-only context. The source's memory and Chord Store backend arms are outside this SQLite packet.
 
 ## Verification
 
