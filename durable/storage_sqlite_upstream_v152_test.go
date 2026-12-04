@@ -182,8 +182,8 @@ func TestSourceV152SQLiteMigratesVersionOneOnlyForWriter(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer writer.Close(bg)
-	if v := version(writer); v != 2 {
-		t.Fatalf("writable open left version %d; want 2", v)
+	if v := version(writer); v != 3 {
+		t.Fatalf("writable open left version %d; want 3", v)
 	}
 	task, found, err := writer.Task(bg, 2)
 	if err != nil || !found || task.State.Status != "running" {
@@ -484,12 +484,12 @@ func copySQLiteV152Fixture(t *testing.T, name string) string {
 // storage opener, rather than applying any older migrations.
 func TestSourceV152SQLiteRejectsNewerSchema(t *testing.T) {
 	path := copySQLiteV152Fixture(t, "viewer.sqlite")
-	writeSQLiteMigrationFixture(t, path, "UPDATE durable_schema SET version=3 WHERE singleton=1")
+	writeSQLiteMigrationFixture(t, path, "UPDATE durable_schema SET version=4 WHERE singleton=1")
 	store, err := OpenSQLite(path, SQLiteOptions{})
 	if store != nil {
 		_ = store.Close(bg)
 	}
-	if store != nil || err == nil || err.Error() != "SQLite schema version 3 is newer than supported version 2" {
+	if store != nil || err == nil || err.Error() != "SQLite schema version 4 is newer than supported version 3" {
 		t.Fatalf("future schema: storage %p, error %v", store, err)
 	}
 }
@@ -530,7 +530,7 @@ func TestSourceV152SQLiteMigrationFailureCanRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer writer.Close(bg)
-	if err := writer.db.QueryRowContext(bg, "SELECT version FROM durable_schema WHERE singleton=1").Scan(&version); err != nil || version != 2 {
+	if err := writer.db.QueryRowContext(bg, "SELECT version FROM durable_schema WHERE singleton=1").Scan(&version); err != nil || version != 3 {
 		t.Fatal(version, err)
 	}
 	task, found, err := writer.Task(bg, 2)
@@ -556,7 +556,7 @@ func TestSourceV152SQLiteMigratesVersionZeroWithPrefix(t *testing.T) {
 	}
 	defer writer.Close(bg)
 	var version int
-	if err := writer.db.QueryRowContext(bg, "SELECT version FROM unit_durable_schema WHERE singleton=1").Scan(&version); err != nil || version != 2 {
+	if err := writer.db.QueryRowContext(bg, "SELECT version FROM unit_durable_schema WHERE singleton=1").Scan(&version); err != nil || version != 3 {
 		t.Fatal(version, err)
 	}
 	var id string
@@ -814,7 +814,7 @@ func TestSourceV152FreshSQLiteUsesOriginalTables(t *testing.T) {
 			}
 			defer store.Close(bg)
 			var version int
-			if err := store.db.QueryRowContext(bg, "SELECT version FROM "+store.upstreamTable("durable_schema")+" WHERE singleton=1").Scan(&version); err != nil || version != 2 {
+			if err := store.db.QueryRowContext(bg, "SELECT version FROM "+store.upstreamTable("durable_schema")+" WHERE singleton=1").Scan(&version); err != nil || version != 3 {
 				t.Fatal(version, err)
 			}
 			var nativeTables int

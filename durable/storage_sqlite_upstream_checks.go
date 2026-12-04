@@ -135,7 +135,7 @@ func (s *SQLiteStorage) checkUpstreamWriteBasis(base Snapshot, b sqliteWriteBasi
 		key         string
 	}
 	addressCols := func(a DocumentAddress) columns {
-		return columns{upstreamIndexedString(a.Kind), a.Scope, a.Owner, a.Family, upstreamIndexedString(a.Key)}
+		return columns{s.upstreamIndexedText(a.Kind), a.Scope, a.Owner, a.Family, s.upstreamIndexedText(a.Key)}
 	}
 	current := make(map[columns]ID)
 	for id, d := range base.Documents {

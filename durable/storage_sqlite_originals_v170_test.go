@@ -245,7 +245,7 @@ func createV170SQLiteVersionOne(t *testing.T, path string) {
 	if _, err := raw.Exec(`INSERT INTO record_ids(id,record_type) VALUES(5,'task')`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := raw.Exec(`INSERT INTO tasks(id,conversation_id,kind,status,abort_requested,background,record) VALUES(5,1,'retained.task','waiting',0,0,?)`, task); err != nil {
+	if _, err := raw.Exec(`INSERT INTO tasks(id,conversation_id,kind,status,abort_requested,background,record) VALUES(5,1,'"retained.task"','waiting',0,0,?)`, task); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := raw.Exec(`UPDATE durable_metadata SET next_id='6'`); err != nil {

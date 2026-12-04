@@ -338,7 +338,7 @@ func (s *SQLiteStorage) storeUpstreamSeries(frames []storageFrame, preflight boo
 		if next.HighWater != frame.high {
 			return ErrCorrupt
 		}
-		if err := patch.collect(base, next, record.Writes, s.limits); err != nil {
+		if err := patch.collect(base, next, record.Writes, s.limits, s.upstreamIndexedText); err != nil {
 			return err
 		}
 		base = next
@@ -381,7 +381,14 @@ func upstreamJSON(value any) (string, error) {
 	return strings.TrimSuffix(b.String(), "\n"), nil
 }
 
-// Indexed string columns are JSON-encoded, unlike the TEXT columns holding
+func (s *SQLiteStorage) upstreamIndexedText(value string) string {
+	if s.upstreamSchema {
+		return value
+	}
+	return upstreamIndexedString(value)
+}
+
+// Historical native mirror indexes are JSON-encoded, unlike columns holding
 // status/scope. Preserve literal Unicode line/paragraph separators as JS does.
 func upstreamIndexedString(value string) string {
 	encoded, _ := upstreamJSON(value) // strings cannot fail JSON encoding
@@ -456,7 +463,7 @@ func (p *upstreamWritePatch) revision(id ID, seq uint64, kind string, version ui
 	return nil
 }
 
-func (p *upstreamWritePatch) collect(before, after Snapshot, writes []Write, l Limits) error {
+func (p *upstreamWritePatch) collect(before, after Snapshot, writes []Write, l Limits, indexedText func(string) string) error {
 	documents, bases := map[ID]bool{}, map[ID]bool{}
 	completed := map[ID]bool{}
 	for _, w := range writes {
@@ -505,7 +512,7 @@ func (p *upstreamWritePatch) collect(before, after Snapshot, writes []Write, l L
 				return err
 			}
 			raw := string(encoded)
-			p.upsert("tasks", id, r.Conversation, upstreamIndexedString(r.Kind), r.State.Status, r.AbortRequested, r.Background, raw)
+			p.upsert("tasks", id, r.Conversation, indexedText(r.Kind), r.State.Status, r.AbortRequested, r.Background, raw)
 		case "put-submission":
 			id, kind = w.Submission.ID, "submission"
 			if completed[id] {
@@ -521,7 +528,7 @@ func (p *upstreamWritePatch) collect(before, after Snapshot, writes []Write, l L
 			}
 			var request any
 			if r.RequestIDPresent || r.RequestID != "" {
-				request = upstreamIndexedString(r.RequestID)
+				request = indexedText(r.RequestID)
 			}
 			p.upsert("submissions", id, r.Conversation, request, r.Status, raw)
 		case "put-document", "copy-document":
@@ -554,7 +561,7 @@ func (p *upstreamWritePatch) collect(before, after Snapshot, writes []Write, l L
 			if err != nil {
 				return err
 			}
-			p.upsert("documents", id, upstreamIndexedString(doc.Kind), documentFamily(doc), upstreamIndexedString(doc.Key), doc.Scope, doc.Owner, doc.CreatedAt, sqliteOptionalSeq(doc.RetiredAt), raw)
+			p.upsert("documents", id, indexedText(doc.Kind), documentFamily(doc), indexedText(doc.Key), doc.Scope, doc.Owner, doc.CreatedAt, sqliteOptionalSeq(doc.RetiredAt), raw)
 		}
 		if documentHistory(doc) != "rewindable" {
 			if doc.Retired || bases[id] {

@@ -74,7 +74,7 @@ func (s *SQLiteStorage) hasUpstreamSQLiteSchema() (bool, error) {
 	return found != 0, err
 }
 
-// readUpstreamSQLitePrefix projects source schema v1/v2 into the public read
+// readUpstreamSQLitePrefix projects source schema v1 through v3 into the public read
 // image. The caller holds one SQLite read transaction. This neither initializes
 // nor upgrades foreign databases, even when a known migration is pending.
 func (s *SQLiteStorage) readUpstreamSQLitePrefix() error {

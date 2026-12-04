@@ -478,7 +478,7 @@ func (s *SQLiteStorage) syncNativeCompatibilityPatch(frames []storageFrame, chec
 		if err != nil {
 			return err
 		}
-		if err := patch.collect(base, next, record.Writes, s.limits); err != nil {
+		if err := patch.collect(base, next, record.Writes, s.limits, s.upstreamIndexedText); err != nil {
 			return err
 		}
 		base = next
