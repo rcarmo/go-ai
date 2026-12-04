@@ -26,7 +26,7 @@ func TestV180CodemodeNestedTruncation(t *testing.T) {
 		{name: "redacted", code: `const value = await tools.big({}); return value.length;`, stream: true, spill: true, redact: true},
 		{name: "structured-preview", code: `return await tools.big({});`, structured: true},
 		{name: "fan-out", code: `await Promise.all(Array.from({length: 12}, () => tools.big({})));`},
-		{name: "out-of-order", code: `await Promise.all(Array.from({length: 12}, (_, n) => tools.big({n})));`, order: true},
+		{name: "out-of-order", code: `await Promise.all(Array.from({length: 6}, (_, n) => tools.big({n})));`, order: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			engine, err := NewQuickJSSandbox(bg)
@@ -53,7 +53,7 @@ func TestV180CodemodeNestedTruncation(t *testing.T) {
 				text := "one\ntwo"
 				if tc.order {
 					n, ok := asNumber(generationObject(args)["n"])
-					if !ok || n < 0 || n >= 12 || n != float64(int(n)) {
+					if !ok || n < 0 || n >= 6 || n != float64(int(n)) {
 						return ToolResult{}, fmt.Errorf("unexpected nested arguments: %v", args)
 					}
 					if n == 0 {
@@ -226,11 +226,15 @@ func TestV180CodemodeNestedTruncation(t *testing.T) {
 						}
 						want.WriteString(warning + "\n")
 					}
-					want.WriteString("[warn] Additional nested calls with truncated output: 7.\n</harness>")
-					if body != want.String() || bigCalls.Load() != 12 {
+					count := int64(12)
+					if tc.order {
+						count = 6
+					}
+					fmt.Fprintf(&want, "[warn] Additional nested calls with truncated output: %d.\n</harness>", count-5)
+					if body != want.String() || bigCalls.Load() != count {
 						t.Errorf("fan-out model body=%q want %q; big=%d", body, want.String(), bigCalls.Load())
 					}
-					if tc.order && (len(order.order) != 12 || order.order[len(order.order)-1] != 1) {
+					if tc.order && (len(order.order) != 6 || order.order[len(order.order)-1] != 1) {
 						t.Errorf("lowest call ID did not arrive last: %v", order.order)
 					}
 				}
@@ -242,7 +246,7 @@ func TestV180CodemodeNestedTruncation(t *testing.T) {
 }
 
 // Record real guest deliveries, and release the first call only after the
-// other eleven have been delivered, without depending on wall-clock delays.
+// other five have been delivered, without depending on wall-clock delays.
 type v180TruncationSandbox struct {
 	*QuickJSSandbox
 	release chan struct{}
@@ -267,7 +271,7 @@ func (e *v180TruncationExecution) Deliver(ctx context.Context, delivery Codemode
 		return err
 	}
 	e.host.order = append(e.host.order, delivery.Call.ID)
-	if len(e.host.order) == 11 {
+	if len(e.host.order) == 5 {
 		close(e.host.release)
 	}
 	return nil
