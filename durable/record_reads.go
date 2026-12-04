@@ -433,13 +433,13 @@ func (t *Tx) Submission(id ID) (SubmissionRecord, bool, error) {
 	return record, found, err
 }
 func (t *Tx) SubmissionByRequest(conversation ID, request string) (SubmissionRecord, bool, error) {
-	if problem := indexedIdentityProblem("Request ID", request); problem != "" {
-		return SubmissionRecord{}, false, storageRequest(problem)
-	}
 	if err := t.enterTableRead("submissionByRequest", requestKey(conversation, request)); err != nil {
 		return SubmissionRecord{}, false, err
 	}
 	defer t.leave()
+	if problem := indexedIdentityProblem("Request ID", request); problem != "" {
+		return SubmissionRecord{}, false, storageRequest(problem)
+	}
 	if t.session != nil && t.session.delegatedStorage {
 		return t.session.guardedStorage().SubmissionByRequest(t.ctx, conversation, request)
 	}

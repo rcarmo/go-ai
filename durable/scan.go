@@ -278,13 +278,13 @@ func (t *Tx) ScanEntries(q EntryQuery, limit int, cursor Cursor) (Page[Entry], e
 	return scanEntries(t.state, q, limit, cursor, t.limits)
 }
 func (t *Tx) ScanTasks(q TaskQuery, limit int, cursor Cursor) (Page[TaskRecord], error) {
-	if problem := indexedIdentityProblem("Task kind", q.Kind); problem != "" {
-		return Page[TaskRecord]{}, storageRequest(problem)
-	}
 	if e := t.enterTableRead("scanTasks", ALL_KEYS); e != nil {
 		return Page[TaskRecord]{}, e
 	}
 	defer t.leave()
+	if problem := indexedIdentityProblem("Task kind", q.Kind); problem != "" {
+		return Page[TaskRecord]{}, storageRequest(problem)
+	}
 	if e := checkPage(t.limits, limit); e != nil {
 		return Page[TaskRecord]{}, e
 	}

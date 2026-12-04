@@ -262,3 +262,42 @@ func TestV180SessionKeepsLegacyEmptyIdentityRecords(t *testing.T) {
 		t.Errorf("legacy document content: %+v found=%v err=%v", doc, found, err)
 	}
 }
+
+func TestV180SessionIdentityKeepsTransactionFences(t *testing.T) {
+	store, err := newTestSQLite(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close(bg)
+	seedRootConversation(t, store)
+	session, err := OpenSession(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close(bg)
+	var sealed *Tx
+	if _, err := session.Commit(bg, func(tx *Tx) (any, error) {
+		sealed = tx
+		if _, err := tx.CreateSubmission(SubmissionCreate{Conversation: 1, Type: "input", Status: "queued", RequestIDPresent: true}); err == nil || !strings.Contains(err.Error(), "Request ID") {
+			t.Errorf("invalid creation: %v", err)
+		}
+		_, _, err := tx.SubmissionByRequest(1, "")
+		var fence *ReadAfterWrite
+		if !errors.As(err, &fence) || fence.Method != "submissionByRequest" {
+			t.Errorf("lookup after attempted table write: %v", err)
+		}
+		_, err = tx.ScanTasks(TaskQuery{Kind: "nul.\x00"}, 10, nil)
+		if !errors.As(err, &fence) || fence.Method != "scanTasks" {
+			t.Errorf("scan after attempted table write: %v", err)
+		}
+		return nil, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := sealed.SubmissionByRequest(1, ""); !errors.Is(err, ErrSealed) {
+		t.Errorf("lookup on sealed transaction: %v", err)
+	}
+	if _, err := sealed.ScanTasks(TaskQuery{Kind: "nul.\x00"}, 10, nil); !errors.Is(err, ErrSealed) {
+		t.Errorf("scan on sealed transaction: %v", err)
+	}
+}

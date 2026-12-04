@@ -13,12 +13,12 @@ func (t *Tx) CreateSubmission(create SubmissionCreate) (SubmissionRecord, error)
 		return SubmissionRecord{}, err
 	}
 	defer t.leave()
+	t.hasTableWrite = true
 	if create.RequestIDPresent || create.RequestID != "" {
 		if problem := indexedIdentityProblem("Request ID", create.RequestID); problem != "" {
 			return SubmissionRecord{}, reject(problem)
 		}
 	}
-	t.hasTableWrite = true
 	if err := t.touchKeys(conversationKey(create.Conversation)); err != nil {
 		return SubmissionRecord{}, err
 	}
