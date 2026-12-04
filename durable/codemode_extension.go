@@ -116,7 +116,7 @@ func NewCodemodeExtension(sandbox CodemodeSandbox, options ...CodemodeExtensionO
 		if err != nil {
 			return ToolResult{}, err
 		}
-		calls, err := api.runtime.codemodeCallDetails(ctx, "script")
+		calls, diagnostics, err := api.runtime.codemodeCallDetails(ctx, "script")
 		if err != nil {
 			return ToolResult{}, err
 		}
@@ -134,7 +134,7 @@ func NewCodemodeExtension(sandbox CodemodeSandbox, options ...CodemodeExtensionO
 		}
 		// Keep image bytes visible to model-facing hooks. Tool settlement chunks
 		// the final blocks after those hooks have fitted or replaced them.
-		return ToolResult{Blocks: blocks, IsError: result.Error != "", Details: JSON{"fullOutputPath": result.FullOutputPath, "calls": calls}}, nil
+		return ToolResult{Blocks: blocks, Diagnostics: diagnostics, IsError: result.Error != "", Details: JSON{"fullOutputPath": result.FullOutputPath, "calls": calls}}, nil
 	}}
 	section := PromptSection{Key: "codemode", Render: func(ctx context.Context, input PromptInput) (*string, error) {
 		enabled := false

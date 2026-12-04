@@ -25,7 +25,11 @@ func TestNestedTool120BlockDiagnosticAndArbitraryDetailsFidelity(t *testing.T) {
 			if e != nil {
 				return e
 			}
-			if result.IsError || len(result.Blocks) != 2 || result.Blocks[0].Text != "abcdefgh" || result.Blocks[1].Data != "aGVsbG8=" || len(result.Diagnostics) != 1 || !result.HasDetails {
+			wantDiagnostics := []ToolDiagnostic{
+				{Severity: "warn", Message: "warning", Code: "test"},
+				{Severity: "warn", Code: "truncated", Message: "Output truncated to its beginning: 0 lines, 4 bytes dropped"},
+			}
+			if result.IsError || len(result.Blocks) != 2 || result.Blocks[0].Text != "abcdefgh" || result.Blocks[1].Data != "aGVsbG8=" || !reflect.DeepEqual(result.Diagnostics, wantDiagnostics) || !result.HasDetails {
 				t.Fatal("result fidelity", result)
 			}
 			details, ok := result.DetailsValue.([]any)

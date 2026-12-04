@@ -60,6 +60,16 @@ func truncatedToolOutput(bytes, lines uint64, retain string) ToolDiagnostic {
 	}
 	return ToolDiagnostic{Severity: "warn", Code: "truncated", Message: fmt.Sprintf("Output truncated%s: %d lines, %d bytes dropped", kept, lines, bytes)}
 }
+
+// An optional notice must not turn a result that already filled its budget
+// into a refused nested receipt.
+func appendNestedTruncation(result *ToolResult, note ToolDiagnostic, l Limits) {
+	diagnostics := append(result.Diagnostics, note)
+	if validateToolDiagnostics(diagnostics, l) == nil {
+		result.Diagnostics = diagnostics
+	}
+}
+
 func renderToolDiagnostics(diagnostics []ToolDiagnostic) string {
 	var text strings.Builder
 	text.WriteString("<harness>\n")

@@ -9,19 +9,19 @@ import (
 )
 
 // Read the sealed journal and its nested results from the same owner-guarded
-// view. Details do not admit calls or change a saved start, delivery or result.
-func (r *TaskRuntime) codemodeCallDetails(ctx context.Context, key string) ([]any, error) {
+// view. Report only adopted deliveries, including ones replayed after reopen.
+func (r *TaskRuntime) codemodeCallDetails(ctx context.Context, key string) ([]any, []ToolDiagnostic, error) {
 	rows := []any{}
 	if err := r.check(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	l := r.harness.session.limits
+	var truncations []ToolDiagnostic
 	err := r.harness.session.readTasks(ctx, func(state Snapshot) error {
 		if err := r.check(); err != nil {
 			return err
 		}
-		var journalDoc JSON
-		settled := false
+		var journalDoc, runDoc JSON
 		nested := make(map[string]JSON)
 		for _, doc := range state.Documents {
 			if doc.Scope != "task" || doc.Owner != r.taskID || !doc.Family || doc.Retired {
@@ -30,7 +30,7 @@ func (r *TaskRuntime) codemodeCallDetails(ctx context.Context, key string) ([]an
 			switch doc.Kind {
 			case codemodeRunKind:
 				if doc.Key == key {
-					settled = doc.Value["result"] != nil
+					runDoc = doc.Value
 				}
 			case codemodeJournalKind:
 				if doc.Key == key {
@@ -42,13 +42,15 @@ func (r *TaskRuntime) codemodeCallDetails(ctx context.Context, key string) ([]an
 				}
 			}
 		}
-		if !settled || journalDoc == nil {
+		if runDoc["result"] == nil || journalDoc == nil {
 			return nil
 		}
 		var journal codemodeJournalState
 		if err := fromObject(journalDoc, &journal, l); err != nil {
 			return err
 		}
+		structured := codemodeStructuredTools(generationObject(runDoc["start"]))
+		var truncated int
 		delivered := make(map[int]CodemodeDelivery, len(journal.Deliveries))
 		for _, delivery := range journal.Deliveries {
 			delivered[delivery.Call.ID] = delivery
@@ -58,6 +60,22 @@ func (r *TaskRuntime) codemodeCallDetails(ctx context.Context, key string) ([]an
 		budget := min(l.MaxDocumentBytes, l.MaxRecordBytes) / 4
 		for _, call := range journal.Issued {
 			if call.Global {
+				continue
+			}
+			delivery, adopted := delivered[call.ID]
+			var result JSON
+			if adopted {
+				result = nested[fmt.Sprintf("%s.c%d", key, call.ID)]
+				if !structured[call.Name] {
+					if message, found := codemodeTruncationMessage(call.Name, result, len(truncations) < codemodeMaxTruncationExamples); found {
+						truncated++
+						if len(truncations) < codemodeMaxTruncationExamples {
+							truncations = append(truncations, codemodeTruncationWarning(message))
+						}
+					}
+				}
+			}
+			if budget <= 0 {
 				continue
 			}
 			args := "{}"
@@ -71,8 +89,7 @@ func (r *TaskRuntime) codemodeCallDetails(ctx context.Context, key string) ([]an
 				args = strings.TrimSuffix(buf.String(), "\n")
 			}
 			row := JSON{"id": call.ID, "name": call.Name, "args": codemodeCallPreview(args, 200), "status": "cancelled"}
-			if delivery, ok := delivered[call.ID]; ok {
-				result := nested[fmt.Sprintf("%s.c%d", key, call.ID)]
+			if adopted {
 				row["status"] = "ok"
 				if delivery.Error != "" || result["isError"] == true {
 					row["status"] = "error"
@@ -90,14 +107,16 @@ func (r *TaskRuntime) codemodeCallDetails(ctx context.Context, key string) ([]an
 			}
 			raw, err := encodeBounded(row, l, budget)
 			if err != nil || len(raw)+1 > budget {
-				break
+				budget = 0 // diagnostic count is independent of the call preview budget
+				continue
 			}
 			rows = append(rows, row)
 			budget -= len(raw) + 1
 		}
+		truncations = fitCodemodeTruncationWarnings(truncations, truncated, l)
 		return r.check()
 	})
-	return rows, err
+	return rows, truncations, err
 }
 
 func codemodeCallPreview(text string, units int) string {

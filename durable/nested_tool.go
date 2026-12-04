@@ -437,8 +437,15 @@ func runNestedTool(ctx context.Context, record TaskRecord, r *TaskRuntime) error
 		err = sealErr
 	}
 	api.mu.Lock()
+	var retainedTruncation *ToolDiagnostic
+	retainedOutput := api.checkpoint.Output
 	if result.Content == "" && len(result.Blocks) == 0 {
-		result.Content = api.checkpoint.Output
+		result.Content = retainedOutput
+		if api.checkpoint.DroppedBytes > 0 {
+			limits := resolvedToolOutputLimits(input.Offer.OutputLimits)
+			note := truncatedToolOutput(api.checkpoint.DroppedBytes, api.checkpoint.DroppedLines, limits.Retain)
+			retainedTruncation = &note
+		}
 	}
 	if result.Details == nil && !result.HasDetails {
 		result.DetailsValue = api.checkpoint.Details
@@ -446,6 +453,7 @@ func runNestedTool(ctx context.Context, record TaskRecord, r *TaskRuntime) error
 	}
 	result.Diagnostics = append(append([]ToolDiagnostic{}, api.checkpoint.Diagnostics...), result.Diagnostics...)
 	api.mu.Unlock()
+	code := ""
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -456,17 +464,17 @@ func runNestedTool(ctx context.Context, record TaskRecord, r *TaskRuntime) error
 			result.Content = fmt.Sprintf("Tool %s threw", input.Name)
 		}
 		result.Diagnostics = append(result.Diagnostics, ToolDiagnostic{Severity: "error", Code: "tool_error", Message: fmt.Sprintf("Tool %s threw", input.Name)})
-		result, hookErr := runNestedAfterHooks(ctx, r, state, input, args, result)
-		if hookErr != nil {
-			return hookErr
-		}
-		return settleNestedTool(ctx, record, r, result, "tool_error", duration)
+		code = "tool_error"
 	}
 	result, err = runNestedAfterHooks(ctx, r, state, input, args, result)
 	if err != nil {
 		return err
 	}
-	return settleNestedTool(ctx, record, r, result, "", duration)
+	// Report retained-output truncation only if the hooks kept that output.
+	if retainedTruncation != nil && len(result.Blocks) == 0 && result.Content == retainedOutput {
+		appendNestedTruncation(&result, *retainedTruncation, l)
+	}
+	return settleNestedTool(ctx, record, r, result, code, duration)
 }
 func settleNestedTool(ctx context.Context, record TaskRecord, r *TaskRuntime, result ToolResult, code string, duration int64) error {
 	l := r.harness.session.limits
@@ -494,11 +502,16 @@ func settleNestedTool(ctx context.Context, record TaskRecord, r *TaskRuntime, re
 		}
 	}
 	limits := resolvedToolOutputLimits(input.Offer.OutputLimits)
+	original := detached.Content
 	if len(detached.Blocks) > 0 {
+		original = goai.ContentText(detached.Blocks, "\n")
 		detached.Blocks = boundToolBlocksJoined(detached.Blocks, limits, "\n")
 		detached.Content = goai.ContentText(detached.Blocks)
 	} else {
 		detached.Content = boundToolText(detached.Content, limits)
+	}
+	if bounded := detached.Content; len(bounded) < len(original) {
+		appendNestedTruncation(&detached, truncatedToolOutput(uint64(len(original)-len(bounded)), outputLines(original)-outputLines(bounded), limits.Retain), l)
 	}
 	// Nested controls never affect the caller's model, but malformed control
 	// values still invalidate a host result and cannot run app callbacks.
