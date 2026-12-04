@@ -327,7 +327,7 @@ func runStorageConformance(t *testing.T, b sqliteFixture) {
 			t.Fatal(r, e)
 		}
 		old.ID = mint(t, s)
-		old.Kind = " bad "
+		old.Kind = "bad\x00kind"
 		_, e = s.Apply(bg, Batch{[]Write{{Op: "put-document", Document: &old}}})
 		rejected(t, e)
 	})

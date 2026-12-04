@@ -156,7 +156,7 @@ func TestMainWatchAddressAbsentIsolationAndRollback(t *testing.T) {
 			Initial:        func(JSON) (JSON, error) { return JSON{"n": 0}, nil },
 			CheckpointWhen: func(JSON, []Operation, CheckpointInfo) (bool, error) { return false, nil },
 		})
-		key, other := "", "other"
+		key, other := "watched", "other"
 		before, e := s.Snapshot(bg)
 		if e != nil {
 			t.Fatal(e)

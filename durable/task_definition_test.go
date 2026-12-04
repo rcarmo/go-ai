@@ -840,12 +840,15 @@ func TestTaskDefinitionBuiltinReceiptAbortMarksSurviveHeldAndFinalReplacement(t 
 	}
 }
 
-// Source tasks.ts defineTask and scheduler phase-map lookup use string keys,
-// without the native identifier grammar. Paired original Harness probe.
+// Source tasks.ts defineTask and scheduler phase-map lookup use string keys.
+// V1.8 reserves NUL in the indexed kind, but phases are not indexed.
 func TestSourceTaskKindAndPhaseAreStringKeys(t *testing.T) {
 	for _, value := range []string{"", "UPPER name", "π task", "nul\x00key", strings.Repeat("k", 129)} {
 		t.Run(fmt.Sprintf("%q", value), func(t *testing.T) {
-			first, next := value, value+" next"
+			kind, first, next := value, value, value+" next"
+			if strings.ContainsRune(kind, 0) {
+				kind = "nul.phase.only"
+			}
 			phase := func(ctx context.Context, _ TaskRecord, r *TaskRuntime) error {
 				return r.Commit(ctx, func(*Tx, TaskRecord) (*TaskState, error) {
 					return &TaskState{Status: "running", Checkpoint: JSON{"phase": next}}, nil
@@ -854,7 +857,7 @@ func TestSourceTaskKindAndPhaseAreStringKeys(t *testing.T) {
 			done := func(ctx context.Context, _ TaskRecord, r *TaskRuntime) error {
 				return r.Commit(ctx, func(*Tx, TaskRecord) (*TaskState, error) { return taskDone("ok"), nil })
 			}
-			definition, err := DefineTask(TaskDefinitionOptions{Kind: value, Version: 1, Initial: func(any) (JSON, error) { return JSON{"phase": first}, nil }, Phases: map[string]TaskPhase{first: phase, next: done}, Abort: done})
+			definition, err := DefineTask(TaskDefinitionOptions{Kind: kind, Version: 1, Initial: func(any) (JSON, error) { return JSON{"phase": first}, nil }, Phases: map[string]TaskPhase{first: phase, next: done}, Abort: done})
 			if err != nil {
 				t.Fatal("source string key rejected", err)
 			}
@@ -865,7 +868,7 @@ func TestSourceTaskKindAndPhaseAreStringKeys(t *testing.T) {
 			h := taskTestHarness(t, store, definition)
 			id := createPublicTask(t, h, definition, nil, TaskOptions{Ownership: TaskOwnership{Kind: "conversation"}})
 			record := waitPublicTask(t, h, id)
-			if record.Kind != value || record.State.Outcome == nil || record.State.Outcome.Status != "completed" || record.State.Outcome.Result == nil || record.State.Outcome.Result.Value != "ok" {
+			if record.Kind != kind || record.State.Outcome == nil || record.State.Outcome.Status != "completed" || record.State.Outcome.Result == nil || record.State.Outcome.Result.Value != "ok" {
 				t.Fatal(record)
 			}
 		})
