@@ -38,9 +38,13 @@ The selected pinned tests ran under Node 26.13.0 and Vitest 4.1.12 with only loo
 
 The [first runtime batch](first-runtime-batch.md) adds the upstream-to-Go crosswalk and results. Its originals passed 245 cases overall, and the full shuffled Go suite, vet and Staticcheck passed on `7800d675`. The Go catalogs remain unchanged.
 
+## Durable SQLite v3
+
+[SQLite v3](sqlite-v3.md) upgrades source-layout stores to plain-text indexes and preserves FULL sync, read-only legacy projection and native frame-only files. The focused and full offline Go suites, vet and Staticcheck passed on `f6adc1d3`.
+
 ## Open release gaps
 
-- **SQLite v3:** the Go source-layout writer still uses schema v2 and JSON-encoded indexed strings. Upstream now stores task and document kinds, request IDs, and document keys as plain text. The next packet must test prefixed and default v2 migrations, untouched record JSON and counters, invalid NUL/lone-surrogate rollback, escaped-backslash keys, and read-only legacy projection. Preserve SQLite FULL durability and historical frame-only files. See pinned `packages/durable/test/sqlite-migrations.test.ts:137–222`.
+- **Session identities:** Go still needs the v1.8.0 admission rules for request IDs, kinds, and keys, including key normalisation and invalid-read errors before storage.
 - **Durable runtime:** schema-less Codemode truncation warnings must reach the model outside the guest value, stay bounded in call order, and survive replay. The new image behaviour, view lifetime, and filesystem flush contracts also need native verification.
 - **AI:** OpenRouter chat image routing and the remaining changed provider tests are open. Published catalog differences are inventoried; the Go records have not been regenerated.
 
