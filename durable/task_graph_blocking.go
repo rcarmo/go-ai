@@ -94,4 +94,11 @@ func (s *Session) refreshTaskGraphObservers() {
 	for sub := range s.subscriptions {
 		sub.queueGraphRefresh()
 	}
+	if m := s.taskGraphMount; m != nil {
+		m.refresh = true
+		if !s.graphRefreshRunning {
+			s.graphRefreshRunning = true
+			go s.drainGraphRefresh()
+		}
+	}
 }

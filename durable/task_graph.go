@@ -51,16 +51,20 @@ func graphNode(task Task, conversations []ID, limits Limits) (TaskGraphNode, err
 }
 func buildTaskGraph(state Snapshot, limits Limits) (TaskGraph, error) {
 	graph := TaskGraph{Tasks: map[string]TaskGraphNode{}}
+	owned := make(map[ID][]ID)
+	for _, cid := range ids(state.Conversations) {
+		if owner := state.Conversations[cid].Owner; owner != 0 {
+			owned[owner] = append(owned[owner], cid)
+		}
+	}
 	for _, id := range ids(state.Tasks) {
 		task := state.Tasks[id]
 		if terminalStatus(task.Status) {
 			continue
 		}
-		conversations := []ID{}
-		for _, cid := range ids(state.Conversations) {
-			if state.Conversations[cid].Owner == id {
-				conversations = append(conversations, cid)
-			}
+		conversations := owned[id]
+		if conversations == nil {
+			conversations = []ID{}
 		}
 		node, err := graphNode(task, conversations, limits)
 		if err != nil {

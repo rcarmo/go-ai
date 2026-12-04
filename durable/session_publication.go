@@ -235,6 +235,7 @@ func (s *Session) publishSessionPublication(p *preparedSessionPublication, recei
 	// not latch an own error until hosts see the already-adopted publication.
 	listenerFailure := s.publishLocalCommit(p.ctx, "stored", p.observed)
 	s.publishStoredCommit(p.ctx, p.stored)
+	s.publishTaskGraph(p.ctx, adopted, p.stored)
 	if listenerFailure != nil && p.writerOwned {
 		p.listenerFailure = listenerFailure
 	}

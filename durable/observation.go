@@ -882,6 +882,9 @@ func (s *Session) observerReservedBytesLocked() int64 {
 	for _, observation := range s.documentObservers {
 		total += observation.quota
 	}
+	if s.taskGraphMount != nil {
+		total += s.graphMountReservation()
+	}
 	return total
 }
 

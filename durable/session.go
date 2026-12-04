@@ -70,6 +70,8 @@ type Session struct {
 	subscriptions         map[*CommitSubscription]bool
 	subscriptionOrder     uint64                        // observerMu; immutable registration ordinals
 	conversationMounts    map[ID]*conversationViewMount // observerMu; last-owner release
+	taskGraphMount        *taskGraphMount               // observerMu; callbacks on the Session line
+	graphRefreshRunning   bool                          // observerMu; one refresh worker per Session
 	syncCommitObservers   []*sessionCommitObservation   // observerMu; insertion order
 	localCommitListeners  []*sessionCommitListener      // observerMu; copied Set order
 	documentObservers     []*sessionDocumentObservation // observerMu; private standalone lane
@@ -776,6 +778,7 @@ func (s *Session) Close(ctx context.Context) error {
 			s.drainPublicCommits(true)
 			s.endPublicCommitObservers()
 			s.endStoredCommitObservers()
+			s.endTaskGraphObservers()
 			s.endDocumentObservers()
 			s.clearLocalCommitListeners()
 			if s.persistenceTimer != nil {

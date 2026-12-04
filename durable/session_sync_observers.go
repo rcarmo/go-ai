@@ -46,7 +46,11 @@ func (s *Session) observeStoredCommits(observer sessionCommitObserver) (*session
 }
 
 func (s *Session) observerProcessCountLocked() int {
-	return len(s.commitObservers) + len(s.watches) + len(s.subscriptions) + len(s.syncCommitObservers) + len(s.localCommitListeners)
+	count := len(s.commitObservers) + len(s.watches) + len(s.subscriptions) + len(s.syncCommitObservers) + len(s.localCommitListeners)
+	if m := s.taskGraphMount; m != nil {
+		count += len(m.observers)
+	}
+	return count
 }
 
 // Release before end, and retain no callback/report/source from a spent handle.
