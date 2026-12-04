@@ -42,9 +42,11 @@ The [first runtime batch](first-runtime-batch.md) adds the upstream-to-Go crossw
 
 [SQLite v3](sqlite-v3.md) upgrades source-layout stores to plain-text indexes and preserves FULL sync, read-only legacy projection and native frame-only files. The focused and full offline Go suites, vet and Staticcheck passed on `f6adc1d3`.
 
-## Open release gaps
+## Durable Session identities
 
-- **Session identities:** Go still needs the v1.8.0 admission rules for request IDs, kinds, and keys, including key normalisation and invalid-read errors before storage.
+[Session identities](session-identities.md) records the verified request-ID, document-key, kind and recoverable-read cases. The full offline suite, vet and Staticcheck passed on `b5c188a8`. The receipt notes the remaining Go kind/filter constraints.
+
+## Open release gaps
 - **Durable runtime:** schema-less Codemode truncation warnings must reach the model outside the guest value, stay bounded in call order, and survive replay. The new image behaviour, view lifetime, and filesystem flush contracts also need native verification.
 - **AI:** OpenRouter chat image routing and the remaining changed provider tests are open. Published catalog differences are inventoried; the Go records have not been regenerated.
 
