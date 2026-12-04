@@ -60,8 +60,12 @@ The [first runtime batch](first-runtime-batch.md) adds the upstream-to-Go crossw
 
 [Directory flush](environment-flush.md) records the verified directory-handle contract, the Windows cross-build and the shell transport boundary. The full offline suite, vet and Staticcheck passed on `72c4b058`. The Windows Git Bash/MSYS route is not implemented by Go's local environment.
 
+## Durable image preparation and model projection
+
+[Image preparation](image-preparation.md) records declared-MIME re-encoding, the native encode order and the SQLite projection controls. The full offline suite, vet and Staticcheck passed on `d3356bb3`.
+
 ## Open release gaps
-- **Durable runtime:** the new image behaviour still needs native verification. Real Windows execution and a native Windows shell remain outside the verified scope.
+- **Durable runtime:** image processor lifetimes and backend-specific behaviour still need disposition. Real Windows execution and a native Windows shell remain outside the verified scope.
 - **AI:** OpenRouter chat image routing and the remaining changed provider tests are open. Published catalog differences are inventoried; the Go records have not been regenerated.
 
 Live credentials, alternate engines, hosted CI, and release gates were not run.
