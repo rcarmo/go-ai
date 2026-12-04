@@ -56,8 +56,12 @@ The [first runtime batch](first-runtime-batch.md) adds the upstream-to-Go crossw
 
 [Synchronous task-graph observation](task-graph-observer.md) covers the graph arm, including acquisition-only cancellation, shared readonly revisions and registry-only blocked-reason updates. The full offline suite, vet and Staticcheck passed on `1dc15c87`.
 
+## Durable directory flush and shell transport
+
+[Directory flush](environment-flush.md) records the verified directory-handle contract, the Windows cross-build and the shell transport boundary. The full offline suite, vet and Staticcheck passed on `72c4b058`. The Windows Git Bash/MSYS route is not implemented by Go's local environment.
+
 ## Open release gaps
-- **Durable runtime:** the new image behaviour and filesystem flush contracts still need native verification.
+- **Durable runtime:** the new image behaviour still needs native verification. Real Windows execution and a native Windows shell remain outside the verified scope.
 - **AI:** OpenRouter chat image routing and the remaining changed provider tests are open. Published catalog differences are inventoried; the Go records have not been regenerated.
 
 Live credentials, alternate engines, hosted CI, and release gates were not run.
