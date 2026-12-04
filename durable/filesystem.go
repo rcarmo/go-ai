@@ -74,6 +74,14 @@ type TextLineReader interface {
 	Close(context.Context) error
 }
 
+// DirectoryFlusher is the optional portable directory durability capability.
+// FlushDir syncs persisted directory entries for that directory only. A new
+// directory's own name lives in its parent; CreateDir does not sync either.
+// Implementations return not_directory for a path that is not a directory.
+type DirectoryFlusher interface {
+	FlushDir(context.Context, string) error
+}
+
 // FileSystem is the native counterpart of the pinned portable filesystem.
 // Equal IDs share one path namespace, independently of Cwd. Temporary paths
 // belong to callers; Cleanup does not remove them.
