@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -148,7 +149,7 @@ func TestV180OpenRouterChatImages(t *testing.T) {
 		out, _ := call(t, model, "A compass rose", images.ImagesOptions{}, `{"id":"gen-reasoning-1","usage":{"prompt_tokens":15,"completion_tokens":2290,"completion_tokens_details":{"reasoning_tokens":1000,"image_tokens":1120}},"choices":[{"finish_reason":"stop","message":{"content":null,"images":[{"image_url":"`+v180ImageURL+`"}]}}]}`)
 		u := out.Usage
 		if out.StopReason != goai.StopReasonStop || u == nil || u.Output != 2290 || u.Reasoning != 1000 || u.ImageOutput != 1120 || !u.ImageOutputSet || u.TotalTokens != 2305 ||
-			math.Abs(u.Cost.Output-(1120*120.0+1170*12.0)/1_000_000) > 1e-9 || (u.Cost.TotalFromProvider != nil && *u.Cost.TotalFromProvider) {
+			math.Abs(u.Cost.Output-(1120*120.0+1170*12.0)/1_000_000) > 1e-9 || (u.Cost.TotalFromProvider == nil || *u.Cost.TotalFromProvider) {
 			t.Fatalf("subset accounting: %+v usage=%+v", out, u)
 		}
 	})
@@ -239,20 +240,34 @@ func TestV180OpenRouterDirectImages(t *testing.T) {
 			t.Fatalf("direct result=%+v usage=%+v", out, u)
 		}
 	})
+	t.Run("missing-prompt", func(t *testing.T) {
+		input := []images.ImageInput{{Type: "text", Text: " \n\t"}, {Type: "image", MimeType: "image/jpeg", Data: "/9j/4AAQ"}}
+		out, _, calls := v180ImageCall(t, model, input, images.ImagesOptions{}, path, 200, "{}")
+		if calls != 0 || out.StopReason != goai.StopReasonError || out.ErrorMessage != "Image generation request requires a text prompt" {
+			t.Fatalf("result=%+v calls=%d", out, calls)
+		}
+	})
 	t.Run("abort", func(t *testing.T) { v180ImagesAbort(t, images.ImagesApiOpenRouter, path) })
 	t.Run("refusals", func(t *testing.T) {
 		for _, tc := range []struct {
 			name, body, want string
 			status           int
 		}{
-			{"http-error", `{"error":{"message":"Upstream error"}}`, "", 500},
+			{"http-error", `{"error":{"message":"Resolution not supported"}}`, "Resolution not supported", 500},
 			{"no-images", `{"data":[]}`, "Provider returned no images", 200},
 			{"missing-media-type", `{"data":[{"b64_json":"ZmFrZS1wbmc="}]}`, "Provider returned an image without a media type", 200},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				out, _, calls := v180ImageCall(t, model, v180ImageText("A compass rose"), images.ImagesOptions{}, path, tc.status, tc.body)
-				if calls != 1 || out.StopReason != goai.StopReasonError || len(out.Output) != 0 || (tc.want != "" && out.ErrorMessage != tc.want) {
-					t.Fatalf("result=%+v calls=%d want=%q", out, calls, tc.want)
+				if calls != 1 || out.StopReason != goai.StopReasonError || len(out.Output) != 0 {
+					t.Fatalf("result=%+v calls=%d", out, calls)
+				}
+				if tc.status == http.StatusInternalServerError {
+					if !strings.Contains(out.ErrorMessage, "500") || !strings.Contains(out.ErrorMessage, tc.want) {
+						t.Fatalf("HTTP failure lost its status or body: %q", out.ErrorMessage)
+					}
+				} else if out.ErrorMessage != tc.want {
+					t.Fatalf("error=%q want=%q", out.ErrorMessage, tc.want)
 				}
 			})
 		}

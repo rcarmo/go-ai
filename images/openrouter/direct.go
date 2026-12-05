@@ -20,6 +20,7 @@ func buildDirectImagesPayload(model *images.ImagesModel, ctx images.ImagesContex
 	}
 	prompt := strings.TrimSpace(strings.Join(promptParts, "\n\n"))
 	if prompt == "" {
+		//lint:ignore ST1005 Preserve the pinned OpenRouter image diagnostic.
 		return nil, errors.New("Image generation request requires a text prompt")
 	}
 	payload := map[string]any{"model": model.ID, "prompt": prompt, "response_format": "b64_json"}
