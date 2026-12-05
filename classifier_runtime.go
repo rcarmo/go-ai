@@ -187,12 +187,29 @@ func classifySystemOne(transport systemOneTransport, model *ClassifierModel, cla
 	if opts != nil {
 		apiKey = opts.APIKey
 	}
+	requestOptions := opts
+	if apiKey == "" && transport.api == ClassifierApiTypeSafeSystemOne {
+		// Use provider environment credentials only for the bundled service
+		// endpoints. Caller-defined endpoints can opt in with an explicit key.
+		base := strings.TrimRight(model.BaseURL, "/")
+		if (model.Provider == ClassifierProviderBaseten && base == "https://inference.baseten.co/v1") ||
+			(model.Provider == ClassifierProviderOpenCodeGo && base == "https://opencode.ai/inference/go/systemone/v1") {
+			apiKey = GetEnvAPIKeyWithEnv(Provider(model.Provider), ProviderEnvFromClassifierOptions(opts))
+			if apiKey != "" {
+				effective := ClassifierOptions{}
+				if opts != nil {
+					effective = *opts
+				}
+				effective.APIKey = apiKey
+				requestOptions = &effective
+			}
+		}
+	}
 	if apiKey == "" {
 		return classifierError(model, fmt.Errorf("no API key for provider: %s", model.Provider), false), nil
 	}
 	payload := map[string]any{"model": model.ID}
 	wire := wireClassifierContext(classCtx)
-	requestOptions := opts
 	if len(classCtx.Images) > 0 {
 		imageInput, optIn := systemOneImageCompat(model)
 		if err := addSystemOneImages(transport.label, model, imageInput, classCtx.Images, wire); err != nil {
@@ -200,8 +217,8 @@ func classifySystemOne(transport systemOneTransport, model *ClassifierModel, cla
 		}
 		if optIn {
 			copy := ClassifierOptions{}
-			if opts != nil {
-				copy = *opts
+			if requestOptions != nil {
+				copy = *requestOptions
 			}
 			headers := http.Header{}
 			headers.Set("TypeSafe-Danger-Zone-Images", "true")

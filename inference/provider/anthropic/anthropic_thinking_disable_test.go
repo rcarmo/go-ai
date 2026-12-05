@@ -15,6 +15,15 @@ func TestAnthropicThinkingDisableSendsDisabledForBudgetBasedReasoningModelsWhenT
 	}
 }
 
+// Source: pi v1.8.0 anthropic-thinking-disable.test.ts:113–117.
+func TestV180AnthropicHaiku45ThinkingDisabled(t *testing.T) {
+	req := captureAnthropicThinkingPayload(t, mustAnthropicModel(t, "claude-haiku-4-5"), nil)
+	assertAnthropicThinking(t, req.Thinking, &anthropicThinking{Type: "disabled"})
+	if req.OutputConfig != nil {
+		t.Fatalf("output_config = %#v, want omitted", req.OutputConfig)
+	}
+}
+
 func TestAnthropicThinkingDisableSendsDisabledForAdaptiveReasoningModelsWhenThinkingIsOff(t *testing.T) {
 	req := captureAnthropicThinkingPayload(t, mustAnthropicModel(t, "claude-opus-4-6"), nil)
 	assertAnthropicThinking(t, req.Thinking, &anthropicThinking{Type: "disabled"})

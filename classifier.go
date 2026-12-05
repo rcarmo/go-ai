@@ -21,6 +21,8 @@ const (
 	ClassifierProviderCloudflareWorkersAI ClassifierProvider = "cloudflare-workers-ai"
 	ClassifierProviderVercelAIGateway     ClassifierProvider = "vercel-ai-gateway"
 	ClassifierProviderOpenCode            ClassifierProvider = "opencode"
+	ClassifierProviderOpenCodeGo          ClassifierProvider = "opencode-go"
+	ClassifierProviderBaseten             ClassifierProvider = "baseten"
 )
 
 // SystemOneCompat overrides service defaults for classifier image transport.

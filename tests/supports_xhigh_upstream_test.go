@@ -75,6 +75,13 @@ func TestSupportsXHighDoesNotIncludeXHighForClaudeSonnet45(t *testing.T) {
 	assertThinkingNotContains(t, requireModelForThinking(t, goai.ProviderAnthropic, "claude-sonnet-4-5"), "xhigh")
 }
 
+// Source: pi v1.8.0 supports-xhigh.test.ts:81–85.
+func TestV180AnthropicHaiku45DoesNotSupportXHighOrMax(t *testing.T) {
+	model := requireModelForThinking(t, goai.ProviderAnthropic, "claude-haiku-4-5")
+	assertThinkingNotContains(t, model, "xhigh")
+	assertThinkingNotContains(t, model, "max")
+}
+
 func TestCodex140RemovesUnavailableModels(t *testing.T) {
 	goai.RegisterBuiltinModels()
 	for _, id := range []string{"gpt-5.5", "gpt-5.3-codex-spark"} {

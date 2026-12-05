@@ -1,0 +1,114 @@
+{
+  "groq": {
+    "id": "openai/gpt-oss-20b",
+    "name": "GPT OSS 20B",
+    "api": "openai-completions",
+    "provider": "groq",
+    "baseUrl": "https://api.groq.com/openai/v1",
+    "reasoning": true,
+    "input": [
+      "text"
+    ],
+    "cost": {
+      "input": 0.17,
+      "output": 0.36,
+      "cacheRead": 0.09,
+      "cacheWrite": 0
+    },
+    "contextWindow": 131072,
+    "maxTokens": 65536,
+    "compat": {
+      "supportsStrictMode": false
+    },
+    "thinkingLevelMap": {
+      "off": null,
+      "minimal": null,
+      "low": "low",
+      "medium": "medium",
+      "high": "high",
+      "xhigh": null,
+      "max": null
+    },
+    "type": "chat"
+  },
+  "deepseek": {
+    "id": "deepseek-v4-pro",
+    "name": "DeepSeek V4 Pro",
+    "api": "openai-completions",
+    "baseUrl": "https://api.deepseek.com",
+    "provider": "deepseek",
+    "reasoning": true,
+    "input": [
+      "text"
+    ],
+    "cost": {
+      "input": 1.32,
+      "output": 3.96,
+      "cacheRead": 0.044,
+      "cacheWrite": 0
+    },
+    "contextWindow": 1000000,
+    "maxTokens": 384000,
+    "compat": {
+      "supportsStore": false,
+      "maxTokensField": "max_tokens",
+      "requiresReasoningContentOnAssistantMessages": true,
+      "thinkingFormat": "deepseek",
+      "supportsStrictMode": true
+    },
+    "thinkingLevelMap": {
+      "minimal": null,
+      "low": null,
+      "medium": null,
+      "high": "high",
+      "max": "max"
+    },
+    "type": "chat"
+  },
+  "baseten": {
+    "type": "classifier",
+    "id": "decision-models/baseten-elephant-9b-latest",
+    "name": "elephant-1",
+    "api": "typesafe-system-one",
+    "provider": "baseten",
+    "baseUrl": "https://inference.baseten.co/v1",
+    "input": [
+      "text",
+      "image"
+    ],
+    "cost": {
+      "input": 0.035,
+      "output": 0,
+      "cacheRead": 0,
+      "cacheWrite": 0
+    },
+    "contextWindow": 16384,
+    "compat": {
+      "imageInput": "state-image-urls",
+      "sendImageOptInHeader": false
+    }
+  },
+  "opencode-go": {
+    "type": "classifier",
+    "id": "jev-1.14",
+    "name": "Jev 1.14",
+    "api": "typesafe-system-one",
+    "provider": "opencode-go",
+    "baseUrl": "https://opencode.ai/inference/go/systemone/v1",
+    "input": [
+      "text",
+      "image"
+    ],
+    "cost": {
+      "input": 0.042,
+      "output": 0,
+      "cacheRead": 0,
+      "cacheWrite": 0
+    },
+    "contextWindow": 64000,
+    "compat": {
+      "imageInput": "state-image-urls",
+      "sendImageOptInHeader": false
+    }
+  }
+}

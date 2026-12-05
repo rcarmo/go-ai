@@ -127,11 +127,14 @@ func TestSourceV160FetchOption(t *testing.T) {
 				wantLocal, wantAmbient = 0, wantLocal
 			}
 			if tc.image {
-				model := &images.ImagesModel{ID: "test-model", Api: images.ImagesApiOpenRouter, Provider: images.ImagesProviderOpenRouter, BaseURL: base, Output: []string{"image"}}
-				if _, err := images.GenerateImages(model, images.ImagesContext{Input: []images.ImageInput{{Type: "text", Text: "draw"}}}, &images.ImagesOptions{APIKey: "test-key", Context: ctx, HTTPClient: &http.Client{Transport: local}}); err != nil {
-					t.Fatal(err)
+				// v1.8.0 exercises the request-local client on both image routes.
+				for _, api := range []images.ImagesApi{images.ImagesApiOpenRouterChat, images.ImagesApiOpenRouter} {
+					model := &images.ImagesModel{ID: "test-model", Api: api, Provider: images.ImagesProviderOpenRouter, BaseURL: base, Output: []string{"image"}}
+					if _, err := images.GenerateImages(model, images.ImagesContext{Input: []images.ImageInput{{Type: "text", Text: "draw"}}}, &images.ImagesOptions{APIKey: "test-key", Context: ctx, HTTPClient: &http.Client{Transport: local}}); err != nil {
+						t.Fatal(err)
+					}
 				}
-				wantLocal = 1
+				wantLocal = 2
 			}
 			if localCalls.Load() != wantLocal || ambientCalls.Load() != wantAmbient || bypasses.Load() != 0 {
 				t.Fatalf("transport calls = local:%d ambient:%d loopback:%d; want local:%d ambient:%d loopback:0", localCalls.Load(), ambientCalls.Load(), bypasses.Load(), wantLocal, wantAmbient)

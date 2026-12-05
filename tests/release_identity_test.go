@@ -7,13 +7,13 @@ import (
 	goai "github.com/rcarmo/go-ai"
 )
 
-// Official v1.7.0 packages/ai/package.json and src/utils/version.ts.
+// Official v1.8.0 packages/ai/package.json and src/utils/version.ts.
 // Native platform fields remain Go-specific.
-func TestOfficial170DefaultIdentityVersion(t *testing.T) {
-	if got := goai.GetClientVersion(nil); got != "1.7.0" {
-		t.Errorf("default release version=%q want 1.7.0", got)
+func TestOfficial180DefaultIdentityVersion(t *testing.T) {
+	if got := goai.GetClientVersion(nil); got != "1.8.0" {
+		t.Errorf("default release version=%q want 1.8.0", got)
 	}
-	if got := goai.FormatUserAgent(nil); !strings.HasPrefix(got, "pi/1.7.0 (") {
+	if got := goai.FormatUserAgent(nil); !strings.HasPrefix(got, "pi/1.8.0 (") {
 		t.Errorf("default user agent=%q", got)
 	}
 	version := "app-version"
