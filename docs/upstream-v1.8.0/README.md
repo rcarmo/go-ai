@@ -94,6 +94,10 @@ The [first runtime batch](first-runtime-batch.md) adds the upstream-to-Go crossw
 
 [Native Durable identities and scans](native-durable-identities.md) records baseline-green empty task kinds, standalone document addresses, and cursor continuation across a read-only reopen. It also measures native scan allocations without equating them to a Node driver's statement cache.
 
+## Native resource boundaries
+
+[Native resource checks](native-resource.md) record the bounded 12-megapixel resize and the atomic refusal of the upstream-sized ownership transaction. The full offline suite, vet and Staticcheck passed on `5df44cef`.
+
 ## Open release gaps
 - **Durable runtime:** the 20,000-deep one-commit ownership workload has not been mapped at upstream scale. Node prepare-count and other backend-specific cases are outside the native gate.
 - **AI:** OpenRouter raw listing inputs and the published selectors now have separate native checks. Live retrieval of listings, live authentication and other credential-gated provider cases have not run.
