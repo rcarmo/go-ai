@@ -467,6 +467,17 @@ func cloneModel(model *Model) *Model {
 	copy.Cost = cloneModelCost(model.Cost)
 	copy.Input = append([]string{}, model.Input...)
 	copy.InputLimits = cloneModelInputLimits(model.InputLimits)
+	copy.CompletionsCompat = cloneCompletionsCompat(model.CompletionsCompat)
+	copy.AnthropicCompat = cloneAnthropicCompat(model.AnthropicCompat)
+	if model.ThinkingLevelMap != nil {
+		copy.ThinkingLevelMap = make(map[ModelThinkingLevel]*string, len(model.ThinkingLevelMap))
+		for level, effort := range model.ThinkingLevelMap {
+			if effort != nil {
+				effort = new(*effort)
+			}
+			copy.ThinkingLevelMap[level] = effort
+		}
+	}
 	if model.MistralCompat != nil {
 		compat := *model.MistralCompat
 		copy.MistralCompat = &compat

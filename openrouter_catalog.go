@@ -12,6 +12,27 @@ import (
 	"time"
 )
 
+const openRouterCatalogByteLimit = 8 << 20
+const openRouterCatalogBaseURL = "https://openrouter.ai/api/v1"
+
+// PersonalizeOpenRouterModelEntry filters only chat models for this credential.
+// OpenRouter's /models/user does not list image or classifier models. Those
+// rows pass through unchanged in a detached copy of the supplied catalog.
+func PersonalizeOpenRouterModelEntry(ctx context.Context, client *http.Client, baseURL, key string, catalog *ModelsStoreEntry) (*ModelsStoreEntry, error) {
+	if catalog == nil {
+		catalog = &ModelsStoreEntry{}
+	}
+	models, err := PersonalizeOpenRouterCatalog(ctx, client, baseURL, key, catalog.Models)
+	if err != nil {
+		return nil, err
+	}
+	out := *catalog
+	out.Models = models
+	out.ImageModels = copyCatalogModels(catalog.ImageModels, cloneImageModel, nil)
+	out.ClassifierModels = copyCatalogModels(catalog.ClassifierModels, cloneClassifierModel, nil)
+	return &out, nil
+}
+
 // PersonalizeOpenRouterCatalog filters only the supplied chat catalog for this
 // credential. The caller owns persistence in its credential-scoped store; never
 // write per-key results into the global provider registry.
@@ -26,7 +47,7 @@ func PersonalizeOpenRouterCatalog(ctx context.Context, client *http.Client, base
 		return cloneModels(catalog), nil
 	}
 	if baseURL == "" {
-		baseURL = "https://openrouter.ai/api/v1"
+		baseURL = openRouterCatalogBaseURL
 	}
 	if client == nil {
 		client = http.DefaultClient
@@ -50,11 +71,11 @@ func PersonalizeOpenRouterCatalog(ctx context.Context, client *http.Client, base
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, fmt.Errorf("OpenRouter model list request failed: %d", resp.StatusCode)
 	}
-	bytes, err := io.ReadAll(io.LimitReader(resp.Body, (8<<20)+1))
+	bytes, err := io.ReadAll(io.LimitReader(resp.Body, openRouterCatalogByteLimit+1))
 	if err != nil {
 		return nil, err
 	}
-	if len(bytes) > 8<<20 {
+	if len(bytes) > openRouterCatalogByteLimit {
 		return nil, fmt.Errorf("OpenRouter model list response exceeds limit")
 	}
 	var envelope map[string]json.RawMessage
@@ -119,7 +140,8 @@ type openRouterRates struct {
 }
 type openRouterPricing struct {
 	openRouterRates
-	Overrides []struct {
+	ImageOutput *string `json:"image_output"`
+	Overrides   []struct {
 		Min   *int            `json:"min_prompt_tokens"`
 		Start json.RawMessage `json:"utc_start"`
 		End   json.RawMessage `json:"utc_end"`
@@ -139,6 +161,9 @@ func openRouterRate(value string, fallback float64) float64 {
 	return math.Round(n*1e12) / 1e6
 }
 func openRouterCatalogCost(p *openRouterPricing) ModelCost {
+	if p == nil {
+		return ModelCost{}
+	}
 	cost := ModelCost{Input: openRouterRate(p.Prompt, 0), Output: openRouterRate(p.Completion, 0), CacheRead: openRouterRate(p.CacheRead, 0), CacheWrite: openRouterRate(p.CacheWrite, 0)}
 	for _, o := range p.Overrides {
 		if o.Min == nil || *o.Min <= 0 || o.Start != nil || o.End != nil || o.Days != nil {

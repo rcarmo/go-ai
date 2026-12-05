@@ -34,7 +34,7 @@ func TestOpenRouter120RuntimePerKeyIsolationAndClassifierPreservation(t *testing
 	if len(first.Models) != 1 || len(second.Models) != 1 || first.Models[0].ID == second.Models[0].ID {
 		t.Fatal("credentials mixed", first.Models, second.Models)
 	}
-	if len(first.ClassifierModels) == 0 || len(first.ClassifierModels) != len(second.ClassifierModels) {
+	if len(first.ImageModels) == 0 || len(first.ImageModels) != len(second.ImageModels) || len(first.ClassifierModels) == 0 || len(first.ClassifierModels) != len(second.ClassifierModels) {
 		t.Fatal("nonchat catalog lost")
 	}
 	store := goai.NewInMemoryModelsStore()
@@ -46,7 +46,7 @@ func TestOpenRouter120RuntimePerKeyIsolationAndClassifierPreservation(t *testing
 	}
 	options.AllowNetwork = false
 	cached, e := RuntimeForProviderWithCatalog(context.Background(), "openrouter", credential, options)
-	if e != nil || len(cached.Models) != 1 || cached.Models[0].ID != live.Models[0].ID {
+	if e != nil || len(cached.Models) != 1 || cached.Models[0].ID != live.Models[0].ID || len(cached.ImageModels) != len(first.ImageModels) || len(cached.ClassifierModels) != len(first.ClassifierModels) {
 		t.Fatal("OAuth offline catalog", cached, e)
 	}
 	other, e := RuntimeForProviderWithCatalog(context.Background(), "openrouter", &Credentials{Access: "second"}, options)

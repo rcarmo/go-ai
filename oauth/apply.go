@@ -20,6 +20,8 @@ type RuntimeCredentials struct {
 	// provider. For GitHub Copilot this applies account availability and token
 	// derived base URLs.
 	Models []*goai.Model
+	// ImageModels is the credential-specific image catalog, when available.
+	ImageModels []*goai.ImageModel
 	// ClassifierModels is the credential-specific classifier catalog. ChatGPT
 	// OAuth runtimes omit OpenAI Decisions, which accepts API keys only.
 	ClassifierModels []*goai.ClassifierModel
@@ -77,7 +79,14 @@ func RuntimeForAPIKey(provider goai.Provider, apiKey string) (*RuntimeCredential
 	}
 	goai.RegisterBuiltinModels()
 	goai.RegisterBuiltinClassifierModels()
-	return &RuntimeCredentials{APIKey: apiKey, Models: goai.ListModels(provider), ClassifierModels: goai.ListClassifierModels(goai.ClassifierProvider(provider))}, nil
+	runtime := &RuntimeCredentials{
+		APIKey: apiKey, Models: goai.ListModels(provider), ClassifierModels: goai.ListClassifierModels(goai.ClassifierProvider(provider)),
+	}
+	if provider == goai.ProviderOpenRouter {
+		goai.RegisterBuiltinImageModels()
+		runtime.ImageModels = goai.ListImageModels(goai.ImageProviderOpenRouter)
+	}
+	return runtime, nil
 }
 
 // RuntimeForAPIKeyContext discovers a detached, key-scoped OpenRouter catalog.
@@ -99,7 +108,7 @@ func RuntimeForAPIKeyWithCatalog(ctx context.Context, id, key string, options go
 		return nil, err
 	}
 	if id == "openrouter" {
-		runtime.Models, err = goai.ResolveOpenRouterCatalog(ctx, key, runtime.Models, options)
+		err = runtime.resolveOpenRouterCatalog(ctx, options)
 	}
 	if err != nil {
 		return nil, err
@@ -158,19 +167,6 @@ func RuntimeForProviderWithCatalog(ctx context.Context, id string, creds *Creden
 		}
 	}
 	models := provider.ModifyModels(goai.ListModels(""), updated)
-	if id == "openrouter" {
-		var selected []*goai.Model
-		for _, model := range models {
-			if model != nil && model.Provider == goai.ProviderOpenRouter {
-				selected = append(selected, model)
-			}
-		}
-		personalized, err := goai.ResolveOpenRouterCatalog(ctx, apiKey, selected, options)
-		if err != nil {
-			return nil, err
-		}
-		models = personalized
-	}
 	goai.RegisterBuiltinClassifierModels()
 	classifiers := goai.ListClassifierModels(goai.ClassifierProvider(id))
 	if id == "github-copilot" {
@@ -189,7 +185,32 @@ func RuntimeForProviderWithCatalog(ctx context.Context, id string, creds *Creden
 	if id == "openai-chatgpt" || id == "openai-codex" {
 		classifiers = nil
 	}
-	return &RuntimeCredentials{Credentials: updated, APIKey: apiKey, Models: models, ClassifierModels: classifiers}, nil
+	runtime := &RuntimeCredentials{Credentials: updated, APIKey: apiKey, Models: models, ClassifierModels: classifiers}
+	if id == "openrouter" {
+		var selected []*goai.Model
+		for _, model := range models {
+			if model != nil && model.Provider == goai.ProviderOpenRouter {
+				selected = append(selected, model)
+			}
+		}
+		runtime.Models = selected
+		goai.RegisterBuiltinImageModels()
+		runtime.ImageModels = goai.ListImageModels(goai.ImageProviderOpenRouter)
+		if err := runtime.resolveOpenRouterCatalog(ctx, options); err != nil {
+			return nil, err
+		}
+	}
+	return runtime, nil
+}
+
+func (r *RuntimeCredentials) resolveOpenRouterCatalog(ctx context.Context, options goai.OpenRouterCatalogOptions) error {
+	entry, err := goai.ResolveOpenRouterModelEntry(ctx, r.APIKey, &goai.ModelsStoreEntry{
+		Models: r.Models, ImageModels: r.ImageModels, ClassifierModels: r.ClassifierModels,
+	}, options)
+	if err == nil {
+		r.Models, r.ImageModels, r.ClassifierModels = entry.Models, entry.ImageModels, entry.ClassifierModels
+	}
+	return err
 }
 
 // RuntimeForGitHubCopilot is a convenience wrapper around RuntimeForProvider

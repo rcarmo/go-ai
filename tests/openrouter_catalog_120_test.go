@@ -78,3 +78,38 @@ func TestOpenRouter120FallbackMalformedEmptyAndCancelled(t *testing.T) {
 		})
 	}
 }
+
+// Personalisation and storage must not let one caller mutate baseline metadata
+// or a later caller's view of the same credential catalog.
+func TestV180NativeOpenRouterChatMetadataDetached(t *testing.T) {
+	baseline := []*goai.Model{
+		{ID: "listed", Api: goai.ApiOpenAICompletions, Provider: goai.ProviderOpenRouter, ThinkingLevelMap: map[goai.ModelThinkingLevel]*string{goai.ThinkingOff: new("none")}, CompletionsCompat: &goai.OpenAICompletionsCompat{SupportsStrictMode: new(true), OpenRouterRouting: map[string]any{"order": []any{"first"}}}},
+		{ID: "anthropic/test", Api: goai.ApiAnthropicMessages, Provider: goai.ProviderOpenRouter, AnthropicCompat: &goai.AnthropicMessagesCompat{SupportsStrictTools: new(true)}},
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"data":[{"id":"listed"},{"id":"anthropic/test"}]}`))
+	}))
+	defer server.Close()
+	options := goai.OpenRouterCatalogOptions{BaseURL: server.URL, Client: server.Client(), Store: goai.NewInMemoryModelsStore(), AllowNetwork: true}
+	got, err := goai.ResolveOpenRouterCatalog(t.Context(), "one", baseline, options)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("result=%#v err=%v", got, err)
+	}
+	*got[0].ThinkingLevelMap[goai.ThinkingOff] = "mutated"
+	*got[0].CompletionsCompat.SupportsStrictMode = false
+	got[0].CompletionsCompat.OpenRouterRouting["order"].([]any)[0] = "mutated"
+	*got[1].AnthropicCompat.SupportsStrictTools = false
+	check := func(name string, models []*goai.Model) {
+		t.Helper()
+		if *models[0].ThinkingLevelMap[goai.ThinkingOff] != "none" || !*models[0].CompletionsCompat.SupportsStrictMode || models[0].CompletionsCompat.OpenRouterRouting["order"].([]any)[0] != "first" || !*models[1].AnthropicCompat.SupportsStrictTools {
+			t.Errorf("mutation reached the %s catalog", name)
+		}
+	}
+	check("baseline", baseline)
+	options.AllowNetwork = false
+	cached, err := goai.ResolveOpenRouterCatalog(t.Context(), "one", baseline, options)
+	if err != nil || len(cached) != 2 {
+		t.Fatalf("cached=%#v err=%v", cached, err)
+	}
+	check("cached", cached)
+}
