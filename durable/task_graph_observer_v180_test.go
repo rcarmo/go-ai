@@ -118,9 +118,13 @@ func TestV180GraphObserverBlockedRefreshWithoutCommit(t *testing.T) {
 			ops   []Operation
 		}
 		calls := make(chan revision, 4)
+		var capture atomic.Bool
+		capture.Store(true)
 		observer := v180QuietGraphObserver()
 		observer.Advance = func(_ context.Context, value ReadonlyValue, ops []Operation) error {
-			calls <- revision{value, ops}
+			if capture.Load() {
+				calls <- revision{value, ops}
+			}
 			return nil
 		}
 		graph, err := h.ObserveTaskGraph(bg, observer)
@@ -157,6 +161,14 @@ func TestV180GraphObserverBlockedRefreshWithoutCommit(t *testing.T) {
 		after, err := h.Snapshot(bg)
 		if err != nil || before.Seq != after.Seq {
 			t.Fatal("registry install wrote to storage", before.Seq, after.Seq, err)
+		}
+		capture.Store(false)
+		if err := h.Resume(bg); err != nil {
+			t.Fatal(err)
+		}
+		result := waitPublicTask(t, h, id)
+		if result.State.Outcome == nil || result.State.Outcome.Status != "completed" {
+			t.Fatalf("unblocked task did not complete after resume: %+v", result)
 		}
 	})
 }

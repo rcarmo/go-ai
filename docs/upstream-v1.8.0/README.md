@@ -102,6 +102,10 @@ The [first runtime batch](first-runtime-batch.md) adds the upstream-to-Go crossw
 
 [Native Schema verification](native-schema.md) records the unchanged pinned inputs, 208 revalidated named witnesses and 4,213 corpus vectors.
 
+## Native assertion register
+
+[Native changed-path assertions](native-assertions.md) revisits all 13 partial and two unmatched paths without changing the historical crosswalk. The rest of the 329-file audit remains open.
+
 ## Open release gaps
 - **Durable runtime:** the 20,000-deep one-commit ownership workload has not been mapped at upstream scale. Node prepare-count and other backend-specific cases are outside the native gate.
 - **AI:** OpenRouter raw listing inputs and the published selectors now have separate native checks. Live retrieval of listings, live authentication and other credential-gated provider cases have not run.
