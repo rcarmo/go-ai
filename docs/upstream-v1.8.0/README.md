@@ -106,6 +106,10 @@ The [first runtime batch](first-runtime-batch.md) adds the upstream-to-Go crossw
 
 [Native changed-path assertions](native-assertions.md) revisits all 13 partial and two unmatched paths without changing the historical crosswalk. The rest of the 329-file audit remains open.
 
+## Independent Codemode review
+
+[Native Codemode coverage and the Gortex review](native-gortex.md) records execution of all five flagged production files. The settled graph review still reports BLOCK.
+
 ## Open release gaps
 - **Durable runtime:** the 20,000-deep one-commit ownership workload has not been mapped at upstream scale. Node prepare-count and other backend-specific cases are outside the native gate.
 - **AI:** OpenRouter raw listing inputs and the published selectors now have separate native checks. Live retrieval of listings, live authentication and other credential-gated provider cases have not run.
