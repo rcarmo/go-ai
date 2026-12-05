@@ -82,6 +82,10 @@ The [first runtime batch](first-runtime-batch.md) adds the upstream-to-Go crossw
 
 [Native catalog regeneration](native-catalogs.md) records the single v1.8.0 snapshot, 1,845 matching public records, built-in classifier routing, the alias and removal audit, and the full offline gate on `860110b2`.
 
+## Changed-path crosswalk
+
+[Changed-path crosswalk](crosswalk.md) lists the evidence and limits for all 59 changed test paths, 54 runtime paths and 11 catalog inputs. Its path counts do not extend the older assertion ledger.
+
 ## Open release gaps
 - **Durable runtime:** native task names remain nonempty; Node prepare-count and other backend-specific cases are not Go mappings. Real Windows execution and a native Windows shell remain outside the verified scope.
 - **AI:** OpenRouter endpoint discovery and live provider cases are open. The native catalogs contain the published selectors and were verified independently of live model listings.
