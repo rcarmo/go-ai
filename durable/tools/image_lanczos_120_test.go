@@ -127,4 +127,9 @@ func TestImage120LanczosCancellationAndScratchBudget(t *testing.T) {
 	if _, e := resizeLanczos3(context.Background(), huge, 2000, 2000); e == nil {
 		t.Fatal("unbounded scratch accepted")
 	}
+	// Valid pixel count, but excessive reserved coefficient scratch for one axis.
+	thin := image.NewNRGBA(image.Rect(0, 0, 1, 400000))
+	if got, e := resizeLanczos3(context.Background(), thin, 1, 1); got != nil || e == nil || e.Error() != "image resize exceeds scratch budget" {
+		t.Fatalf("scratch guard: result=%v, error=%v", got != nil, e)
+	}
 }

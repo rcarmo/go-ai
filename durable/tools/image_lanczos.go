@@ -55,9 +55,9 @@ func imageWeights(ctx context.Context, source, target int) ([][]imageTap, error)
 }
 
 // Separable, antialiased Lanczos3 in premultiplied alpha. Float32 intermediate
-// storage limits scratch memory; final channel conversion clamps ringing and
-// rounds once. Reject unreasonable scratch before allocating any coefficient
-// tables. Decoder/output allocations remain governed by MaxImagePixels.
+// rows limit scratch memory; final channel conversion clamps ringing and
+// rounds once. Keep only the horizontal rows that a vertical kernel can
+// reference together. Decoder/output allocations remain governed by MaxImagePixels.
 func resizeLanczos3(ctx context.Context, src image.Image, w, h int) (*image.NRGBA, error) {
 	if ctx == nil {
 		return nil, errors.New("nil resize context")
@@ -70,8 +70,11 @@ func resizeLanczos3(ctx context.Context, src image.Image, w, h int) (*image.NRGB
 	if w < 1 || h < 1 || sw < 1 || sh < 1 || w > MaxImagePixels || h > MaxImagePixels || sw > MaxImagePixels || sh > MaxImagePixels || int64(sw)*int64(sh) > MaxImagePixels || int64(w)*int64(h) > MaxImagePixels {
 		return nil, errors.New("invalid resize dimensions")
 	}
-	// Horizontal scratch plus worst-case source-sized tap sets for each axis.
-	scratch := int64(w)*int64(sh)*16 + int64(sw+sh)*256 + int64(w+h)*96
+	// A vertical kernel spans at most ceil(6*max(1, sh/h))+1 source
+	// rows. Modulo that size, no two taps in one kernel share a slot.
+	rows := min(sh, 1+max(6, (6*sh+h-1)/h))
+	// Row data and tags plus worst-case coefficient tables for both axes.
+	scratch := int64(rows)*(int64(w)*16+8) + int64(sw+sh)*256 + int64(w+h)*96
 	if scratch > maxResizeScratchBytes {
 		return nil, errors.New("image resize exceeds scratch budget")
 	}
@@ -83,14 +86,13 @@ func resizeLanczos3(ctx context.Context, src image.Image, w, h int) (*image.NRGB
 	if err != nil {
 		return nil, err
 	}
-	intermediate := make([]float32, w*sh*4)
+	stride := w * 4
+	intermediate := make([]float32, rows*stride)
+	rowIDs := make([]int, rows)
 	// Concrete colour access avoids boxing one color.Color per kernel tap.
 	nrgba, _ := src.(*image.NRGBA)
 	rgba, _ := src.(*image.RGBA)
-	for y := 0; y < sh; y++ {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
+	fillRow := func(y int, row []float32) {
 		for x, taps := range xs {
 			var channels [4]float64
 			for _, tap := range taps {
@@ -114,9 +116,9 @@ func resizeLanczos3(ctx context.Context, src image.Image, w, h int) (*image.NRGB
 				channels[2] += float64(c.B) * a * tap.weight
 				channels[3] += float64(c.A) * tap.weight
 			}
-			at := (y*w + x) * 4
+			at := x * 4
 			for k, v := range channels {
-				intermediate[at+k] = float32(v)
+				row[at+k] = float32(v)
 			}
 		}
 	}
@@ -126,10 +128,24 @@ func resizeLanczos3(ctx context.Context, src image.Image, w, h int) (*image.NRGB
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
+		for _, tap := range taps {
+			slot := tap.index % rows
+			if rowIDs[slot] == tap.index+1 {
+				continue
+			}
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			fillRow(tap.index, intermediate[slot*stride:(slot+1)*stride])
+			rowIDs[slot] = tap.index + 1
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		for x := 0; x < w; x++ {
 			var channels [4]float64
 			for _, tap := range taps {
-				at := (tap.index*w + x) * 4
+				at := tap.index%rows*stride + x*4
 				for k := range channels {
 					channels[k] += float64(intermediate[at+k]) * tap.weight
 				}
