@@ -77,7 +77,9 @@ func BuildOpenRouterCatalog(chat, images, decisions []byte) (*ModelsStoreEntry, 
 		}
 		cost := openRouterCatalogCost(row.Pricing)
 		if row.Pricing != nil && row.Pricing.ImageOutput != nil {
-			cost.ImageOutput = new(openRouterRate(*row.Pricing.ImageOutput, cost.Output))
+			var price string
+			_ = json.Unmarshal(row.Pricing.ImageOutput, &price)
+			cost.ImageOutput = new(openRouterRate(price, cost.Output))
 		}
 		catalog.ImageModels = append(catalog.ImageModels, &ImageModel{
 			ID: row.ID, Type: "image", Name: row.Name, Api: api, Provider: ImageProviderOpenRouter, BaseURL: openRouterCatalogBaseURL,

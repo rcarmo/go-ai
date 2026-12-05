@@ -113,3 +113,14 @@ func TestV180NativeOpenRouterChatMetadataDetached(t *testing.T) {
 	}
 	check("cached", cached)
 }
+
+func TestV180NativeOpenRouterChatIgnoresImageOnlyPricingMetadata(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"data":[{"id":"listed","pricing":{"prompt":"0.000003","image_output":{"unrecognised":true}}}]}`))
+	}))
+	defer server.Close()
+	models, err := goai.PersonalizeOpenRouterCatalog(t.Context(), server.Client(), server.URL, "key", []*goai.Model{{ID: "listed", Provider: goai.ProviderOpenRouter}})
+	if err != nil || len(models) != 1 || models[0].Cost.Input != 3 || models[0].Cost.ImageOutput != nil {
+		t.Fatalf("chat model was affected by image pricing metadata: %+v %v", models, err)
+	}
+}

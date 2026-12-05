@@ -140,7 +140,7 @@ type openRouterRates struct {
 }
 type openRouterPricing struct {
 	openRouterRates
-	ImageOutput *string `json:"image_output"`
+	ImageOutput json.RawMessage `json:"image_output"`
 	Overrides   []struct {
 		Min   *int            `json:"min_prompt_tokens"`
 		Start json.RawMessage `json:"utc_start"`
