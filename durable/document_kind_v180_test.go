@@ -121,7 +121,7 @@ func TestV180ExplicitEmptyKindFilters(t *testing.T) {
 		if err != nil || len(selected.Items) != 1 || selected.Items[0].ID != all.Items[1].ID {
 			t.Fatalf("existing string filter: %+v %v", selected, err)
 		}
-		legacy, err := b.store.(nativeTestStorage).Documents(bg, Query{Scope: "session", KindSet: true, Limit: 10})
+		legacy, err := b.store.Documents(bg, Query{Scope: "session", KindSet: true, Limit: 10})
 		if err != nil || len(legacy) != 2 || !slices.Equal([]ID{legacy[0].ID, legacy[1].ID}, []ID{first.Items[0].ID, second.Items[0].ID}) {
 			t.Fatalf("legacy document filter: %+v %v", legacy, err)
 		}
