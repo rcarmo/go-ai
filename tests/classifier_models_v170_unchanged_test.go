@@ -65,8 +65,8 @@ func TestV170ClassifierModelsUnchangedOriginal(t *testing.T) {
 			api        goai.ClassifierApi
 		}{
 			{goai.ClassifierProviderVercelAIGateway, "typesafe-ai/jev", "https://ai-gateway.vercel.sh/typesafe/v1/systemone", 32000, goai.ClassifierApiTypeSafeSystemOne},
-			{goai.ClassifierProviderOpenCode, "jev-1.13", "https://opencode.ai/inference/systemone/v1/systemone", 32000, goai.ClassifierApiTypeSafeSystemOne},
-			{goai.ClassifierProviderOpenCode, "jev-1.13-free", "https://opencode.ai/inference/systemone/v1/systemone", 32000, goai.ClassifierApiTypeSafeSystemOne},
+			{goai.ClassifierProviderOpenCode, "jev-1.13", "https://opencode.ai/inference/systemone/v1/systemone", 64000, goai.ClassifierApiTypeSafeSystemOne},
+			{goai.ClassifierProviderOpenCode, "jev-1.13-free", "https://opencode.ai/inference/systemone/v1/systemone", 64000, goai.ClassifierApiTypeSafeSystemOne},
 		} {
 			model := goai.GetClassifierModel(tc.provider, tc.id)
 			if model == nil || model.Api != tc.api || model.ContextWindow != tc.wantWindow || goai.GetModel(goai.Provider(tc.provider), tc.id) != nil {

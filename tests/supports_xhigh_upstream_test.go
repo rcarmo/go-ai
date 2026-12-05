@@ -72,7 +72,7 @@ func TestSupportsXHighIncludesXHighButNotOffForAnthropicClaudeFable5(t *testing.
 }
 
 func TestSupportsXHighDoesNotIncludeXHighForClaudeSonnet45(t *testing.T) {
-	assertThinkingNotContains(t, requireModelForThinking(t, goai.ProviderAnthropic, "claude-sonnet-4-5"), "xhigh")
+	assertThinkingNotContains(t, retiredChatModelV170(t, goai.ProviderAnthropic, "claude-sonnet-4-5"), "xhigh")
 }
 
 // Source: pi v1.8.0 supports-xhigh.test.ts:81–85.
@@ -156,7 +156,7 @@ func TestSupportsXHighMatchesDeepSeekV4ProOnOpenCodeGo130(t *testing.T) {
 }
 
 func TestSupportsXHighIncludesMinimalLowMediumHighPlusOffForOpenCodeGoKimiK27Code(t *testing.T) {
-	assertThinkingLevels(t, requireModelForThinking(t, goai.ProviderOpenCodeGo, "kimi-k2.7-code"), []string{"off", "minimal", "low", "medium", "high"})
+	assertThinkingLevels(t, retiredChatModelV170(t, goai.ProviderOpenCodeGo, "kimi-k2.7-code"), []string{"off", "minimal", "low", "medium", "high"})
 }
 
 func TestSupportsXHighExcludesThinkingOffForMoonshotKimiK27CodeModels(t *testing.T) {
@@ -277,7 +277,12 @@ func TestSourceV160SupportsXHigh(t *testing.T) {
 	}
 	for _, tc := range fixtures {
 		t.Run(string(tc.provider)+"/"+tc.id, func(t *testing.T) {
-			model := requireModelForThinking(t, tc.provider, tc.id)
+			var model *goai.Model
+			if tc.provider == goai.ProviderAnthropic && tc.id == "claude-sonnet-4-5" {
+				model = retiredChatModelV170(t, tc.provider, tc.id)
+			} else {
+				model = requireModelForThinking(t, tc.provider, tc.id)
+			}
 			if tc.exact != "" {
 				assertThinkingLevels(t, model, strings.Fields(tc.exact))
 			}

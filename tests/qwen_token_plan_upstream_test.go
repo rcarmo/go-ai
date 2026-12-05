@@ -156,7 +156,7 @@ func TestQwenTokenPlanReasoning(t *testing.T) {
 			for _, id := range p.effort {
 				t.Run("effort-map/"+id, func(t *testing.T) {
 					want := map[goai.ModelThinkingLevel]*string{"minimal": nil, "low": nil, "medium": nil, "high": &high, "xhigh": nil, "max": &max}
-					if id == "glm-5.3" {
+					if id == "glm-5.3" || id == "deepseek-v4-flash-0731" || id == "deepseek-v4-pro-0813" {
 						want["low"] = &low
 					}
 					assertQwenThinkingMap(t, p.provider, id, want)

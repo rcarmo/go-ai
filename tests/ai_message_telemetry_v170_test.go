@@ -65,6 +65,9 @@ func TestSourceV170AIMessageTelemetryThinkingLevels(t *testing.T) {
 	} {
 		t.Run(tc.provider+"/"+tc.id, func(t *testing.T) {
 			model := goai.GetModel(goai.Provider(tc.provider), tc.id)
+			if tc.provider == "anthropic" && tc.id == "claude-sonnet-4-5" {
+				model = retiredChatModelV170(t, goai.Provider(tc.provider), tc.id)
+			}
 			if model == nil {
 				t.Fatal("model not found")
 			}

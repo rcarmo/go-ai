@@ -11,7 +11,7 @@ func TestV101SingleFieldCompatibilityMetadataRetained(t *testing.T) {
 	goai.ClearModels()
 	t.Cleanup(goai.RegisterBuiltinModels)
 	goai.RegisterBuiltinModels()
-	for _, id := range []string{"claude-haiku-4-5", "claude-haiku-4-5-20251001", "claude-opus-4-5", "claude-opus-4-5-20251101", "claude-sonnet-4-5", "claude-sonnet-4-5-20250929"} {
+	for _, id := range []string{"claude-haiku-4-5", "claude-haiku-4-5-20251001", "claude-opus-4-5", "claude-opus-4-5-20251101"} {
 		m := goai.GetModel(goai.ProviderAnthropic, id)
 		if m == nil || m.AnthropicCompat == nil || m.AnthropicCompat.SupportsStrictTools == nil || !*m.AnthropicCompat.SupportsStrictTools {
 			t.Fatalf("strict-only compat lost for %s: %#v", id, m)

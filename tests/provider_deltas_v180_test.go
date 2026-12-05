@@ -29,8 +29,10 @@ func v180ProviderRows(t *testing.T) map[string]json.RawMessage {
 }
 
 // Source: packages/ai/test/classifier-models.test.ts, Baseten and OpenCode Go.
-// The two v1.8.0 rows are loaded directly while the classifier catalog is on v1.7.0.
+// Published v1.8.0 rows must be reachable through the built-in typed registry.
 func TestV180ProviderClassifierSystemOne(t *testing.T) {
+	goai.RegisterBuiltinModels()
+	goai.RegisterBuiltinClassifierModels()
 	rows := v180ProviderRows(t)
 	for _, tc := range []struct{ provider, id, url, keyEnv string }{
 		{"baseten", "decision-models/baseten-elephant-9b-latest", "https://inference.baseten.co/v1/systemone", "BASETEN_API_KEY"},
@@ -41,10 +43,8 @@ func TestV180ProviderClassifierSystemOne(t *testing.T) {
 			if err := json.Unmarshal(rows[tc.provider], &row); err != nil {
 				t.Fatal(err)
 			}
-			runtime := goai.NewModelRuntime(nil)
-			runtime.SetProvider(v170TypedCatalogProvider{id: tc.provider, classifiers: []*goai.ClassifierModel{&row}})
-			model, ok := runtime.GetModelOfType(goai.ModelTypeClassifier, tc.provider, tc.id).(*goai.ClassifierModel)
-			if !ok || model.Api != goai.ClassifierApiTypeSafeSystemOne || runtime.GetModel(goai.Provider(tc.provider), tc.id) != nil {
+			model := goai.GetClassifierModel(goai.ClassifierProvider(tc.provider), tc.id)
+			if model == nil || model.Api != goai.ClassifierApiTypeSafeSystemOne || goai.GetModel(goai.Provider(tc.provider), tc.id) != nil || !reflect.DeepEqual(model, &row) {
 				t.Fatalf("operation separation: %#v", model)
 			}
 			state := map[string]any{"text": "yes"}
@@ -88,6 +88,7 @@ func TestV180ProviderClassifierSystemOne(t *testing.T) {
 
 // Source: packages/ai/test/openai-completions-tool-choice.test.ts, strict DeepSeek and non-strict Groq.
 func TestV180ProviderToolChoiceFromReleasedCompat(t *testing.T) {
+	goai.RegisterBuiltinModels()
 	rows := v180ProviderRows(t)
 	for _, tc := range []struct {
 		provider string
@@ -105,9 +106,8 @@ func TestV180ProviderToolChoiceFromReleasedCompat(t *testing.T) {
 			if err := json.Unmarshal(rows[tc.provider], &row); err != nil {
 				t.Fatal(err)
 			}
-			model := &row.Model
-			model.CompletionsCompat = row.Compat
-			if model.Api != goai.ApiOpenAICompletions || model.Provider != goai.Provider(tc.provider) || row.Compat == nil || row.Compat.SupportsStrictMode == nil || *row.Compat.SupportsStrictMode != tc.strict {
+			model := goai.GetModel(goai.Provider(tc.provider), row.ID)
+			if model == nil || model.Api != goai.ApiOpenAICompletions || model.Provider != goai.Provider(tc.provider) || row.Compat == nil || row.Compat.SupportsStrictMode == nil || *row.Compat.SupportsStrictMode != tc.strict || !reflect.DeepEqual(model.CompletionsCompat, row.Compat) {
 				t.Fatalf("published model=%+v compat=%+v", model, row.Compat)
 			}
 			var payload map[string]any

@@ -13,7 +13,7 @@ import (
 // packages/ai/test/baseten-models.test.ts at fb0fe823539f6d04850f6e34748c01f01f212e1f.
 func TestV170BasetenModelsUnchangedOriginal(t *testing.T) {
 	goai.RegisterBuiltinModels()
-	models := []string{"zai-org/GLM-5.2", "zai-org/GLM-5.2-Fast"}
+	models := []string{"zai-org/GLM-5.2"}
 	for _, id := range models {
 		model := goai.GetModel(goai.ProviderBaseten, id)
 		if model == nil {
@@ -22,6 +22,10 @@ func TestV170BasetenModelsUnchangedOriginal(t *testing.T) {
 		if !reflect.DeepEqual(model.Input, []string{"text"}) {
 			t.Errorf("%s input = %v, want [text]", id, model.Input)
 		}
+	}
+
+	if fast := goai.GetModel(goai.ProviderBaseten, "zai-org/GLM-5.2-Fast"); fast != nil {
+		t.Fatalf("retired Baseten model remains: %#v", fast)
 	}
 
 	model := goai.GetModel(goai.ProviderBaseten, "zai-org/GLM-5.2")

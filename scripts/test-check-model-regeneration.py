@@ -35,8 +35,7 @@ def run_check(repo: pathlib.Path, name: str, filename: str, corrupt_marker: str)
     if proc.returncode == 0:
         raise RuntimeError(f"{name} corruption unexpectedly passed regeneration comparator")
     combined = proc.stdout + proc.stderr
-    version = "v1.8.0" if filename == "image_models_generated.go" else "v1.7.0"
-    expected_diagnostic = f"{filename} does not match regeneration from exact {version} schema-v6 catalog"
+    expected_diagnostic = f"{filename} does not match regeneration from exact v1.8.0 schema-v6 catalog"
     required = [
         expected_diagnostic,
         corrupt_marker,

@@ -32,18 +32,21 @@ type SystemOneCompat struct {
 }
 
 type ClassifierModel struct {
-	ID            string             `json:"id"`
-	Type          string             `json:"type,omitempty"`
-	Name          string             `json:"name"`
-	Api           ClassifierApi      `json:"api"`
-	Provider      ClassifierProvider `json:"provider"`
-	BaseURL       string             `json:"baseUrl,omitempty"`
-	Headers       map[string]string  `json:"headers,omitempty"`
-	Input         []string           `json:"input,omitempty"`
-	Cost          ModelCost          `json:"cost"`
-	ContextWindow int                `json:"contextWindow"`
-	MaxTokens     int                `json:"maxTokens,omitempty"`
-	Compat        *SystemOneCompat   `json:"compat,omitempty"`
+	ID            string              `json:"id"`
+	Type          string              `json:"type,omitempty"`
+	Name          string              `json:"name"`
+	Api           ClassifierApi       `json:"api"`
+	Provider      ClassifierProvider  `json:"provider"`
+	BaseURL       string              `json:"baseUrl,omitempty"`
+	Headers       map[string]string   `json:"headers,omitempty"`
+	Input         []string            `json:"input,omitempty"`
+	Enabled       *bool               `json:"enabled,omitempty"`
+	Lab           string              `json:"lab,omitempty"`
+	Providers     []ModelProviderInfo `json:"providers,omitempty"`
+	Cost          ModelCost           `json:"cost"`
+	ContextWindow int                 `json:"contextWindow"`
+	MaxTokens     int                 `json:"maxTokens,omitempty"`
+	Compat        *SystemOneCompat    `json:"compat,omitempty"`
 }
 
 var (
@@ -131,6 +134,10 @@ func cloneClassifierModel(model *ClassifierModel) *ClassifierModel {
 		copy.Compat = &compat
 	}
 	copy.Input = append([]string{}, model.Input...)
+	if model.Enabled != nil {
+		copy.Enabled = new(*model.Enabled)
+	}
+	copy.Providers = append([]ModelProviderInfo(nil), model.Providers...)
 	copy.Cost = cloneModelCost(model.Cost)
 	if model.Headers != nil {
 		copy.Headers = map[string]string{}

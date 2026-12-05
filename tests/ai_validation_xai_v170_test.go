@@ -330,7 +330,7 @@ func TestSourceV170XiaomiEmptySignaturePublicReplayShape(t *testing.T) {
 
 func TestSourceV170ZAICodingPlanModels(t *testing.T) {
 	goai.RegisterBuiltinModels()
-	model := requireModel(t, goai.ProviderZAICodingCN, "glm-4.6v")
+	model := retiredChatModelV170(t, goai.ProviderZAICodingCN, "glm-4.6v")
 	if model.Api != goai.ApiOpenAICompletions || model.BaseURL != "https://open.bigmodel.cn/api/coding/paas/v4" || !model.Reasoning || !reflect.DeepEqual(model.Input, []string{"text", "image"}) || model.Cost.Input != .3 || model.Cost.Output != .9 || model.Cost.CacheRead != .05 || model.ContextWindow != 128000 || model.MaxTokens != 32768 || model.CompletionsCompat == nil || model.CompletionsCompat.MaxTokensField != "max_tokens" || model.CompletionsCompat.ThinkingFormat != "zai" || model.CompletionsCompat.ZaiToolStream == nil || !*model.CompletionsCompat.ZaiToolStream {
 		t.Fatalf("glm-4.6v metadata=%#v", model)
 	}
@@ -343,10 +343,11 @@ func TestSourceV170ZAICodingPlanModels(t *testing.T) {
 	if got := requireModel(t, goai.ProviderZAI, "glm-5.2").Cost; got.Input != 1.4 || got.Output != 4.4 || got.CacheRead != .26 || got.CacheWrite != 0 {
 		t.Fatalf("glm-5.2 cost=%#v", got)
 	}
-	for _, provider := range []goai.Provider{goai.ProviderZAI, goai.ProviderZAICodingCN} {
-		if got := requireModel(t, provider, "glm-5.3-highspeed").Cost; got.Input != 0 || got.Output != 0 || got.CacheRead != 0 || got.CacheWrite != 0 {
-			t.Fatalf("%s highspeed cost=%#v", provider, got)
-		}
+	if got := requireModel(t, goai.ProviderZAI, "glm-5.3-highspeed").Cost; got.Input != 0 || got.Output != 0 || got.CacheRead != 0 || got.CacheWrite != 0 {
+		t.Fatalf("global highspeed cost=%#v", got)
+	}
+	if removed := goai.GetModel(goai.ProviderZAICodingCN, "glm-5.3-highspeed"); removed != nil {
+		t.Fatalf("retired CN highspeed row remains: %#v", removed)
 	}
 	if got := requireModel(t, goai.ProviderZAI, "glm-5.2-highspeed").Cost; got.Input != 0 || got.Output != 0 || got.CacheRead != 0 || got.CacheWrite != 0 {
 		t.Fatalf("glm-5.2 highspeed cost=%#v", got)

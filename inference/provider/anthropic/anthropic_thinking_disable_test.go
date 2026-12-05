@@ -1,6 +1,8 @@
 package anthropic
 
 import (
+	"encoding/json"
+	"os"
 	"reflect"
 	"testing"
 
@@ -8,7 +10,7 @@ import (
 )
 
 func TestAnthropicThinkingDisableSendsDisabledForBudgetBasedReasoningModelsWhenThinkingIsOff(t *testing.T) {
-	req := captureAnthropicThinkingPayload(t, mustAnthropicModel(t, "claude-sonnet-4-5"), nil)
+	req := captureAnthropicThinkingPayload(t, historicalSonnet45V170(t), nil)
 	assertAnthropicThinking(t, req.Thinking, &anthropicThinking{Type: "disabled"})
 	if req.OutputConfig != nil {
 		t.Fatalf("output_config = %#v, want omitted", req.OutputConfig)
@@ -66,6 +68,27 @@ func TestAnthropicThinkingDisableMapsXHighReasoningToEffortXHighForClaudeOpus48(
 	if req.OutputConfig == nil || req.OutputConfig.Effort != "xhigh" {
 		t.Fatalf("output_config = %#v, want effort=xhigh", req.OutputConfig)
 	}
+}
+
+// The original wire check used a v1.7.0 model retired from the current catalog.
+func historicalSonnet45V170(t *testing.T) *goai.Model {
+	t.Helper()
+	data, err := os.ReadFile("testdata/catalog-v170-sonnet45.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var row struct {
+		goai.Model
+		Compat *goai.AnthropicMessagesCompat `json:"compat"`
+	}
+	if err := json.Unmarshal(data, &row); err != nil {
+		t.Fatal(err)
+	}
+	if row.ID != "claude-sonnet-4-5" || row.Provider != goai.ProviderAnthropic || row.Api != goai.ApiAnthropicMessages {
+		t.Fatalf("wrong v1.7.0 fixture: %#v", row)
+	}
+	row.AnthropicCompat = row.Compat
+	return &row.Model
 }
 
 func captureAnthropicThinkingPayload(t *testing.T, model *goai.Model, opts *goai.StreamOptions) anthropicRequest {

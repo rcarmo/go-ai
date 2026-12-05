@@ -1,0 +1,117 @@
+{
+  "anthropic/claude-sonnet-4-5": {
+    "id": "claude-sonnet-4-5",
+    "name": "Claude Sonnet 4.5 (latest)",
+    "api": "anthropic-messages",
+    "provider": "anthropic",
+    "baseUrl": "https://api.anthropic.com",
+    "reasoning": true,
+    "input": [
+      "text",
+      "image"
+    ],
+    "cost": {
+      "input": 3,
+      "output": 15,
+      "cacheRead": 0.3,
+      "cacheWrite": 3.75
+    },
+    "contextWindow": 200000,
+    "maxTokens": 64000,
+    "compat": {
+      "supportsStrictTools": true
+    },
+    "promptCache": {
+      "short": 300,
+      "long": 3600
+    },
+    "inputLimits": {
+      "maxRequestBytes": 33554432,
+      "images": {
+        "maxPerRequest": 100,
+        "resize": {
+          "maxWidth": 2000,
+          "maxHeight": 2000,
+          "maxBytes": 4718592,
+          "jpegQuality": 80
+        }
+      }
+    },
+    "type": "chat"
+  },
+  "opencode-go/kimi-k2.7-code": {
+    "id": "kimi-k2.7-code",
+    "name": "Kimi K2.7 Code",
+    "api": "openai-completions",
+    "provider": "opencode-go",
+    "baseUrl": "https://opencode.ai/inference/go/openai/v1",
+    "reasoning": true,
+    "input": [
+      "text",
+      "image"
+    ],
+    "cost": {
+      "input": 0.95,
+      "output": 4,
+      "cacheRead": 0.19,
+      "cacheWrite": 0
+    },
+    "contextWindow": 262144,
+    "maxTokens": 262144,
+    "compat": {
+      "supportsStore": false,
+      "supportsStrictMode": true,
+      "maxTokensField": "max_tokens"
+    },
+    "inputLimits": {
+      "images": {
+        "resize": {
+          "maxWidth": 2000,
+          "maxHeight": 2000,
+          "maxBytes": 4718592,
+          "jpegQuality": 80
+        }
+      }
+    },
+    "type": "chat"
+  },
+  "zai-coding-cn/glm-4.6v": {
+    "id": "glm-4.6v",
+    "name": "GLM-4.6V",
+    "api": "openai-completions",
+    "provider": "zai-coding-cn",
+    "baseUrl": "https://open.bigmodel.cn/api/coding/paas/v4",
+    "reasoning": true,
+    "input": [
+      "text",
+      "image"
+    ],
+    "cost": {
+      "input": 0.3,
+      "output": 0.9,
+      "cacheRead": 0.05,
+      "cacheWrite": 0
+    },
+    "contextWindow": 128000,
+    "maxTokens": 32768,
+    "compat": {
+      "supportsStore": false,
+      "supportsReasoningEffort": false,
+      "maxTokensField": "max_tokens",
+      "thinkingFormat": "zai",
+      "supportsStrictMode": true,
+      "zaiToolStream": true
+    },
+    "inputLimits": {
+      "images": {
+        "resize": {
+          "maxWidth": 2000,
+          "maxHeight": 2000,
+          "maxBytes": 4718592,
+          "jpegQuality": 80
+        }
+      }
+    },
+    "type": "chat"
+  }
+}

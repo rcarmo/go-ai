@@ -27,7 +27,7 @@ func TestV0843ZAICodingPlanModels(t *testing.T) {
 			t.Fatalf("unexpected CN ZAI coding model: %#v", model)
 		}
 	}
-	for _, id := range []string{"glm-4.6v", "glm-5.3", "glm-5.3-flash", "glm-5.3-highspeed"} {
+	for _, id := range []string{"glm-5.3", "glm-5.3-flash"} {
 		if !cn[id] {
 			t.Fatalf("zai-coding-cn should include %s", id)
 		}

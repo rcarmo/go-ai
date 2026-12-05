@@ -89,8 +89,8 @@ func TestSourceV160OpenAICompletionsToolChoice(t *testing.T) {
 		}
 		completionsChoiceRequiredV160(t, fn, []any{"required"})
 	})
-	t.Run("capable Groq catalogue model", func(t *testing.T) {
-		model := promptCacheCatalogueV160(t, "groq", "openai/gpt-oss-20b")
+	t.Run("capable DeepSeek catalogue model", func(t *testing.T) {
+		model := promptCacheCatalogueV160(t, "deepseek", "deepseek-v4-pro")
 		if compat := model.CompletionsCompat; compat == nil || compat.SupportsStrictMode == nil || !*compat.SupportsStrictMode {
 			t.Fatalf("catalogue model must declare supportsStrictMode=true, got %+v", compat)
 		}

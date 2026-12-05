@@ -38,7 +38,12 @@ func TestParityWave1AnthropicTemperatureAndThinkingPublicPayloadsV170(t *testing
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			model := mustAnthropicModel(t, tt.model)
+			var model *goai.Model
+			if tt.model == "claude-sonnet-4-5" {
+				model = historicalSonnet45V170(t)
+			} else {
+				model = mustAnthropicModel(t, tt.model)
+			}
 			payload := captureParityWave1AnthropicPayload(t, model, &goai.StreamOptions{Temperature: tt.temperature, Reasoning: tt.reasoning})
 			if !equalFloatPointers(payload.Temperature, tt.wantTemp) {
 				t.Fatalf("temperature = %v, want %v", payload.Temperature, tt.wantTemp)
