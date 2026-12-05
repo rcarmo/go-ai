@@ -20,6 +20,8 @@ The fixture at `tests/testdata/provider-v180-records.json` extracts two chat and
 
 ## Other changed AI test paths
 
+These dispositions are for `b13d3ff0`. [Native catalog regeneration](native-catalogs.md) records the later checks of the bundled v1.8.0 metadata and default built-in classifier lookups.
+
 | Changed path or group, relative to `packages/ai/test` | Disposition of the v1.8.0 change |
 | --- | --- |
 | `google-raw-stop-reason`, `google-shared-gemini3-unsigned-tool-call`, `oauth-callback-server`, `openai-completions-raw-stop-reason`, `openai-completions-reasoning-details`, `overflow`, `retry` | Exact changed assertions and named witnesses are in [first runtime batch](first-runtime-batch.md). These files ran again in the pinned oracle. Existing native replay and retry suites also ran; the earlier mapping is limited to the assertions listed there. |
@@ -27,7 +29,7 @@ The fixture at `tests/testdata/provider-v180-records.json` extracts two chat and
 | `model-data-validation` | The changed case uses a synthetic chat and image pair with one ID. Go's published-record comparator retains operation type and the new selector; the synthetic TypeScript hydration fixture is not a native mapping. |
 | `openrouter-user-models` | The image fixture changes selector; the chat filtering algorithm is unchanged. Go's `TestOpenRouter120CredentialCatalogRegionalLimitsPricesAndIsolation` and `TestOpenRouter120FallbackMalformedEmptyAndCancelled` exercises chat-only filtering independently. The whole mixed-operation original does not have a new native witness. |
 | `baseten-models` | The source tests the retained GLM 5.2 text-only row; the fast row leaves that fixture and the released catalog. The Baseten request dialect is already covered by `baseten_models_v170_test.go`. Built-in membership changes belong to the catalog step. |
-| `providers`, `qwen-token-plan-models`, `zai-coding-plan-models` | Catalog-dependent checks: DeepSeek fast-mode flags, dated Qwen thinking-level entries, and Zai China Coding Plan IDs and prices. The Go bundled chat records still use v1.7.0; these changes are not counted as mapped. |
+| `providers`, `qwen-token-plan-models`, `zai-coding-plan-models` | Catalog-dependent checks: DeepSeek mid-conversation system-message flags, dated Qwen thinking-level entries, and Zai China Coding Plan IDs and prices. The Go bundled chat records still use v1.7.0; these changes are not counted as mapped. |
 | `classifier-images-live` | New OpenCode Zen classifier cases require network credentials. The System One transport fixtures above do not establish live image support. |
 | `context-overflow`, `google-thinking-disable`, `image-tool-result`, `openai-responses-reasoning-replay-e2e`, `openrouter-cache-write-repro`, `responseid`, `total-tokens` | Model substitutions or a removed live Vertex case. All seven files skipped without credentials. Go simulated response ID, total-token, cache usage, replay, image and overflow tests are offline controls; they do not establish identical live provider behaviour. |
 

@@ -78,8 +78,12 @@ The [first runtime batch](first-runtime-batch.md) adds the upstream-to-Go crossw
 
 [Provider and dependency changes](provider-deltas.md) records the verified identity and classifier auth changes, the remaining AI test dispositions and the pinned dependency comparison. The full offline suite, vet and Staticcheck passed on `b13d3ff0`.
 
+## Native catalogs
+
+[Native catalog regeneration](native-catalogs.md) records the single v1.8.0 snapshot, 1,845 matching public records, built-in classifier routing, the alias and removal audit, and the full offline gate on `860110b2`.
+
 ## Open release gaps
 - **Durable runtime:** native task names remain nonempty; Node prepare-count and other backend-specific cases are not Go mappings. Real Windows execution and a native Windows shell remain outside the verified scope.
-- **AI:** The v1.8.0 chat and classifier catalogs, OpenRouter endpoint discovery and live provider cases are open. Classifier transport checks used the released rows through a fixture provider; built-in lookup still needs catalog regeneration.
+- **AI:** OpenRouter endpoint discovery and live provider cases are open. The native catalogs contain the published selectors and were verified independently of live model listings.
 
 Live credentials, alternate engines, hosted CI, and release gates were not run.

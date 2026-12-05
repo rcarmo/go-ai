@@ -39,7 +39,7 @@ Five targeted rounds and 110 broader Go tests passed with loopback only. The reg
 
 The full shuffled offline suite (seed 42, Durable 493.072 s) and vet passed on `c60497cd`. Staticcheck flagged the capitalised missing-prompt error. `0c9d29fa` adds a line-specific exception for the pinned diagnostic and strengthens the HTTP failure, cost presence and missing-prompt assertions without changing executable provider code. The strengthened tests passed five rounds; vet and Staticcheck passed on `0c9d29fa`.
 
-To reproduce against pre-extracted offline package inputs:
+To reproduce the mixed-snapshot check at `c60497cd`, use the two pre-extracted offline package inputs below. The [current verifier](native-catalogs.md) uses only v1.8.0:
 
 ```sh
 PI_AI_MODELS_GENERATED_JS=/path/to/pi-ai-1.7.0/package/dist/models.generated.js \
