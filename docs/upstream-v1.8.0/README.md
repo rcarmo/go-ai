@@ -98,6 +98,10 @@ The [first runtime batch](first-runtime-batch.md) adds the upstream-to-Go crossw
 
 [Native resource checks](native-resource.md) record the bounded 12-megapixel resize and the atomic refusal of the upstream-sized ownership transaction. The full offline suite, vet and Staticcheck passed on `5df44cef`.
 
+## Native Schema
+
+[Native Schema verification](native-schema.md) records the unchanged pinned inputs, 208 revalidated named witnesses and 4,213 corpus vectors.
+
 ## Open release gaps
 - **Durable runtime:** the 20,000-deep one-commit ownership workload has not been mapped at upstream scale. Node prepare-count and other backend-specific cases are outside the native gate.
 - **AI:** OpenRouter raw listing inputs and the published selectors now have separate native checks. Live retrieval of listings, live authentication and other credential-gated provider cases have not run.
