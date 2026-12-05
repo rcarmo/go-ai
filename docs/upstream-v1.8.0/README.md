@@ -70,8 +70,12 @@ The [first runtime batch](first-runtime-batch.md) adds the upstream-to-Go crossw
 
 [Storage and scheduler deltas](durable-deltas.md) records empty document kinds and explicit-empty scans, the fixed-clock sleep control, and the timing-only and backend-specific dispositions. The full offline suite passed on `f112024a`; vet and Staticcheck passed after test-only cleanup at `36a3c7fa`.
 
+## OpenRouter image routing
+
+[OpenRouter image routes](openrouter-image-routes.md) records the route split, 31 pinned originals, loopback witnesses and full-record checks for the 75-model v1.8.0 image catalog. The full offline suite passed on `c60497cd`; the tighter assertions, vet and Staticcheck passed on `0c9d29fa`.
+
 ## Open release gaps
 - **Durable runtime:** native task names remain nonempty; Node prepare-count and other backend-specific cases are not Go mappings. Real Windows execution and a native Windows shell remain outside the verified scope.
-- **AI:** OpenRouter chat image routing and the remaining changed provider tests are open. Published catalog differences are inventoried; the Go records have not been regenerated.
+- **AI:** Remaining provider changes, OpenRouter endpoint discovery, and the v1.8.0 chat and classifier catalogs are open.
 
 Live credentials, alternate engines, hosted CI, and release gates were not run.

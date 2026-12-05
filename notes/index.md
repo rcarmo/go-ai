@@ -2,6 +2,7 @@
 
 Compact index. Read a linked note only when it is relevant to the current task.
 
+- [Upstream v1.8.0 target](../docs/upstream-v1.8.0/README.md) — pinned inputs, runtime witnesses and remaining catalog and release gaps.
 - [Upstream v1.6.0 target](../docs/upstream-v1.6.0/README.md) — verified tag, package assets, review inventory and focused test results.
 - [Archived v1.6.0 plan through round 21](archive/upstream-v1.6.0-plan-through-round-21.md) — completed rounds and their commit references. The editable plan holds the current checklist.
 - [Historical v1.5.0 alignment roadmap](../docs/upstream-v1.5.0/alignment-roadmap.md) — gaps, baseline and acceptance criteria at the older target.
