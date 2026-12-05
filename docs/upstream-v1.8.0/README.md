@@ -74,8 +74,12 @@ The [first runtime batch](first-runtime-batch.md) adds the upstream-to-Go crossw
 
 [OpenRouter image routes](openrouter-image-routes.md) records the route split, 31 pinned originals, loopback witnesses and full-record checks for the 75-model v1.8.0 image catalog. The full offline suite passed on `c60497cd`; the tighter assertions, vet and Staticcheck passed on `0c9d29fa`.
 
+## Provider and dependency changes
+
+[Provider and dependency changes](provider-deltas.md) records the verified identity and classifier auth changes, the remaining AI test dispositions and the pinned dependency comparison. The full offline suite, vet and Staticcheck passed on `b13d3ff0`.
+
 ## Open release gaps
 - **Durable runtime:** native task names remain nonempty; Node prepare-count and other backend-specific cases are not Go mappings. Real Windows execution and a native Windows shell remain outside the verified scope.
-- **AI:** Remaining provider changes, OpenRouter endpoint discovery, and the v1.8.0 chat and classifier catalogs are open.
+- **AI:** The v1.8.0 chat and classifier catalogs, OpenRouter endpoint discovery and live provider cases are open. Classifier transport checks used the released rows through a fixture provider; built-in lookup still needs catalog regeneration.
 
 Live credentials, alternate engines, hosted CI, and release gates were not run.
