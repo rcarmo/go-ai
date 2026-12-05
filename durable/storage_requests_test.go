@@ -68,7 +68,7 @@ func storageRequestMatrix120(t *testing.T, store Storage) {
 			return e
 		}},
 		{"document-kind", func() error {
-			_, _, e := history.FindDocument(bg, DocumentAddress{Scope: "session", Kind: ""}, CurrentDocumentPoint())
+			_, _, e := history.FindDocument(bg, DocumentAddress{Scope: "session", Kind: "nul.\x00"}, CurrentDocumentPoint())
 			return e
 		}},
 		{"document-point", func() error { _, _, e := history.DocumentAt(bg, 1, DocumentPoint{Current: true, Seq: 1}); return e }},

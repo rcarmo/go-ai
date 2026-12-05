@@ -155,17 +155,21 @@ func (s *SQLiteStorage) readUpstreamSQLitePrefix() error {
 		}},
 		{"documents", func(id ID, raw []byte, _ uint64) error {
 			var record struct {
-				DocumentCreate
+				documentCreateWire
 				CreatedAt uint64 `json:"createdAt"`
 				RetiredAt uint64 `json:"retiredAt"`
 			}
 			if err := json.Unmarshal(raw, &record); err != nil || record.ID != id || record.CreatedAt == 0 || record.CreatedAt >= nextSeq || record.RetiredAt >= nextSeq || (record.RetiredAt != 0 && record.RetiredAt < record.CreatedAt) {
 				return ErrCorrupt
 			}
-			if err := record.DocumentCreate.validate(); err != nil {
+			create, err := record.create()
+			if err != nil {
 				return err
 			}
-			doc := Document{ID: id, Scope: record.Scope.Kind, Kind: record.Kind, History: record.History, Fork: record.Fork, CreatedAt: record.CreatedAt, RetiredAt: record.RetiredAt, Retired: record.RetiredAt != 0}
+			if err := create.validate(); err != nil {
+				return err
+			}
+			doc := Document{ID: id, Scope: record.Scope.Kind, Kind: create.Kind, History: record.History, Fork: record.Fork, CreatedAt: record.CreatedAt, RetiredAt: record.RetiredAt, Retired: record.RetiredAt != 0}
 			if record.Key != nil {
 				doc.Key, doc.Family = *record.Key, true
 			}

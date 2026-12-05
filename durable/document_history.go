@@ -1,8 +1,33 @@
 package durable
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 )
+
+// UnmarshalJSON keeps the native frame/checkpoint discriminator required:
+// missing and null are malformed, not an empty document kind.
+func (d *Document) UnmarshalJSON(data []byte) error {
+	type fields Document
+	var out fields
+	wire := struct {
+		*fields
+		Kind *string `json:"kind"`
+	}{fields: &out}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&wire); err != nil {
+		return err
+	}
+	if wire.Kind == nil {
+		return reject("document kind absent")
+	}
+	out.Kind = *wire.Kind
+	*d = Document(out)
+	return nil
+}
 
 // DocumentScope is exact: session requires Owner0; conversation/task require a
 // nonzero owner. It never treats zero as a wildcard.
@@ -24,6 +49,8 @@ type DocumentQuery struct {
 	Owner ID            `json:"owner,omitempty"`
 	At    DocumentPoint `json:"at"`
 	Kind  string        `json:"kind,omitempty"`
+	// KindSet selects even an empty Kind; a nonempty Kind still selects by itself.
+	KindSet bool `json:"kindSet,omitempty"`
 }
 
 // DocumentHistoryStorage adds exact point reads and lifecycle membership to
@@ -208,7 +235,8 @@ func (c *storeCore) ScanDocuments(ctx context.Context, q DocumentQuery, limit in
 	if err := validateDocumentPoint(q.At); err != nil {
 		return Page[Document]{}, err
 	}
-	if q.Kind != "" && !validDocumentKind(q.Kind) {
+	kindSet := q.KindSet || q.Kind != ""
+	if kindSet && !validDocumentKind(q.Kind) {
 		return Page[Document]{}, storageRequest("invalid document kind")
 	}
 	if err := checkPage(c.limits, limit); err != nil {
@@ -221,7 +249,7 @@ func (c *storeCore) ScanDocuments(ctx context.Context, q DocumentQuery, limit in
 	page := Page[Document]{Items: []Document{}}
 	for _, id := range ids(c.state.Documents) {
 		d := c.state.Documents[id]
-		if (hasAfter && int64(id) <= after) || d.Scope != q.Scope || d.Owner != q.Owner || (q.Kind != "" && d.Kind != q.Kind) || !aliveDocument(d, q.At) {
+		if (hasAfter && int64(id) <= after) || d.Scope != q.Scope || d.Owner != q.Owner || (kindSet && d.Kind != q.Kind) || !aliveDocument(d, q.At) {
 			continue
 		}
 		if len(page.Items) == limit {

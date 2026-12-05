@@ -469,6 +469,8 @@ type Query struct {
 	Key          *string
 	After        ID
 	Limit        int
+	// KindSet selects even an empty Kind for document queries.
+	KindSet bool
 }
 
 // Storage acknowledgements follow append/sync settlement and state adoption.

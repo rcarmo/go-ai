@@ -1150,7 +1150,7 @@ func (c *storeCore) Documents(ctx context.Context, q Query) ([]Document, error) 
 	r := []Document{}
 	for _, id := range ids(s.Documents) {
 		v := s.Documents[id]
-		if id <= q.After || v.Retired || (q.Scope != "" && v.Scope != q.Scope) || (q.Owner != 0 && v.Owner != q.Owner) || (q.Kind != "" && v.Kind != q.Kind) || (q.Key != nil && v.Key != *q.Key) {
+		if id <= q.After || v.Retired || (q.Scope != "" && v.Scope != q.Scope) || (q.Owner != 0 && v.Owner != q.Owner) || ((q.KindSet || q.Kind != "") && v.Kind != q.Kind) || (q.Key != nil && v.Key != *q.Key) {
 			continue
 		}
 		r = append(r, v)

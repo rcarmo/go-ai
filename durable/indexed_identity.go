@@ -18,9 +18,9 @@ func indexedIdentityProblem(what, value string) string {
 }
 
 // A document kind is indexed text, not an extension or handler name. Keep the
-// existing Go length and nonempty constraints while allowing literal quotes.
+// Go length limit, but accept the empty kind as a distinct identity.
 func validDocumentKind(kind string) bool {
-	return len(kind) > 0 && len(kind) <= 128 && indexedIdentityProblem("Document kind", kind) == ""
+	return len(kind) <= 128 && indexedIdentityProblem("Document kind", kind) == ""
 }
 
 // Document family keys use the upstream toWellFormed policy: a lone UTF-16

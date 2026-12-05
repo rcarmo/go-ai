@@ -45,8 +45,23 @@ type StorageWrite struct {
 	ID      ID
 }
 
+// A decoded kind must be present even when its value is empty. Source-layout
+// records embed the same fields alongside their lifecycle metadata.
+type documentCreateWire struct {
+	DocumentCreate
+	Kind *string `json:"kind"`
+}
+
+func (w documentCreateWire) create() (DocumentCreate, error) {
+	if w.Kind == nil {
+		return DocumentCreate{}, reject("document create kind absent")
+	}
+	w.DocumentCreate.Kind = *w.Kind
+	return w.DocumentCreate, nil
+}
+
 func (r DocumentCreate) validate() error {
-	if r.ID == 0 || r.Kind == "" {
+	if r.ID == 0 || !validDocumentKind(r.Kind) {
 		return reject("document create identity")
 	}
 	switch r.Scope.Kind {
@@ -253,10 +268,15 @@ func (w *StorageWrite) UnmarshalJSON(data []byte) error {
 		}
 	}
 	if raw, ok := envelope["record"]; ok {
-		result.Record = new(DocumentCreate)
-		if err := decodePublicJSON(raw, result.Record); err != nil {
+		var wire documentCreateWire
+		if err := decodePublicJSON(raw, &wire); err != nil {
 			return err
 		}
+		record, err := wire.create()
+		if err != nil {
+			return err
+		}
+		result.Record = &record
 	}
 	if raw, ok := envelope["id"]; ok {
 		if err := decodePublicJSON(raw, &result.ID); err != nil {

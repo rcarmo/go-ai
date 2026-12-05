@@ -28,6 +28,8 @@ type TaskQuery struct {
 	AbortRequested *bool     `json:"abortRequested,omitempty"`
 	Background     *bool     `json:"background,omitempty"`
 	Order          ScanOrder `json:"order,omitempty"`
+	// KindSet selects even an empty Kind; a nonempty Kind still selects by itself.
+	KindSet bool `json:"kindSet,omitempty"`
 }
 type SubmissionQuery struct {
 	Conversation ID        `json:"conversation,omitempty"`
@@ -196,6 +198,7 @@ func scanTasks(state Snapshot, q TaskQuery, limit int, cursor Cursor, l Limits) 
 	if err != nil {
 		return Page[TaskRecord]{}, err
 	}
+	kindSet := q.KindSet || q.Kind != ""
 	return scanPage(state.Tasks, order, after, hasAfter, limit, func(v Task) bool {
 		status := v.Status
 		if v.Execution != nil && v.Execution.Native != nil {
@@ -203,7 +206,7 @@ func scanTasks(state Snapshot, q TaskQuery, limit int, cursor Cursor, l Limits) 
 		} else if terminalStatus(status) {
 			status = "terminal"
 		}
-		return (q.Conversation == 0 || v.Conversation == q.Conversation) && (q.Kind == "" || v.Kind == q.Kind) && (q.Status == "" || status == q.Status) && (q.AbortRequested == nil || taskAborted(v) == *q.AbortRequested) && (q.Background == nil || taskBackground(v) == *q.Background)
+		return (q.Conversation == 0 || v.Conversation == q.Conversation) && (!kindSet || v.Kind == q.Kind) && (q.Status == "" || status == q.Status) && (q.AbortRequested == nil || taskAborted(v) == *q.AbortRequested) && (q.Background == nil || taskBackground(v) == *q.Background)
 	}, func(v Task) (TaskRecord, error) { return canonicalStoredTask(v, l) })
 }
 func scanSubmissions(state Snapshot, q SubmissionQuery, limit int, cursor Cursor, l Limits) (Page[SubmissionRecord], error) {
