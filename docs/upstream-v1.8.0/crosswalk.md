@@ -14,6 +14,8 @@ The checked [inventory](test-inventory.tsv) pins 329 test files and distinguishe
 
 ## Remaining verification boundaries
 
+These dispositions describe `649600f6`. The later [native OpenRouter packet](native-openrouter.md) records the new typed personalisation and raw-list mapping evidence without changing the historical counts.
+
 - The two unmatched changed tests are `openrouter-user-models.test.ts` (its mixed typed personalisation fixture) and `sqlite-storage.test.ts` (Node's statement compile-count assertion). The source driver test skipped on Node 22; a prior Node 26 run observed four recompiles. Native scans read adopted state and do not use that prepare-count path.
 - JSONL, Chord Store, Cloudflare adapters, WASM and Node worker lifecycle, and native Windows shell transport are outside the verified Go implementation. Local Workerd and Linux-hosted originals establish only their own behaviour. The exact 12-megapixel Workerd image exceeds Go's existing resample scratch cap.
 - Native task names remain nonempty, and the 20,000-deep one-commit ownership case exceeds the Go write scope. The native tests preserve indexed identity checks, SQLite rollback and `synchronous=FULL` without changing those limits.
