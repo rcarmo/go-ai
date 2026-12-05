@@ -66,8 +66,12 @@ The [first runtime batch](first-runtime-batch.md) adds the upstream-to-Go crossw
 
 [Image processor lifetime](image-lifetime.md) records the verified Node and local Workerd originals, native ownership and cancellation, and the 12-megapixel fixture that exceeds Go's resample scratch budget. The native runtime is unchanged.
 
+## Remaining Durable changes
+
+[Storage and scheduler deltas](durable-deltas.md) records empty document kinds and explicit-empty scans, the fixed-clock sleep control, and the timing-only and backend-specific dispositions. The full offline suite passed on `f112024a`; vet and Staticcheck passed after test-only cleanup at `36a3c7fa`.
+
 ## Open release gaps
-- **Durable runtime:** remaining SQLite, scheduler and Session cases need disposition. Real Windows execution and a native Windows shell remain outside the verified scope.
+- **Durable runtime:** native task names remain nonempty; Node prepare-count and other backend-specific cases are not Go mappings. Real Windows execution and a native Windows shell remain outside the verified scope.
 - **AI:** OpenRouter chat image routing and the remaining changed provider tests are open. Published catalog differences are inventoried; the Go records have not been regenerated.
 
 Live credentials, alternate engines, hosted CI, and release gates were not run.

@@ -13,7 +13,7 @@ The cases come from pi [`session-tables.test.ts:333–404`](https://github.com/e
 | Open records with legacy explicitly empty IDs and keys without rewriting them. By-ID reads and raw document address/content still work. | `TestV180SessionKeepsLegacyEmptyIdentityRecords` (Go regression) |
 | An attempted table write fences later transaction reads; a sealed transaction stays sealed, even with an invalid argument. | `TestV180SessionIdentityKeepsTransactionFences` (Go regression) |
 
-New Session admission is stricter than raw legacy storage and wire decoding. The existing Go document-kind bounds still require 1–128 bytes. Go's string-valued scan filters also treat `""` as omitted; the upstream API can distinguish an omitted filter from an explicit empty kind. Those are outside the mapped cases in this slice.
+New Session admission is stricter than raw legacy storage and wire decoding. At this checkpoint Go still required a nonempty document kind and treated empty scan filters as omitted. The [follow-up packet](durable-deltas.md) adds empty document kinds and explicit-empty kind filters, while retaining the 128-byte limit.
 
 ## Verification
 
