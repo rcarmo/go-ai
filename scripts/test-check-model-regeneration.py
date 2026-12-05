@@ -30,15 +30,13 @@ def replace_once(path: pathlib.Path, old: str, new: str) -> None:
     path.write_text(text.replace(old, new, 1), encoding="utf-8")
 
 
-MISMATCH_PHRASE = "does not match regeneration from exact v1.7.0 schema-v6 catalog"
-
-
 def run_check(repo: pathlib.Path, name: str, filename: str, corrupt_marker: str) -> None:
     proc = subprocess.run(["bash", "./scripts/check-model-regeneration.sh"], cwd=repo, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if proc.returncode == 0:
         raise RuntimeError(f"{name} corruption unexpectedly passed regeneration comparator")
     combined = proc.stdout + proc.stderr
-    expected_diagnostic = f"{filename} {MISMATCH_PHRASE}"
+    version = "v1.8.0" if filename == "image_models_generated.go" else "v1.7.0"
+    expected_diagnostic = f"{filename} does not match regeneration from exact {version} schema-v6 catalog"
     required = [
         expected_diagnostic,
         corrupt_marker,

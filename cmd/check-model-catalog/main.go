@@ -15,30 +15,47 @@ import (
 
 func main() {
 	dir := flag.String("data-dir", "", "official pi-ai providers/data directory")
+	kinds := flag.String("kinds", "chat,image,classifier", "comma-separated model kinds to compare")
 	flag.Parse()
 	if *dir == "" {
 		fmt.Fprintln(os.Stderr, "-data-dir is required")
 		os.Exit(2)
 	}
-	if err := compare(*dir); err != nil {
+	selected := map[string]bool{}
+	for _, kind := range strings.Split(*kinds, ",") {
+		switch kind {
+		case "chat", "image", "classifier":
+			selected[kind] = true
+		default:
+			fmt.Fprintf(os.Stderr, "unknown catalog kind %q\n", kind)
+			os.Exit(2)
+		}
+	}
+	if err := compare(*dir, selected); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func compare(dir string) error {
+func compare(dir string, selected map[string]bool) error {
 	goai.RegisterBuiltinModels()
 	goai.RegisterBuiltinImageModels()
 	goai.RegisterBuiltinClassifierModels()
 	native := map[string]any{}
-	for _, m := range goai.ListModels("") {
-		native["chat/"+string(m.Provider)+"/"+m.ID] = m
+	if selected["chat"] {
+		for _, m := range goai.ListModels("") {
+			native["chat/"+string(m.Provider)+"/"+m.ID] = m
+		}
 	}
-	for _, m := range goai.ListImageModels("") {
-		native["image/"+string(m.Provider)+"/"+m.ID] = m
+	if selected["image"] {
+		for _, m := range goai.ListImageModels("") {
+			native["image/"+string(m.Provider)+"/"+m.ID] = m
+		}
 	}
-	for _, m := range goai.ListClassifierModels("") {
-		native["classifier/"+string(m.Provider)+"/"+m.ID] = m
+	if selected["classifier"] {
+		for _, m := range goai.ListClassifierModels("") {
+			native["classifier/"+string(m.Provider)+"/"+m.ID] = m
+		}
 	}
 	// Manifest membership is checked by generate-models; read it independently
 	// here to compare full records rather than its projected modelEntry fields.
@@ -72,6 +89,9 @@ func compare(dir string) error {
 				id, _ := want["id"].(string)
 				if id == "" || sourceKey != kind+":"+id || want["api"] != api || want["provider"] != provider {
 					return fmt.Errorf("invalid source identity: %s/%s/%s", provider, api, sourceKey)
+				}
+				if !selected[kind] {
+					continue
 				}
 				key := kind + "/" + provider + "/" + id
 				model, ok := native[key]

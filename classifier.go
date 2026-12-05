@@ -129,10 +129,7 @@ func cloneClassifierModel(model *ClassifierModel) *ClassifierModel {
 		copy.Compat = &compat
 	}
 	copy.Input = append([]string{}, model.Input...)
-	if rate := model.Cost.ImageOutput; rate != nil {
-		copy.Cost.ImageOutput = new(*rate)
-	}
-	copy.Cost.Tiers = append([]ModelCostTier(nil), model.Cost.Tiers...)
+	copy.Cost = cloneModelCost(model.Cost)
 	if model.Headers != nil {
 		copy.Headers = map[string]string{}
 		for key, value := range model.Headers {

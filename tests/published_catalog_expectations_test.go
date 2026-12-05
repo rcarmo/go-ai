@@ -7,9 +7,9 @@ const (
 	publishedChatProviders = 42
 	publishedChatAPIs      = 10
 
-	publishedImageModels    = 74
-	publishedImageProviders = 1
-	publishedImageAPIs      = 1
+	publishedImageModels    = 75 // v1.8.0
+	publishedImageProviders = 2
+	publishedImageAPIs      = 3
 
 	publishedClassifierModels    = 83
 	publishedClassifierProviders = 7

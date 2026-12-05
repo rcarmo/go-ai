@@ -26,8 +26,8 @@ func TestOpenRouterImagesReturnsTextPlusImagesInFinalOutput(t *testing.T) {
 		})
 	}))
 	defer server.Close()
-	model := &images.ImagesModel{ID: "google/gemini-3.1-flash-image-preview", Provider: images.ImagesProviderOpenRouter, Api: images.ImagesApiOpenRouter, BaseURL: server.URL, Input: []string{"text", "image"}, Output: []string{"text", "image"}, Cost: goai.ModelCost{Input: 0.015, Output: 0.03}, Headers: map[string]string{"HTTP-Referer": "https://example.com"}}
-	out, err := openrouter.GenerateImagesOpenRouter(model, images.ImagesContext{Input: []images.ImageInput{{Type: "text", Text: "Generate a dog"}}}, &images.ImagesOptions{APIKey: "test"})
+	model := &images.ImagesModel{ID: "google/gemini-3.1-flash-image-preview", Provider: images.ImagesProviderOpenRouter, Api: images.ImagesApiOpenRouterChat, BaseURL: server.URL, Input: []string{"text", "image"}, Output: []string{"text", "image"}, Cost: goai.ModelCost{Input: 0.015, Output: 0.03}, Headers: map[string]string{"HTTP-Referer": "https://example.com"}}
+	out, err := openrouter.GenerateImagesOpenRouterChat(model, images.ImagesContext{Input: []images.ImageInput{{Type: "text", Text: "Generate a dog"}}}, &images.ImagesOptions{APIKey: "test"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,8 +55,8 @@ func TestOpenRouterImagesReturnsTextPlusImagesInFinalOutput(t *testing.T) {
 func TestOpenRouterImagesPassesThroughAbortSignalAndReturnsAbortedResult(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	model := &images.ImagesModel{ID: "black-forest-labs/flux.2-pro", Provider: images.ImagesProviderOpenRouter, Api: images.ImagesApiOpenRouter, BaseURL: "https://example.invalid/v1", Input: []string{"text", "image"}, Output: []string{"image"}, Cost: goai.ModelCost{Input: 0.015, Output: 0.03}}
-	out, err := openrouter.GenerateImagesOpenRouter(model, images.ImagesContext{Input: []images.ImageInput{{Type: "text", Text: "Generate a dog"}}}, &images.ImagesOptions{APIKey: "test", Signal: ctx})
+	model := &images.ImagesModel{ID: "black-forest-labs/flux.2-pro", Provider: images.ImagesProviderOpenRouter, Api: images.ImagesApiOpenRouterChat, BaseURL: "https://example.invalid/v1", Input: []string{"text", "image"}, Output: []string{"image"}, Cost: goai.ModelCost{Input: 0.015, Output: 0.03}}
+	out, err := openrouter.GenerateImagesOpenRouterChat(model, images.ImagesContext{Input: []images.ImageInput{{Type: "text", Text: "Generate a dog"}}}, &images.ImagesOptions{APIKey: "test", Signal: ctx})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestOpenRouterImagesGenerateImagesResolvesFinalAssistantImagesResult(t *tes
 		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"images": []any{map[string]any{"image_url": "data:image/png;base64,ZmFrZS1wbmc="}}}}}})
 	}))
 	defer server.Close()
-	model := &images.ImagesModel{ID: "black-forest-labs/flux.2-pro", Provider: images.ImagesProviderOpenRouter, Api: images.ImagesApiOpenRouter, BaseURL: server.URL, Input: []string{"text", "image"}, Output: []string{"image"}, Cost: goai.ModelCost{Input: 0.015, Output: 0.03}}
+	model := &images.ImagesModel{ID: "black-forest-labs/flux.2-pro", Provider: images.ImagesProviderOpenRouter, Api: images.ImagesApiOpenRouterChat, BaseURL: server.URL, Input: []string{"text", "image"}, Output: []string{"image"}, Cost: goai.ModelCost{Input: 0.015, Output: 0.03}}
 	out, err := images.GenerateImages(model, images.ImagesContext{Input: []images.ImageInput{{Type: "text", Text: "Generate a dog"}}}, &images.ImagesOptions{APIKey: "test"})
 	if err != nil {
 		t.Fatal(err)
@@ -81,7 +81,7 @@ func TestOpenRouterImagesGenerateImagesResolvesFinalAssistantImagesResult(t *tes
 }
 
 func openRouterImageFixtureModel(id string, pricing goai.ModelCost) *images.ImagesModel {
-	return &images.ImagesModel{ID: id, Api: images.ImagesApiOpenRouter, Provider: images.ImagesProviderOpenRouter, BaseURL: "https://openrouter.ai/api/v1", Input: []string{"text", "image"}, Output: []string{"image", "text"}, Cost: pricing}
+	return &images.ImagesModel{ID: id, Api: images.ImagesApiOpenRouterChat, Provider: images.ImagesProviderOpenRouter, BaseURL: "https://openrouter.ai/api/v1", Input: []string{"text", "image"}, Output: []string{"image", "text"}, Cost: pricing}
 }
 
 func openRouterImageFixtureCall(t *testing.T, model *images.ImagesModel, prompt, response string, opts *images.ImagesOptions) (*images.AssistantImages, map[string]any) {

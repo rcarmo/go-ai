@@ -17,6 +17,11 @@ npm_version="${upstream_tag#v}"
 npm_url="${PI_AI_NPM_TARBALL_URL:-https://registry.npmjs.org/@earendil-works/pi-ai/-/pi-ai-$npm_version.tgz}"
 npm_sha256="d0dd546e7c7c1dfdab6582be8a177ed1184cc857b6a876d3ef576a1cc8088a12"
 manifest_sha256="d9c5aa7766128bc032ebd68e055760530bdf5b3ef56af445c01cc6ab0ba3fce3"
+# Image selectors changed in v1.8.0. Chat and classifier still use v1.7.0.
+image_tag="v1.8.0"
+image_npm_url="${PI_AI_IMAGE_NPM_TARBALL_URL:-https://registry.npmjs.org/@earendil-works/pi-ai/-/pi-ai-${image_tag#v}.tgz}"
+image_npm_sha256="5f8b002ff0e38fd7b6d4637c4bc0660ba5d0b833502013263827fd9f408ebcbc"
+image_manifest_sha256="f7e273b86b954b29a61deafa6411d88e130d4462b3c10604265d4d0e563eb56b"
 
 workdir="$(mktemp -d "${tmp_root%/}/run-XXXXXX")"
 export TMPDIR="$workdir" TMP="$workdir" TEMP="$workdir" GOTMPDIR="$workdir"
@@ -89,6 +94,7 @@ ensure_source_checkout() {
 }
 
 ensure_npm_package() {
+  local npm_version="$1" npm_url="$2" npm_sha256="$3"
   local dir="$cache_base/pi-ai-$npm_version-package"
   local marker="$dir/.sha256"
   if [[ ! -f "$dir/package/dist/models.generated.js" ]] || [[ "$(cat "$marker" 2>/dev/null || true)" != "$npm_sha256" ]]; then
@@ -111,8 +117,15 @@ ensure_npm_package() {
 if [[ -n "${PI_AI_MODELS_GENERATED_JS:-}" ]]; then
   source_models_js="$PI_AI_MODELS_GENERATED_JS"
 else
-  npm_package="$(ensure_npm_package)"
+  npm_package="$(ensure_npm_package "$npm_version" "$npm_url" "$npm_sha256")"
   source_models_js="$npm_package/dist/models.generated.js"
+fi
+
+if [[ -n "${PI_AI_IMAGE_MODELS_GENERATED_JS:-}" ]]; then
+  image_models_js="$PI_AI_IMAGE_MODELS_GENERATED_JS"
+else
+  image_package="$(ensure_npm_package "${image_tag#v}" "$image_npm_url" "$image_npm_sha256")"
+  image_models_js="$image_package/dist/models.generated.js"
 fi
 
 generated_chat="$workdir/models_generated.go"
@@ -132,6 +145,13 @@ if [[ ! -f "$manifest" || "$(sha256_file "$manifest")" != "$manifest_sha256" ]];
   exit 1
 fi
 
+image_data_dir="$(dirname "$image_models_js")/providers/data"
+image_manifest="$image_data_dir/.manifest.json"
+if [[ ! -f "$image_manifest" || "$(sha256_file "$image_manifest")" != "$image_manifest_sha256" ]]; then
+  echo "model regeneration requires the exact $image_tag schema-v6 catalog manifest" >&2
+  exit 1
+fi
+
 (
   cd "$repo_root"
   generator=("$go_cmd" run ./cmd/generate-models)
@@ -141,7 +161,7 @@ fi
     generator=("$binary")
   fi
   "${generator[@]}" -input "$source_models_js" -data-dir "$data_dir" -kind chat -output "$generated_chat" >/dev/null
-  "${generator[@]}" -input "$source_models_js" -data-dir "$data_dir" -kind image -output "$generated_images" >/dev/null
+  "${generator[@]}" -input "$image_models_js" -data-dir "$image_data_dir" -kind image -output "$generated_images" >/dev/null
   "${generator[@]}" -input "$source_models_js" -data-dir "$data_dir" -kind classifier -output "$generated_classifiers" >/dev/null
 )
 "$go_cmd" fmt "$generated_chat" "$generated_images" "$generated_classifiers" >/dev/null
@@ -149,21 +169,22 @@ fi
 compare_generated() {
   local want="$1"
   local got="$2"
-  local label="$3"
+  local label="$3" version="$4" source="$5"
   diff -u "$want" "$got" >/dev/null || {
-    echo "$label does not match regeneration from exact $upstream_tag schema-v6 catalog" >&2
-    echo "source: $source_models_js" >&2
+    echo "$label does not match regeneration from exact $version schema-v6 catalog" >&2
+    echo "source: $source" >&2
     diff -u "$want" "$got" >&2 || true
     exit 1
   }
 }
 
-compare_generated "$repo_root/models_generated.go" "$generated_chat" "models_generated.go"
-compare_generated "$repo_root/image_models_generated.go" "$generated_images" "image_models_generated.go"
-compare_generated "$repo_root/classifier_models_generated.go" "$generated_classifiers" "classifier_models_generated.go"
+compare_generated "$repo_root/models_generated.go" "$generated_chat" "models_generated.go" "$upstream_tag" "$source_models_js"
+compare_generated "$repo_root/image_models_generated.go" "$generated_images" "image_models_generated.go" "$image_tag" "$image_models_js"
+compare_generated "$repo_root/classifier_models_generated.go" "$generated_classifiers" "classifier_models_generated.go" "$upstream_tag" "$source_models_js"
 (
   cd "$repo_root"
-  "$go_cmd" run ./cmd/check-model-catalog -data-dir "$data_dir"
+  "$go_cmd" run ./cmd/check-model-catalog -data-dir "$data_dir" -kinds chat,classifier
+  "$go_cmd" run ./cmd/check-model-catalog -data-dir "$image_data_dir" -kinds image
 )
 
 echo "chat model regeneration comparator passed"

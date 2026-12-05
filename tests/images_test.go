@@ -24,9 +24,10 @@ func TestGenerateImagesOpenRouterMissingAPIKeyErrorMatchesUpstream(t *testing.T)
 }
 
 func TestImageAPIProviderRegistered(t *testing.T) {
-	p := images.GetImagesApiProvider(images.ImagesApiOpenRouter)
-	if p == nil {
-		t.Fatal("expected openrouter images provider to be registered")
+	for _, api := range []images.ImagesApi{images.ImagesApiOpenRouter, images.ImagesApiOpenRouterChat} {
+		if p := images.GetImagesApiProvider(api); p == nil || p.Api != api || p.GenerateImages == nil {
+			t.Fatalf("expected %s provider to be registered, got %#v", api, p)
+		}
 	}
 }
 
@@ -66,23 +67,21 @@ func TestBuiltinImageModels(t *testing.T) {
 	wantIDs := []string{
 		"black-forest-labs/flux.2-flex",
 		"google/gemini-3.1-flash-lite-image",
-		"openai/gpt-image-1",
-		"openai/gpt-image-1-mini",
 		"openai/gpt-image-2",
 		"qwen/qwen-image-3",
 		"qwen/qwen-image-3-pro",
 		"sourceful/riverflow-v2.5-pro",
 	}
-	if len(models) != 55 {
-		t.Fatalf("openrouter image model count = %d, want 55 from pi-ai v0.87.0", len(models))
+	if len(models) != 68 {
+		t.Fatalf("openrouter image model count = %d, want 68 from pi-ai v1.8.0", len(models))
 	}
-	wantIDs = append(wantIDs, "meta/muse-image", "recraft/recraft-v4", "recraft/recraft-v4-vector", "microsoft/mai-image-2.6", "microsoft/mai-image-2.6-flash", "inclusionai/ming-image-0.1-design", "openai/gpt-image-2.5-flare", "openai/gpt-image-2.5-sunburst")
+	wantIDs = append(wantIDs, "meta/muse-image", "recraft/recraft-v4", "recraft/recraft-v4-vector", "microsoft/mai-image-2.6", "microsoft/mai-image-2.6-flash", "openai/gpt-image-2.5-flare", "openai/gpt-image-2.5-sunburst")
 	for _, id := range wantIDs {
 		if got := images.GetImageModel(images.ImagesProviderOpenRouter, id); got == nil {
-			t.Fatalf("missing pi-ai v0.84.4 image model %q", id)
+			t.Fatalf("missing pi-ai v1.8.0 image model %q", id)
 		}
 	}
-	for _, removed := range []string{"sourceful/riverflow-v2-fast-preview", "sourceful/riverflow-v2-max-preview", "sourceful/riverflow-v2-standard-preview"} {
+	for _, removed := range []string{"inclusionai/ming-image-0.1-design", "openai/gpt-image-1", "openai/gpt-image-1-mini", "sourceful/riverflow-v2-fast-preview", "sourceful/riverflow-v2-max-preview", "sourceful/riverflow-v2-standard-preview"} {
 		if got := images.GetImageModel(images.ImagesProviderOpenRouter, removed); got != nil {
 			t.Fatalf("stale image model %q still registered: %#v", removed, got)
 		}
@@ -126,7 +125,7 @@ func TestGenerateImagesOpenRouterHooksAndResponse(t *testing.T) {
 	}))
 	defer server.Close()
 
-	model := &images.ImagesModel{ID: "img", Api: images.ImagesApiOpenRouter, Provider: images.ImagesProviderOpenRouter, BaseURL: server.URL, Output: []string{"image", "text"}}
+	model := &images.ImagesModel{ID: "img", Api: images.ImagesApiOpenRouterChat, Provider: images.ImagesProviderOpenRouter, BaseURL: server.URL, Output: []string{"image", "text"}}
 	out, err := images.GenerateImages(model, images.ImagesContext{Input: []images.ImageInput{{Type: "text", Text: "draw"}}}, &images.ImagesOptions{
 		APIKey:    "test-key",
 		Signal:    context.Background(),
@@ -189,7 +188,7 @@ func TestGenerateImagesOpenRouterUsesProviderEnvAPIKey(t *testing.T) {
 	}))
 	defer server.Close()
 
-	model := &images.ImagesModel{ID: "img", Api: images.ImagesApiOpenRouter, Provider: images.ImagesProviderOpenRouter, BaseURL: server.URL, Output: []string{"image"}}
+	model := &images.ImagesModel{ID: "img", Api: images.ImagesApiOpenRouterChat, Provider: images.ImagesProviderOpenRouter, BaseURL: server.URL, Output: []string{"image"}}
 	out, err := images.GenerateImages(model, images.ImagesContext{Input: []images.ImageInput{{Type: "text", Text: "draw"}}}, &images.ImagesOptions{Env: goai.ProviderEnv{"OPENROUTER_API_KEY": "env-key"}})
 	if err != nil || out.StopReason != goai.StopReasonStop {
 		t.Fatalf("expected image request to succeed via opts.Env API key, got out=%#v err=%v", out, err)
@@ -208,7 +207,7 @@ func TestGenerateImagesOpenRouterPayloadParityAndAbort(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"images": []any{}}}}})
 	}))
 	defer server.Close()
-	model := &images.ImagesModel{ID: "img", Api: images.ImagesApiOpenRouter, Provider: images.ImagesProviderOpenRouter, BaseURL: server.URL, Output: []string{"text"}}
+	model := &images.ImagesModel{ID: "img", Api: images.ImagesApiOpenRouterChat, Provider: images.ImagesProviderOpenRouter, BaseURL: server.URL, Output: []string{"text"}}
 	out, err := images.GenerateImages(model, images.ImagesContext{Input: []images.ImageInput{{Type: "text", Text: "bad\xed\xa0\x80"}, {Type: "bogus", MimeType: "image/png", Data: "aGk="}}}, &images.ImagesOptions{APIKey: "test-key"})
 	if err != nil || out.StopReason != goai.StopReasonStop {
 		t.Fatalf("expected request to succeed, got out=%#v err=%v", out, err)
@@ -260,7 +259,7 @@ func TestGenerateImagesOpenRouterRetriesAndHookError(t *testing.T) {
 	}))
 	defer server.Close()
 
-	model := &images.ImagesModel{ID: "img", Api: images.ImagesApiOpenRouter, Provider: images.ImagesProviderOpenRouter, BaseURL: server.URL, Output: []string{"image"}}
+	model := &images.ImagesModel{ID: "img", Api: images.ImagesApiOpenRouterChat, Provider: images.ImagesProviderOpenRouter, BaseURL: server.URL, Output: []string{"image"}}
 	out, err := images.GenerateImages(model, images.ImagesContext{Input: []images.ImageInput{{Type: "text", Text: "draw"}}}, &images.ImagesOptions{APIKey: "test-key", MaxRetries: 1, MaxRetryDelayMs: 1})
 	if err != nil || out.StopReason != goai.StopReasonStop || attempts != 2 {
 		t.Fatalf("expected retry success, attempts=%d out=%#v err=%v", attempts, out, err)

@@ -26,12 +26,17 @@ func TestSourceV170OfflineCatalogueChecksReleasedManifest(t *testing.T) {
 	testReleasedManifest(t, "v1.7.0", "2026-11-27T16:40:10.684Z", "2026-11-27T16:40:10.685Z")
 }
 
+func TestSourceV180OfflineCatalogueChecksReleasedManifest(t *testing.T) {
+	testReleasedManifest(t, "v1.8.0", "2026-12-03T12:16:54.054Z", "2026-12-03T12:16:54.055Z")
+}
+
 func TestOptionalMetadataProjection(t *testing.T) {
 	cases := []struct {
 		name, kind, api, field, metadata, want string
 	}{
 		{"image price absent", "image", "openrouter-images", "ImageOutput", `"cost":{}`, ""},
 		{"image price zero", "image", "openrouter-images", "ImageOutput", `"cost":{"imageOutput":0}`, "ImageOutput: new(float64(0))"},
+		{"per-image size prices", "image", "pi-image", "PerImage", `"cost":{"perImage":{"default":0,"bySize":{"2k":0.1,"1k":0.048}}}`, `PerImage: &ModelPerImageCost{Default: 0, BySize: map[string]float64{"1k": 0.048, "2k": 0.1, }}`},
 		{"image price decimal", "image", "openrouter-images", "ImageOutput", `"cost":{"imageOutput":9.820359}`, "ImageOutput: new(float64(9.820359))"},
 		{"replay absent", "chat", "bedrock-converse-stream", "BedrockCompat", `"compat":{}`, ""},
 		{"replay false", "chat", "bedrock-converse-stream", "BedrockCompat", `"compat":{"supportsReasoningReplay":false}`, "BedrockCompat: &BedrockCompat{SupportsReasoningReplay: boolPtr(false)"},

@@ -271,12 +271,18 @@ type providerInfoEntry struct {
 }
 
 type costEntry struct {
-	Input       float64         `json:"input"`
-	Output      float64         `json:"output"`
-	CacheRead   float64         `json:"cacheRead"`
-	CacheWrite  float64         `json:"cacheWrite"`
-	ImageOutput *float64        `json:"imageOutput"`
-	Tiers       []costTierEntry `json:"tiers"`
+	Input       float64            `json:"input"`
+	Output      float64            `json:"output"`
+	CacheRead   float64            `json:"cacheRead"`
+	CacheWrite  float64            `json:"cacheWrite"`
+	ImageOutput *float64           `json:"imageOutput"`
+	Tiers       []costTierEntry    `json:"tiers"`
+	PerImage    *perImageCostEntry `json:"perImage"`
+}
+
+type perImageCostEntry struct {
+	Default float64            `json:"default"`
+	BySize  map[string]float64 `json:"bySize"`
 }
 
 type costTierEntry struct {
@@ -605,6 +611,22 @@ func generateGoSource(models map[string]map[string]modelEntry, total int, kind s
 				m.Cost.Input, m.Cost.Output, m.Cost.CacheRead, m.Cost.CacheWrite))
 			if m.Cost.ImageOutput != nil {
 				fmt.Fprintf(&b, ", ImageOutput: new(float64(%v))", *m.Cost.ImageOutput)
+			}
+			if price := m.Cost.PerImage; price != nil {
+				fmt.Fprintf(&b, ", PerImage: &ModelPerImageCost{Default: %v", price.Default)
+				if len(price.BySize) > 0 {
+					b.WriteString(", BySize: map[string]float64{")
+					sizes := make([]string, 0, len(price.BySize))
+					for size := range price.BySize {
+						sizes = append(sizes, size)
+					}
+					sort.Strings(sizes)
+					for _, size := range sizes {
+						fmt.Fprintf(&b, "%q: %v, ", size, price.BySize[size])
+					}
+					b.WriteString("}")
+				}
+				b.WriteString("}")
 			}
 			if len(m.Cost.Tiers) > 0 {
 				b.WriteString(", Tiers: []ModelCostTier{")
@@ -947,6 +969,10 @@ func readOfflineCatalog(dir string) (map[string]map[string]modelEntry, error) {
 	case "3ee288633d9a75c317bc3d661808279975a41591576b865c2000e09567e422ab": // v1.7.0
 		if len(manifest.Files) != 43 || fmt.Sprintf("%x", sha256.Sum256(data)) != "d9c5aa7766128bc032ebd68e055760530bdf5b3ef56af445c01cc6ab0ba3fce3" {
 			return nil, fmt.Errorf("invalid v1.7.0 catalog manifest digest")
+		}
+	case "93867bdf52ad11c519492094c5c490be83a842e52b9dfaf405c39b41101e1b84": // v1.8.0
+		if len(manifest.Files) != 43 || fmt.Sprintf("%x", sha256.Sum256(data)) != "f7e273b86b954b29a61deafa6411d88e130d4462b3c10604265d4d0e563eb56b" {
+			return nil, fmt.Errorf("invalid v1.8.0 catalog manifest digest")
 		}
 	default:
 		return nil, fmt.Errorf("unsupported catalog structure hash %q", manifest.StructureHash)

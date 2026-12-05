@@ -2,6 +2,7 @@ package oauth
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 
 	goai "github.com/rcarmo/go-ai"
@@ -101,6 +102,11 @@ func cloneRadiusCost(cost goai.ModelCost) goai.ModelCost {
 		cost.ImageOutput = new(*cost.ImageOutput)
 	}
 	cost.Tiers = slices.Clone(cost.Tiers)
+	if cost.PerImage != nil {
+		price := *cost.PerImage
+		price.BySize = maps.Clone(price.BySize)
+		cost.PerImage = &price
+	}
 	return cost
 }
 

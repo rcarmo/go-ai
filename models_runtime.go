@@ -464,10 +464,7 @@ func cloneModel(model *Model) *Model {
 		return nil
 	}
 	copy := *model
-	if rate := model.Cost.ImageOutput; rate != nil {
-		copy.Cost.ImageOutput = new(*rate)
-	}
-	copy.Cost.Tiers = append([]ModelCostTier(nil), model.Cost.Tiers...)
+	copy.Cost = cloneModelCost(model.Cost)
 	copy.Input = append([]string{}, model.Input...)
 	copy.InputLimits = cloneModelInputLimits(model.InputLimits)
 	if model.MistralCompat != nil {

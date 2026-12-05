@@ -16,6 +16,7 @@ type ImagesProvider string
 
 const (
 	ImagesApiOpenRouter      ImagesApi      = "openrouter-images"
+	ImagesApiOpenRouterChat  ImagesApi      = "openrouter-chat-images"
 	ImagesApiPiImage         ImagesApi      = "pi-image"
 	ImagesProviderOpenRouter ImagesProvider = "openrouter"
 	ImagesProviderRadius     ImagesProvider = "radius"
@@ -149,6 +150,14 @@ func ClearImagesApiProviders() {
 	defer imagesRegistryMu.Unlock()
 	for k := range imagesApiProviders {
 		delete(imagesApiProviders, k)
+	}
+}
+
+// RegisterBuiltinImageModels populates the compatibility registry from the
+// same bundled snapshot as the typed registry.
+func RegisterBuiltinImageModels() {
+	for _, model := range goai.BuiltinImageModels() {
+		RegisterImageModel(runtimeImageModel(model))
 	}
 }
 

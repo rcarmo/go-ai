@@ -104,7 +104,7 @@ func TestV170ImagesPublicTextAndImageInput(t *testing.T) {
 		_, _ = io.WriteString(w, `{"id":"img_1","choices":[{"message":{"images":[{"image_url":"data:image/png;base64,aGk="}]}}]}`)
 	}))
 	defer server.Close()
-	model := &images.ImagesModel{ID: "image-model", Name: "Image Model", Api: images.ImagesApiOpenRouter, Provider: images.ImagesProviderOpenRouter, BaseURL: server.URL, Input: []string{"text", "image"}, Output: []string{"image"}}
+	model := &images.ImagesModel{ID: "image-model", Name: "Image Model", Api: images.ImagesApiOpenRouterChat, Provider: images.ImagesProviderOpenRouter, BaseURL: server.URL, Input: []string{"text", "image"}, Output: []string{"image"}}
 	got, err := images.GenerateImages(model, images.ImagesContext{Input: []images.ImageInput{{Type: "text", Text: "variation"}, {Type: "image", Data: "aW4=", MimeType: "image/png"}}}, &images.ImagesOptions{APIKey: "test"})
 	if err != nil || got.StopReason != goai.StopReasonStop || len(got.Output) != 1 || got.Output[0].Data != "aGk=" || got.Timestamp == 0 {
 		t.Fatalf("result = %#v, %v", got, err)

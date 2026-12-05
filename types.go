@@ -405,14 +405,21 @@ type Context struct {
 
 // --- Model ---
 
-// ModelCost holds per-million-token costs.
+// ModelCost holds per-million-token costs and optional per-image prices.
 type ModelCost struct {
-	Input       float64         `json:"input"`
-	Output      float64         `json:"output"`
-	ImageOutput *float64        `json:"imageOutput,omitempty"`
-	CacheRead   float64         `json:"cacheRead"`
-	CacheWrite  float64         `json:"cacheWrite"`
-	Tiers       []ModelCostTier `json:"tiers,omitempty"`
+	Input       float64            `json:"input"`
+	Output      float64            `json:"output"`
+	ImageOutput *float64           `json:"imageOutput,omitempty"`
+	CacheRead   float64            `json:"cacheRead"`
+	CacheWrite  float64            `json:"cacheWrite"`
+	Tiers       []ModelCostTier    `json:"tiers,omitempty"`
+	PerImage    *ModelPerImageCost `json:"perImage,omitempty"`
+}
+
+// ModelPerImageCost describes the per-image price and optional size overrides.
+type ModelPerImageCost struct {
+	Default float64            `json:"default"`
+	BySize  map[string]float64 `json:"bySize,omitempty"`
 }
 
 // ModelCostTier overrides model costs when request input usage exceeds a threshold.
@@ -502,19 +509,22 @@ type ImageApi string
 type ImageProvider string
 
 type ImageModel struct {
-	ID            string            `json:"id"`
-	Type          string            `json:"type,omitempty"`
-	Name          string            `json:"name"`
-	Api           ImageApi          `json:"api"`
-	Provider      ImageProvider     `json:"provider"`
-	BaseURL       string            `json:"baseUrl,omitempty"`
-	Headers       map[string]string `json:"headers,omitempty"`
-	Input         []string          `json:"input,omitempty"`
-	Output        []string          `json:"output,omitempty"`
-	InputLimits   *ModelInputLimits `json:"inputLimits,omitempty"`
-	Cost          ModelCost         `json:"cost"`
-	ContextWindow int               `json:"contextWindow,omitempty"`
-	MaxTokens     int               `json:"maxTokens,omitempty"`
+	ID            string              `json:"id"`
+	Type          string              `json:"type,omitempty"`
+	Name          string              `json:"name"`
+	Api           ImageApi            `json:"api"`
+	Provider      ImageProvider       `json:"provider"`
+	BaseURL       string              `json:"baseUrl,omitempty"`
+	Headers       map[string]string   `json:"headers,omitempty"`
+	Input         []string            `json:"input,omitempty"`
+	Output        []string            `json:"output,omitempty"`
+	InputLimits   *ModelInputLimits   `json:"inputLimits,omitempty"`
+	Enabled       *bool               `json:"enabled,omitempty"`
+	Lab           string              `json:"lab,omitempty"`
+	Providers     []ModelProviderInfo `json:"providers,omitempty"`
+	Cost          ModelCost           `json:"cost"`
+	ContextWindow int                 `json:"contextWindow,omitempty"`
+	MaxTokens     int                 `json:"maxTokens,omitempty"`
 }
 
 // --- Stream options ---

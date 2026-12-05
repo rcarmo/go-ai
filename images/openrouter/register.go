@@ -7,4 +7,8 @@ func init() {
 		Api:            images.ImagesApiOpenRouter,
 		GenerateImages: GenerateImagesOpenRouter,
 	})
+	images.RegisterImagesApiProvider(&images.ImagesApiProvider{
+		Api:            images.ImagesApiOpenRouterChat,
+		GenerateImages: GenerateImagesOpenRouterChat,
+	})
 }

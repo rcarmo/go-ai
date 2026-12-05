@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -17,10 +18,23 @@ import (
 	"github.com/rcarmo/go-ai/internal/openroutercost"
 )
 
-// GenerateImagesOpenRouter mirrors upstream's openrouter-images provider: it
-// sends an OpenAI-compatible chat completions request with image modalities and
-// extracts data: URL image outputs from choice.message.images.
+type imageRoute struct {
+	path  string
+	build func(*images.ImagesModel, images.ImagesContext, *images.ImagesOptions) (map[string]any, error)
+	parse func(map[string]any, *images.ImagesModel, *images.AssistantImages)
+}
+
+// GenerateImagesOpenRouter uses OpenRouter's dedicated images endpoint.
 func GenerateImagesOpenRouter(model *images.ImagesModel, ictx images.ImagesContext, opts *images.ImagesOptions) (*images.AssistantImages, error) {
+	return generateImages(model, ictx, opts, imageRoute{"/images", buildDirectImagesPayload, parseDirectImagesResponse})
+}
+
+// GenerateImagesOpenRouterChat uses chat completions with image modalities.
+func GenerateImagesOpenRouterChat(model *images.ImagesModel, ictx images.ImagesContext, opts *images.ImagesOptions) (*images.AssistantImages, error) {
+	return generateImages(model, ictx, opts, imageRoute{"/chat/completions", buildChatImagesPayload, parseChatImagesResponse})
+}
+
+func generateImages(model *images.ImagesModel, ictx images.ImagesContext, opts *images.ImagesOptions, route imageRoute) (*images.AssistantImages, error) {
 	out := &images.AssistantImages{Api: model.Api, Provider: model.Provider, Model: model.ID, Output: []images.ImageOutput{}, StopReason: goai.StopReasonStop, Timestamp: time.Now().UnixMilli()}
 	apiKey := ""
 	if opts != nil {
@@ -39,7 +53,7 @@ func GenerateImagesOpenRouter(model *images.ImagesModel, ictx images.ImagesConte
 		return out, nil
 	}
 
-	payload, err := buildImagesPayload(model, ictx, opts)
+	payload, err := route.build(model, ictx, opts)
 	if err != nil {
 		out.StopReason = goai.StopReasonError
 		out.ErrorMessage = err.Error()
@@ -111,7 +125,7 @@ func GenerateImagesOpenRouter(model *images.ImagesModel, ictx images.ImagesConte
 			out.ErrorMessage = imageContextErrorMessage(ctx.Err())
 			return out, nil
 		}
-		result, retryAfter, retry, err := doOpenRouterImageRequest(ctx, client, model, opts, apiKey, body)
+		result, retryAfter, retry, err := doOpenRouterImageRequest(ctx, client, model, opts, apiKey, body, route)
 		if err == nil {
 			return result, nil
 		}
@@ -151,7 +165,7 @@ func GenerateImagesOpenRouter(model *images.ImagesModel, ictx images.ImagesConte
 	return out, nil
 }
 
-func buildImagesPayload(model *images.ImagesModel, ictx images.ImagesContext, opts *images.ImagesOptions) (map[string]any, error) {
+func buildChatImagesPayload(model *images.ImagesModel, ictx images.ImagesContext, opts *images.ImagesOptions) (map[string]any, error) {
 	content := make([]any, 0, len(ictx.Input))
 	for _, in := range ictx.Input {
 		if in.Type == "text" {
@@ -159,7 +173,7 @@ func buildImagesPayload(model *images.ImagesModel, ictx images.ImagesContext, op
 			continue
 		}
 		// Upstream treats every non-text image input block as an image_url.
-		content = append(content, map[string]any{"type": "image_url", "image_url": map[string]any{"url": "data:" + in.MimeType + ";base64," + in.Data}})
+		content = append(content, imageURLInput(in))
 	}
 	modes := []string{"image"}
 	for _, o := range model.Output {
@@ -189,9 +203,9 @@ func buildImagesPayload(model *images.ImagesModel, ictx images.ImagesContext, op
 	return payload, nil
 }
 
-func doOpenRouterImageRequest(ctx context.Context, client *http.Client, model *images.ImagesModel, opts *images.ImagesOptions, apiKey string, body []byte) (*images.AssistantImages, time.Duration, bool, error) {
+func doOpenRouterImageRequest(ctx context.Context, client *http.Client, model *images.ImagesModel, opts *images.ImagesOptions, apiKey string, body []byte, route imageRoute) (*images.AssistantImages, time.Duration, bool, error) {
 	out := &images.AssistantImages{Api: model.Api, Provider: model.Provider, Model: model.ID, Output: []images.ImageOutput{}, StopReason: goai.StopReasonStop, Timestamp: time.Now().UnixMilli()}
-	req, err := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(model.BaseURL, "/")+"/chat/completions", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(model.BaseURL, "/")+route.path, bytes.NewReader(body))
 	if err != nil {
 		return nil, 0, false, err
 	}
@@ -235,20 +249,24 @@ func doOpenRouterImageRequest(ctx context.Context, client *http.Client, model *i
 		out.ErrorMessage = fmt.Sprintf("%d: %s", resp.StatusCode, string(raw))
 		return out, 0, false, nil
 	}
-	var decoded map[string]any
+	var decoded any
 	if err := json.Unmarshal(raw, &decoded); err != nil {
 		return nil, 0, false, err
 	}
-	parseOpenRouterImageResponse(decoded, model, out)
+	if response, ok := decoded.(map[string]any); ok {
+		route.parse(response, model, out)
+	} else {
+		failImageResult(out, "Provider returned an unexpected response")
+	}
 	return out, 0, false, nil
 }
 
-func parseOpenRouterImageResponse(decoded map[string]any, model *images.ImagesModel, out *images.AssistantImages) {
+func parseChatImagesResponse(decoded map[string]any, model *images.ImagesModel, out *images.AssistantImages) {
 	if id, ok := decoded["id"].(string); ok {
 		out.ResponseID = id
 	}
 	if usage, ok := decoded["usage"].(map[string]any); ok {
-		out.Usage = parseOpenRouterImageUsage(usage, model)
+		out.Usage = parseOpenRouterImageUsage(usage, model, false)
 	}
 	choices, _ := decoded["choices"].([]any)
 	var c map[string]any
@@ -302,14 +320,27 @@ func parseOpenRouterImageResponse(decoded map[string]any, model *images.ImagesMo
 		} else {
 			u, _ = m["image_url"].(string)
 		}
-		if !strings.HasPrefix(u, "data:") {
-			continue
-		}
-		parts := strings.SplitN(strings.TrimPrefix(u, "data:"), ";base64,", 2)
-		if len(parts) == 2 {
-			out.Output = append(out.Output, images.ImageOutput{Type: "image", MimeType: parts[0], Data: parts[1]})
+		if inline, ok := parseImageDataURL(u); ok {
+			out.Output = append(out.Output, inline)
 		}
 	}
+}
+
+func failImageResult(out *images.AssistantImages, message string) {
+	out.StopReason, out.ErrorMessage = goai.StopReasonError, message
+}
+
+func imageURLInput(in images.ImageInput) map[string]any {
+	return map[string]any{"type": "image_url", "image_url": map[string]any{"url": "data:" + in.MimeType + ";base64," + in.Data}}
+}
+
+func parseImageDataURL(url string) (images.ImageOutput, bool) {
+	value, ok := strings.CutPrefix(url, "data:")
+	mime, data, separated := strings.Cut(value, ";base64,")
+	if !ok || !separated || mime == "" || data == "" || strings.Contains(mime, ";") || strings.ContainsAny(data, "\r\n") {
+		return images.ImageOutput{}, false
+	}
+	return images.ImageOutput{Type: "image", MimeType: mime, Data: data}, true
 }
 
 func imageChoiceError(value any) string {
@@ -317,21 +348,24 @@ func imageChoiceError(value any) string {
 	if message, _ := detail["message"].(string); strings.TrimSpace(message) != "" {
 		return strings.TrimSpace(message)
 	}
-	if value := detail["code"]; value != nil {
-		if code := strings.TrimSpace(fmt.Sprint(value)); code != "" {
+	switch value := detail["code"].(type) {
+	case string:
+		if code := strings.TrimSpace(value); code != "" {
 			return "Provider error (" + code + ")"
 		}
+	case float64:
+		return "Provider error (" + strconv.FormatFloat(value, 'f', -1, 64) + ")"
 	}
 	return ""
 }
 
-func parseOpenRouterImageUsage(raw map[string]any, model *images.ImagesModel) *goai.Usage {
-	prompt := intFromAny(raw["prompt_tokens"])
-	completion := intFromAny(raw["completion_tokens"])
+func parseOpenRouterImageUsage(raw map[string]any, model *images.ImagesModel, direct bool) *goai.Usage {
+	prompt := nonnegativeTokenCount(raw["prompt_tokens"])
+	completion := nonnegativeTokenCount(raw["completion_tokens"])
 	cached, cacheWrite := 0, 0
 	if details, ok := raw["prompt_tokens_details"].(map[string]any); ok {
-		cached = intFromAny(details["cached_tokens"])
-		cacheWrite = intFromAny(details["cache_write_tokens"])
+		cached = nonnegativeTokenCount(details["cached_tokens"])
+		cacheWrite = nonnegativeTokenCount(details["cache_write_tokens"])
 	}
 	// OpenAI/OpenRouter report cached_tokens as cache-read + cache-write.
 	// Match upstream pi-ai by subtracting explicit writes when present.
@@ -340,18 +374,24 @@ func parseOpenRouterImageUsage(raw map[string]any, model *images.ImagesModel) *g
 		cacheRead = max(0, cached-cacheWrite)
 	}
 	input := max(0, prompt-cacheRead-cacheWrite)
-	u := &goai.Usage{Input: input, Output: completion, CacheRead: cacheRead, CacheWrite: cacheWrite, TotalTokens: input + completion + cacheRead + cacheWrite}
+	u := &goai.Usage{Input: input, Output: completion, CacheRead: cacheRead, CacheWrite: cacheWrite, TotalTokens: max(sumTokenCounts(input, completion, cacheRead, cacheWrite), nonnegativeTokenCount(raw["total_tokens"]))}
 	u.ReasoningSet = true
 	if details, ok := raw["completion_tokens_details"].(map[string]any); ok {
-		u.Reasoning = intFromAny(details["reasoning_tokens"])
-		if n, ok := details["image_tokens"].(float64); ok {
-			u.ImageOutput, u.ImageOutputSet = int(n), true
+		u.Reasoning = nonnegativeTokenCount(details["reasoning_tokens"])
+		if n, ok := details["image_tokens"].(float64); ok && n >= 0 && !math.IsInf(n, 0) {
+			u.ImageOutput, u.ImageOutputSet = nonnegativeTokenCount(n), true
 		}
 	}
 	u.Cost = goai.CalculateCost(&goai.Model{Cost: model.Cost}, u)
 	var accounting openroutercost.Accounting
 	if encoded, err := json.Marshal(raw); err == nil && json.Unmarshal(encoded, &accounting) == nil {
 		if total, reported := openroutercost.BilledTotal(accounting); reported {
+			u.Cost.Total, u.Cost.TotalFromProvider = total, new(true)
+			return u
+		}
+	}
+	if _, present := raw["is_byok"].(bool); direct && !present {
+		if total, ok := raw["cost"].(float64); ok && total >= 0 && !math.IsInf(total, 0) {
 			u.Cost.Total, u.Cost.TotalFromProvider = total, new(true)
 		}
 	}
@@ -418,18 +458,26 @@ func headersToMap(h http.Header) map[string]string {
 	return out
 }
 
-func intFromAny(v any) int {
-	switch x := v.(type) {
-	case float64:
-		return int(x)
-	case int:
-		return x
-	case json.Number:
-		i, _ := x.Int64()
-		return int(i)
-	default:
+func nonnegativeTokenCount(v any) int {
+	n, ok := v.(float64)
+	if !ok || !(n >= 0) || math.IsInf(n, 0) {
 		return 0
 	}
+	if n >= float64(math.MaxInt) {
+		return math.MaxInt
+	}
+	return int(n)
+}
+
+func sumTokenCounts(counts ...int) int {
+	total := 0
+	for _, n := range counts {
+		if n > math.MaxInt-total {
+			return math.MaxInt
+		}
+		total += n
+	}
+	return total
 }
 
 func invokeImagesOnResponse(opts *images.ImagesOptions, metadata images.ImagesResponseMetadata, model *images.ImagesModel) error {

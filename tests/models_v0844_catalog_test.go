@@ -75,12 +75,15 @@ func TestV0844ZAIAndDeepSeekCatalogDeltas(t *testing.T) {
 func TestV0844ImageCatalogAddsMuseAndRecraftV4Models(t *testing.T) {
 	goaiimages.RegisterBuiltinImageModels()
 	models := goaiimages.ListImageModels(goaiimages.ImagesProviderOpenRouter)
-	if len(models) != 55 {
-		t.Fatalf("image model count=%d, want 55", len(models))
+	if len(models) != 68 {
+		t.Fatalf("image model count=%d, want 68", len(models))
 	}
-	for _, id := range []string{"meta/muse-image", "recraft/recraft-v4", "recraft/recraft-v4-vector", "microsoft/mai-image-2.6", "microsoft/mai-image-2.6-flash", "inclusionai/ming-image-0.1-design"} {
+	for _, id := range []string{"meta/muse-image", "recraft/recraft-v4", "recraft/recraft-v4-vector", "microsoft/mai-image-2.6", "microsoft/mai-image-2.6-flash"} {
 		if model := goaiimages.GetImageModel(goaiimages.ImagesProviderOpenRouter, id); model == nil {
 			t.Fatalf("missing image model %s", id)
 		}
+	}
+	if model := goaiimages.GetImageModel(goaiimages.ImagesProviderOpenRouter, "inclusionai/ming-image-0.1-design"); model != nil {
+		t.Fatalf("v1.8.0 removed ming-image-0.1-design: %#v", model)
 	}
 }

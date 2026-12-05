@@ -1,12 +1,14 @@
 package goai
 
 import (
+	"maps"
 	"sort"
 	"sync"
 )
 
 const (
 	ImageApiOpenRouter      ImageApi      = "openrouter-images"
+	ImageApiOpenRouterChat  ImageApi      = "openrouter-chat-images"
 	ImageApiPiImage         ImageApi      = "pi-image"
 	ImageProviderOpenRouter ImageProvider = "openrouter"
 )
@@ -15,6 +17,16 @@ var (
 	imageModelRegistryMu sync.RWMutex
 	imageModelRegistry   = map[string]*ImageModel{}
 )
+
+// BuiltinImageModels returns a detached copy of the bundled image catalog,
+// unaffected by provider refreshes or explicit model registrations.
+func BuiltinImageModels() []*ImageModel {
+	out := make([]*ImageModel, len(builtinImageModels))
+	for i := range builtinImageModels {
+		out[i] = cloneImageModel(&builtinImageModels[i])
+	}
+	return out
+}
 
 func ClearImageModels() {
 	imageModelRegistryMu.Lock()
@@ -82,16 +94,30 @@ func ListImageProviders() []ImageProvider {
 	return out
 }
 
+func cloneModelCost(cost ModelCost) ModelCost {
+	if cost.ImageOutput != nil {
+		cost.ImageOutput = new(*cost.ImageOutput)
+	}
+	cost.Tiers = append([]ModelCostTier(nil), cost.Tiers...)
+	if cost.PerImage != nil {
+		price := *cost.PerImage
+		price.BySize = maps.Clone(price.BySize)
+		cost.PerImage = &price
+	}
+	return cost
+}
+
 func cloneImageModel(model *ImageModel) *ImageModel {
 	if model == nil {
 		return nil
 	}
 	copy := *model
 	copy.InputLimits = cloneModelInputLimits(model.InputLimits)
-	if rate := model.Cost.ImageOutput; rate != nil {
-		copy.Cost.ImageOutput = new(*rate)
+	if model.Enabled != nil {
+		copy.Enabled = new(*model.Enabled)
 	}
-	copy.Cost.Tiers = append([]ModelCostTier(nil), model.Cost.Tiers...)
+	copy.Providers = append([]ModelProviderInfo(nil), model.Providers...)
+	copy.Cost = cloneModelCost(model.Cost)
 	copy.Input = append([]string{}, model.Input...)
 	copy.Output = append([]string{}, model.Output...)
 	if model.Headers != nil {

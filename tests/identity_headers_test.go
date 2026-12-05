@@ -47,7 +47,7 @@ func TestIdentityHTTPProviderAndImageHeaders(t *testing.T) {
 					suppress = []string{"User-Agent", "X-OpenRouter-Title"}
 				}
 				if image {
-					_, _ = imageprovider.GenerateImagesOpenRouter(&images.ImagesModel{ID: "image", Provider: images.ImagesProviderOpenRouter, BaseURL: server.URL, Headers: mh}, images.ImagesContext{}, &images.ImagesOptions{APIKey: "test", Identity: identity, Headers: oh, SuppressHeaders: suppress})
+					_, _ = imageprovider.GenerateImagesOpenRouter(&images.ImagesModel{ID: "image", Provider: images.ImagesProviderOpenRouter, BaseURL: server.URL, Headers: mh}, images.ImagesContext{Input: []images.ImageInput{{Type: "text", Text: "draw"}}}, &images.ImagesOptions{APIKey: "test", Identity: identity, Headers: oh, SuppressHeaders: suppress})
 				} else {
 					for range goai.Stream(context.Background(), &goai.Model{ID: "chat", Api: goai.ApiOpenAICompletions, Provider: goai.ProviderOpenRouter, BaseURL: server.URL, Headers: mh}, &goai.Context{Messages: []goai.Message{goai.UserMessage("hello")}}, &goai.StreamOptions{APIKey: "test", Identity: identity, Headers: oh, SuppressHeaders: suppress, RetryConfig: func() *goai.RetryConfig { c := goai.NoRetryConfig(); return &c }()}) {
 					}
