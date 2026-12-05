@@ -90,8 +90,12 @@ The [first runtime batch](first-runtime-batch.md) adds the upstream-to-Go crossw
 
 [Native OpenRouter catalogue parity](native-openrouter.md) records the assertion-level witnesses for mixed typed personalisation and parsing raw endpoint lists, including cache isolation and metadata ownership. The full offline suite, vet and Staticcheck passed on `96e6a99e`.
 
+## Native Durable identities and scans
+
+[Native Durable identities and scans](native-durable-identities.md) records baseline-green empty task kinds, standalone document addresses, and cursor continuation across a read-only reopen. It also measures native scan allocations without equating them to a Node driver's statement cache.
+
 ## Open release gaps
-- **Durable runtime:** native task names remain nonempty; Node prepare-count and other backend-specific cases are not Go mappings. Real Windows execution and a native Windows shell remain outside the verified scope.
+- **Durable runtime:** the 20,000-deep one-commit ownership workload has not been mapped at upstream scale. Node prepare-count and other backend-specific cases are outside the native gate.
 - **AI:** OpenRouter raw listing inputs and the published selectors now have separate native checks. Live retrieval of listings, live authentication and other credential-gated provider cases have not run.
 
 Live credentials, alternate engines, hosted CI, and release gates were not run.
