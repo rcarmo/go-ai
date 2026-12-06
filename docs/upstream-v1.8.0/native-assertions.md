@@ -29,4 +29,11 @@ Pin: `867444aa64f64a5dd69efe74a620530fa5fd37ea`. This register revisits the 13 p
 
 The [resource checks](native-resource.md) track two further cases: large JPEG fit is now verified on native Go, while the 20,000-deep one-commit ownership workload is refused atomically by the existing write bound and not mapped as a successful workload.
 
+## Runtime-source partial rows resolved this cycle
+
+| Source row | Native witness and disposition |
+| --- | --- |
+| `packages/ai/src/api/openrouter-images-shared.ts` (shared image helpers) | `TestReportedCostMainContract` covers `finiteNonNegative`, malformed cost/usage wire values and `applyOpenRouterReportedCost` semantics: reported non-BYOK cost, BYOK upstream total, component fallback when the total is null, and incomplete accounting keeping the catalog total. `TestModelAndCatalogueProvenanceMain` pins `IsModel` for provider/baseURL, matching the `isOpenRouterModel` source cases. `TestV180OpenRouterImageCatalogRoutes` covers the route split. The prior "malformed wire edges unverified" disposition is now verified baseline-green. |
+| `packages/durable/src/tasks.ts` and `src/ids.ts` | The blank task kind is admitted and executed (`TestV180NativeEmptyTaskKindSQLite`), and standalone keyless documents are stored distinctly (`TestV180NativeStandaloneDocumentAddress`). The historical crosswalk's "native task names remain nonempty" note is superseded by these supplemental witnesses; the source-layout crosswalk counts are preserved unchanged. |
+
 All 15 path inputs were byte-checked at the pin. The exact OpenRouter accessor/auth and graph scheduling tests passed on unchanged runtime `5df44cef`, in a five-round run with 40 top-level passes. The originals for the two additions were reused from the prior catalog and observer receipts. No production code, generated records or historical crosswalk totals changed. See also [Schema](native-schema.md) for all eight Schema files and the corpus rerun.
