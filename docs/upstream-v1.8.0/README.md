@@ -110,6 +110,10 @@ The [first runtime batch](first-runtime-batch.md) adds the upstream-to-Go crossw
 
 [Native Codemode coverage and the Gortex review](native-gortex.md) records execution of all five flagged production files. The settled graph review still reports BLOCK.
 
+## Native parity decision
+
+[Native parity decision](native-parity-decision.md) records the verified in-scope contracts, explicit exclusions, residual gaps and the acceptance gate on `05fefa36`.
+
 ## Open release gaps
 - **Durable runtime:** the 20,000-deep one-commit ownership workload has not been mapped at upstream scale. Node prepare-count and other backend-specific cases are outside the native gate.
 - **AI:** OpenRouter raw listing inputs and the published selectors now have separate native checks. Live retrieval of listings, live authentication and other credential-gated provider cases have not run.
