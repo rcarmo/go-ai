@@ -27,6 +27,10 @@ The 294 unmatched v1.7 sites are, as before, non-native contracts: JavaScript ob
 
 The v1.7 ledger's Go coverage counts are evidence of the v1.7 native behaviour only. They do not by themselves prove the same pass under v1.8 for the changed files; that is why each changed path has its own v1.8 witness above. For the unchanged files, byte-identity plus the recorded original runs are the basis.
 
+## AI package completeness
+
+The AI package has 202 pinned test files. All 202 are accounted for: 201 are carried forward from the v1.7 ledger (byte-identical at the v1.8 pin) and the one remaining file, `openrouter-chat-images.test.ts`, is a v1.8 addition mapped to `TestV180OpenRouterChatImages` in [openrouter-image-routes.md](openrouter-image-routes.md). No AI test file is unaccounted.
+
 ## Remaining open in this register
 
 - The full credential-gated live provider matrix (OAuth, live reasoning events/characters, live listing retrieval, provider cache hits) has not run (no credentials configured).
