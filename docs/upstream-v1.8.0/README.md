@@ -114,6 +114,10 @@ The [first runtime batch](first-runtime-batch.md) adds the upstream-to-Go crossw
 
 [Native parity decision](native-parity-decision.md) records the verified in-scope contracts, explicit exclusions, residual gaps and the acceptance gate on `05fefa36`.
 
+## Broader assertion register
+
+[Broader native assertion register](native-broad-register.md) consolidates the carry-forward evidence for the 270 unchanged pinned files and the v1.8 changed-path witnesses.
+
 ## Open release gaps
 - **Durable runtime:** the 20,000-deep one-commit ownership workload has not been mapped at upstream scale. Node prepare-count and other backend-specific cases are outside the native gate.
 - **AI:** OpenRouter raw listing inputs and the published selectors now have separate native checks. Live retrieval of listings, live authentication and other credential-gated provider cases have not run.
