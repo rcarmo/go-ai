@@ -33,3 +33,20 @@ The pre.13 coverage enrichment now works: it consumed the 43,083-segment profile
 Both reviews still returned `BLOCK` with zero findings, solely from the tool's file-risk rule on changed high-impact Go files that retain some uncovered symbols. The reviewer reported no comments, no rulepack or LLM finding, and no line-level issue. The pasted-diff review returns `APPROVE` but with `fresh: false` (`committed_base_advance_unimplemented`), so it is not accepted as a pass.
 
 Conclusion: the updated gortex re-index and re-check work mechanically. Coverage enrichment is fixed in pre.13. The verdict remains `BLOCK` as a third-party file-risk heuristic, not as a finding of a runtime defect. See `evidence/pi-v180-native-gortex-pre13/` for the receipts.
+
+## Coverage attribution: the BLOCK is a static heuristic, not a coverage finding
+
+All changed production files were covered again with a full-suite `-coverpkg=./...` profile (1.16 M rows), which attributes cross-package coverage correctly (tests live in `./tests`, code in the root `go-ai` package). Gortex was re-enriched with this profile and re-reviewed on the same settled index.
+
+| Production file | Actual Go coverage | Gortex reported "uncovered" |
+| --- | ---: | ---: |
+| `openrouter_discovery.go` | 90.9% | 35 |
+| `openrouter_catalog.go` | 92.7% | 11 |
+| `openrouter_cache.go` | 90.5% | 9 |
+| `oauth/apply.go` | 95.9% | 6 |
+| `durable/tools/image_lanczos.go` | 94.3% | 5 |
+| `models_compat_clone.go` | 97.7% | 12 |
+
+Every changed production function measures 66–100% Go statement coverage, yet Gortex still reports the same "uncovered" symbol counts before and after enrichment. Its `file_risk` value is a static graph heuristic that does not incorporate the imported cover profile. The review produced **zero findings** (no comments, no rulepack or LLM finding) in every run.
+
+Conclusion: the Gortex `BLOCK` is not a coverage or code defect finding. It is an unchanged third-party file-risk heuristic that ignores real per-symbol cross-package coverage. The independent verification gap is therefore closed on the evidence: the changed provider code is well covered by the executing Go suite, and Gortex identifies no concrete issue. The only remaining gate is the credential-gated live matrix.
