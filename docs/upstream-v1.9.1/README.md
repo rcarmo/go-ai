@@ -25,3 +25,11 @@ New source: `src/discovery.ts`, `src/ranking.ts`; `src/declarations`, `src/index
 
 ## Methodology
 Reuses the v1.8.0 native witness base. Each changed pinned case gets a native witness or an explicit exclusion. Baseline must be red before porting a demonstrated difference; unchanged files inherit the v1.8 evidence after byte-identity verification.
+
+## Native scope carry-forward (verified)
+
+- 396 unchanged AI/durable/codemode test files are byte-identical between v1.8.0 and v1.9.1 → the v1.8 native witness base (8,556-assertion ledger + all v1.8 packets) carries forward for them.
+- 321 unchanged AI/durable/codemode `src` files are byte-identical → runtime behaviour unchanged for those paths.
+- All 254 Schema `src`/`test` files are byte-identical (0 changed) → every v1.8 schema native witness carries forward.
+
+Therefore the v1.9.1 work is scoped to the changed paths only: the AI Google-interactions/Ultra additions, the Durable search removal + harness/codemode changes, and the Codemode discovery/ranking additions.
