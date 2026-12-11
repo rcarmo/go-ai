@@ -146,6 +146,25 @@ func TestMainRetryZhipu1308ControlsRetryAdmission(t *testing.T) {
 	}
 }
 
+// pi v1.9.1 packages/ai/test/google-interactions-errors.test.ts:165–183.
+// This witness checks agent-level retry; request-level retry belongs to the adapter.
+func TestV191RetryGoogleUltraPlanLimits(t *testing.T) {
+	for _, tc := range []struct {
+		text string
+		want bool
+	}{
+		{"429 You've reached your monthly Google AI Ultra allowance in third-party apps. Switch to a Gemini API key (https://aistudio.google.com/apikey) or wait for it to reset.", false},
+		{"429 You've reached today's Google AI Ultra limit.", false},
+		{"429 Resource exhausted. Monthly Google AI Ultra allowance reached. Use a Gemini API key until then. Learn more: https://ai.dev/connect", false},
+		{"429 Rate limit exceeded for model gemini-4-argon (limit: 0 tokens per day) gemini-4-hydrogen is not available on the Google AI Ultra plan. Choose another model.", false},
+		{"429 Too many requests.", true},
+	} {
+		if got := goai.IsRetryableAssistantError(retryMessage(tc.text)); got != tc.want {
+			t.Errorf("retry(%q) = %v, want %v", tc.text, got, tc.want)
+		}
+	}
+}
+
 // Pinned packages/ai/test/retry.test.ts:100 (#11879).
 func TestSourceV152RetryGatewayStreamCutShort(t *testing.T) {
 	const text = "Claude Code's stream from Anthropic was cut short after the reply had begun"

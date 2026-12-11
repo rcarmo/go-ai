@@ -8,11 +8,14 @@ Pin: `85d8aa1104042064da11f68c1f77cbd931dbb769`. Unchanged v1.8 source and origi
 | --- | --- |
 | `google-interactions.test.ts` (new): step/thought/function_call SSE stream → one message; reasoning summary + signature; tool-call reassembly; usage split (input/cacheRead/output/reasoning); premature close → error; stateless request body (thinking_level, no temperature) | **New native provider needed** (`google-interactions` API). Red-to-green. |
 | `google-interactions-replay.test.ts` (new): replay the model's own signed thought before its function call; `skip_thought_signature_validator` for foreign-model calls | **New native replay contract**. Red-to-green. |
-| `google-interactions-errors.test.ts` (new): `classifyGoogleInteractionsError` — allowance text, quota violation, sanitized text, long/short Retry-After, reset formatting, final/retryable classification | **New native error classifier**. Red-to-green. |
+| `google-interactions-errors.test.ts:36–148`: allowance text, quota violations, reset formatting, plan/auth hints and SSE error bodies | `TestV191ClassifyInteractionsError` could not compile against `147d3111` (no classifier). All 20 native cases now pass, including malformed inputs. The HTTP retry cases at lines 150–205 still require the adapter. |
+| `src/utils/retry.ts`: do not retry an exhausted Ultra allowance or a model outside the plan | `TestV191RetryGoogleUltraPlanLimits` failed for all four final messages on `147d3111`. All four now stop agent retries; the ordinary 429 control still retries. |
 | `google-ai-ultra-oauth.test.ts` (new): sign-in state mismatch refusal; code exchange with client id/secret; DPoP proof with nonce + local-clock-ahead retry; Unpaid Services notice | **New native OAuth (DPoP)**. Red-to-green. |
 | `radius-provider.test.ts` / `providers.test.ts` / `qwen-token-plan-models.test.ts` (M): Radius row replacement and Qwen catalog/effort updates | The pinned archive matched all 1,896 public records. `TestV0870MetaAndRadiusCatalogs`, `TestQwenTokenPlanModelsExposeCurrentCatalogAndOmitRetiredModels` and `TestQwenTokenPlanReasoning` passed on the updated catalog. |
 | `fetch-option.test.ts:205–216`: refuse custom Bedrock fetch before either transport runs | `TestV191BedrockRejectsCustomTransport` observed an SDK request on unchanged Go `708783d3`. With the fix, the native `HTTPTransport` option yields the pinned error and makes no custom or SDK request. A request without an override still reaches the SDK handler. |
 | `context-overflow.test.ts`, `openai-completions-tool-choice.test.ts` (M): minor edits | Confirm existing v1.8 witnesses still satisfy. |
+
+The Google error-classifier and agent-retry witnesses use byte-checked v1.9.1 inputs. The upstream tests were not run for this slice. Receipts: `pi-v191-google-retry/{source-bytes,baseline-red,classifier-compile-red,green}.log`.
 
 ## Codemode
 
