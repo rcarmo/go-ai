@@ -28,8 +28,10 @@ Remaining AI receipts: `pi-v191-ai-remaining/{source-bytes,baseline,broad-red,ov
 | Pinned case | Native disposition |
 | --- | --- |
 | `discovery.test.ts` (new): `discover`, `codemodeSection`, `offeredToolsLine`, catalog/tool types | **New native discovery contract.** Red-to-green. |
-| `ranking.test.ts` (new): `rankDocuments` term relevance + limit | **New native ranking.** Red-to-green. |
+| `ranking.test.ts`: tokenisation, BM25 ranking, limits and schema references | `TestV191CodemodeRankDocuments` and the existing Unicode and ranker controls passed on `d700e487`; the existing Go ranker covers these fixtures. `TestV191CodemodeRankingSchemaRefs` exposed repeated root/self and aliased references and blank descriptions. The fix tracks resolved schema identity and passes the new packet. Native Go-map traversal sorts keys; the internal search text may order terms differently from JavaScript object insertion order. |
 | `declarations.test.ts`, `sandbox.test.ts` (M) | Re-evaluate against embedded QuickJS engine. |
+
+Codemode inputs were byte-checked at the pin. Ranking is source-derived native evidence; `pi-v191-codemode/{source-bytes,ranking-baseline,ranking-green}.log` records the baseline and the fix. The upstream tests were not run for this slice.
 
 ## Durable
 

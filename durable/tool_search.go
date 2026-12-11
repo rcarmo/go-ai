@@ -3,6 +3,7 @@ package durable
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"sort"
 	"strings"
 
@@ -98,21 +99,31 @@ func NewToolSearchExtension(limit int) (Extension, error) {
 // the search corpus. Sorting keeps ranking independent of Go map iteration.
 func schemaSearchText(value any) string {
 	parts := []string{}
-	seen := map[string]bool{}
+	// Distinct pointer spellings can resolve to the same live schema object.
+	// Seed the root so a recursive '#' does not duplicate its fields.
+	seen := map[uintptr]bool{}
 	root := value
+	if object, ok := codemodeSchemaMap(root); ok {
+		seen[reflect.ValueOf(object).Pointer()] = true
+	}
 	var visit func(any)
 	visit = func(schema any) {
 		object, ok := codemodeSchemaMap(schema)
 		if !ok {
 			return
 		}
-		if ref, ok := object["$ref"].(string); ok && !seen[ref] {
+		if ref, ok := object["$ref"].(string); ok {
 			if target, found := ResolveCodemodeSchemaRef(ref, root); found {
-				seen[ref] = true
-				visit(target)
+				if referred, ok := codemodeSchemaMap(target); ok {
+					id := reflect.ValueOf(referred).Pointer()
+					if !seen[id] {
+						seen[id] = true
+						visit(referred)
+					}
+				}
 			}
 		}
-		if text, ok := object["description"].(string); ok {
+		if text, ok := object["description"].(string); ok && strings.TrimSpace(text) != "" {
 			parts = append(parts, text)
 		}
 		if properties, ok := codemodeSchemaMap(object["properties"]); ok {
