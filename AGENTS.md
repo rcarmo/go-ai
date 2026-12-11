@@ -1,6 +1,6 @@
 ## Active port target
 
-The active target is official pi v1.8.0 at `867444aa64f64a5dd69efe74a620530fa5fd37ea`. This supersedes older release targets. Use [the v1.8.0 verification log and inventory](docs/upstream-v1.8.0/README.md) for active scope; the v1.7.0 receipts are historical. The test-first, pure-Go, SQLite-only, and release-gate rules below still apply.
+The active target is official pi v1.9.1 at `85d8aa1104042064da11f68c1f77cbd931dbb769`. Use [the v1.9.1 verification log and inventory](docs/upstream-v1.9.1/README.md) for active scope. The v1.8.0 and earlier receipts are historical. The test-first, pure-Go, SQLite-only, and release-gate rules below still apply.
 
 <!-- RUI-PROFILE-LIFECYCLE-20261005 -->
 ## Current profiling and cleanup rule — supersedes older text below

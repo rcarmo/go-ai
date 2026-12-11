@@ -52,7 +52,7 @@ Durable receipts: `pi-v191-durable/{input-hooks-baseline,namespace-compile-red,t
 
 ## Schema
 
-No `src` or `test` changes. The v1.8 Schema witnesses are prior evidence; the v1.9.1 native gate is still pending.
+No `src` or `test` changes. The clean v1.9.1 gate on `4b785726` byte-checked 254 inputs and passed all 208 named native witnesses. The corpus driver checked 4,213 vectors: 4,212 matched upstream validity, all 4,213 agreed between `Check` and `Explain`, and there were no unexpected differences. The [verification decision](verification.md) records the expected-failure dispositions and receipts.
 
 ## Release identity
 
