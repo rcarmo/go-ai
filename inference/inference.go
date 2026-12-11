@@ -27,6 +27,7 @@ const (
 	ApiAnthropicMessages     = goai.ApiAnthropicMessages
 	ApiBedrockConverseStream = goai.ApiBedrockConverseStream
 	ApiGoogleGenerativeAI    = goai.ApiGoogleGenerativeAI
+	ApiGoogleInteractions    = goai.ApiGoogleInteractions
 	ApiGoogleGeminiCLI       = goai.ApiGoogleGeminiCLI
 	ApiGoogleVertex          = goai.ApiGoogleVertex
 	ApiMistralConversations  = goai.ApiMistralConversations

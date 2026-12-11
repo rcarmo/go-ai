@@ -23,6 +23,7 @@ const (
 	ApiAnthropicMessages     Api = "anthropic-messages"
 	ApiBedrockConverseStream Api = "bedrock-converse-stream"
 	ApiGoogleGenerativeAI    Api = "google-generative-ai"
+	ApiGoogleInteractions    Api = "google-interactions"
 	ApiGoogleGeminiCLI       Api = "google-gemini-cli"
 	ApiGoogleVertex          Api = "google-vertex"
 	ApiMistralConversations  Api = "mistral-conversations"
@@ -36,6 +37,7 @@ const (
 	ProviderOpenAI                  Provider = "openai"
 	ProviderAnthropic               Provider = "anthropic"
 	ProviderGoogle                  Provider = "google"
+	ProviderGoogleAIUltra           Provider = "google-ai-ultra"
 	ProviderGoogleGeminiCLI         Provider = "google-gemini-cli"
 	ProviderGoogleAntigravity       Provider = "google-antigravity"
 	ProviderGoogleVertex            Provider = "google-vertex"
@@ -611,8 +613,10 @@ type StreamOptions struct {
 	RequestMetadata map[string]string `json:"requestMetadata,omitempty"`
 	Project         string            `json:"project,omitempty"`
 	Location        string            `json:"location,omitempty"`
-	TextVerbosity   string            `json:"textVerbosity,omitempty"`
-	Deferred        *DeferredOptions  `json:"deferred,omitempty"`
+	// GoogleThinkingLevel sets the raw Google Interactions thinking level.
+	GoogleThinkingLevel string           `json:"thinkingLevel,omitempty"`
+	TextVerbosity       string           `json:"textVerbosity,omitempty"`
+	Deferred            *DeferredOptions `json:"deferred,omitempty"`
 	// WaitMs controls fetch-deferred polling wait. Zero checks once.
 	WaitMs *int `json:"wait,omitempty"`
 
