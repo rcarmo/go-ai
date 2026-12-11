@@ -143,7 +143,7 @@ func TestMainHarnessInterruptedRequestRetryPolicy(t *testing.T) {
 						t.Fatal(err)
 					}
 					generation := f.live(state)["generation"]
-					want := JSON{"attempt": 1, "retry": JSON{"at": 1060000, "error": "The host stopped while the model was answering, on attempt 1"}}
+					want := JSON{"attempt": 1, "retry": JSON{"from": 1000000, "at": 1060000, "error": "The host stopped while the model was answering, on attempt 1"}}
 					if !equalJSONValue(generation, want) {
 						t.Errorf("crash retry live projection: got %v; want %v", generation, want)
 					}

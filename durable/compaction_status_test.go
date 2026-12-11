@@ -102,12 +102,12 @@ func TestCompactionLiveStatusRetrySnapshotReopenAndRemoval(t *testing.T) {
 					t.Fatal(items)
 				}
 				status = items[0].(map[string]any)
-				if document.Version != 3 {
-					t.Error("source LiveDoc must be version3", document.Version)
+				if document.Version != 4 {
+					t.Error("source LiveDoc must be version4", document.Version)
 				}
 			}
 		}
-		// Source live.ts:70-81: compare the complete stored v3 status, not a
+		// Source live.ts:70-81: compare the complete stored v4 status, not a
 		// migrated copy that could hide a writer still emitting version1 keys.
 		data, err := os.ReadFile("testdata/pi-durable-v150/compaction-retry.json")
 		if err != nil {
@@ -120,6 +120,8 @@ func TestCompactionLiveStatusRetrySnapshotReopenAndRemoval(t *testing.T) {
 			t.Fatal(err)
 		}
 		want := original.Live["compactions"].([]any)[0]
+		// Keep the checked-in historical fixture intact and add the v1.9.1 field.
+		want.(map[string]any)["retry"].(map[string]any)["from"] = 42
 		if !equalJSONValue(status, want) {
 			t.Error("noncanonical stored compaction status", status)
 		}

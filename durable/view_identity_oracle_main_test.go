@@ -798,7 +798,7 @@ func TestMainViewColdBuiltinTrackersShareSnapshotIdentity(t *testing.T) {
 		}
 	})
 }
-func TestMainViewHydratesLegacyLiveVersionThreeWithoutStorage(t *testing.T) {
+func TestMainViewHydratesLegacyLiveWithoutStorage(t *testing.T) {
 	for _, version := range []uint64{1, 2} {
 		t.Run(fmt.Sprint(version), func(t *testing.T) {
 			sqliteStore(t, func(t *testing.T, b sqliteFixture) {
@@ -854,7 +854,7 @@ func TestMainViewHydratesLegacyLiveVersionThreeWithoutStorage(t *testing.T) {
 					t.Fatal("required migration base was not stored once", err)
 				}
 				for _, record := range stored.Documents {
-					if record.Kind == "pi.live" && (record.Version != 3 || !equalJSONValue(record.Value, expected)) {
+					if record.Kind == "pi.live" && (record.Version != 4 || !equalJSONValue(record.Value, expected)) {
 						t.Fatal("builtin write retained obsolete live shape/version", record)
 					}
 				}
@@ -864,7 +864,7 @@ func TestMainViewHydratesLegacyLiveVersionThreeWithoutStorage(t *testing.T) {
 }
 
 // The same definition used by cold mounts must govern builtin writes. This is
-// a port, not a v1-native compatibility path beside the pinned LiveDoc v3.
+// a port, not a v1-native compatibility path beside the pinned LiveDoc v4.
 func TestMainBuiltinLiveWritesUsePinnedVersion(t *testing.T) {
 	sqliteStore(t, func(t *testing.T, b sqliteFixture) {
 		h, c := transcriptFixture(t, b)
@@ -873,8 +873,8 @@ func TestMainBuiltinLiveWritesUsePinnedVersion(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, doc := range state.Documents {
-			if doc.Kind == "pi.live" && doc.Owner == c.ID() && doc.Version != 3 {
-				t.Errorf("new live document version=%d want3", doc.Version)
+			if doc.Kind == "pi.live" && doc.Owner == c.ID() && doc.Version != 4 {
+				t.Errorf("new live document version=%d want4", doc.Version)
 			}
 		}
 	})

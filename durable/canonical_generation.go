@@ -672,7 +672,7 @@ func canonicalGenerationInterrupted(ctx context.Context, r *TaskRuntime, cp JSON
 		if err := canonicalConvertPartial(tx, r.conversation, live); err != nil {
 			return nil, err
 		}
-		live["generation"] = JSON{"attempt": attempt, "retry": JSON{"at": until, "error": message}}
+		live["generation"] = JSON{"attempt": attempt, "retry": JSON{"from": now, "at": until, "error": message}}
 		if err := doc.Set(live); err != nil {
 			return nil, err
 		}
@@ -822,7 +822,7 @@ func canonicalGenerationClassify(ctx context.Context, r *TaskRuntime, cp JSON, m
 			return nil, err
 		}
 		if retry {
-			live["generation"] = JSON{"attempt": attempt, "retry": JSON{"at": until, "error": message.ErrorMessage}}
+			live["generation"] = JSON{"attempt": attempt, "retry": JSON{"from": now, "at": until, "error": message.ErrorMessage}}
 			if err := doc.Set(live); err != nil {
 				return nil, err
 			}

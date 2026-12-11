@@ -59,7 +59,7 @@
 // future resolutions atomically; request intents retain their pinned behaviour.
 // Conversations may have no model; their admitted inputs settle no_model without
 // an assistant error entry. Poll callbacks can fault a generation without receipts.
-// pi.agent/pi.live/pi.inbox/pi.usage are version1 native bases; inbox placement
+// pi.live is a versioned native document; inbox placement
 // covers one/all follow-up and steer selection, busy rejection, passive writes,
 // reset and post-tools continuation. Queued writes survive input withdrawal;
 // stale head writes cannot restore a range removed by a newer head.

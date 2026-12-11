@@ -109,7 +109,7 @@ func TestMainInterruptedPollRetryEdges(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					want := JSON{"attempt": 1, "retry": JSON{"at": 1011, "error": "The host stopped while the deferred answer was fetched, on attempt 1"}}
+					want := JSON{"attempt": 1, "retry": JSON{"from": 1010, "at": 1011, "error": "The host stopped while the deferred answer was fetched, on attempt 1"}}
 					if got := f.live(state)["generation"]; !equalJSONValue(got, want) {
 						t.Errorf("interrupted poll retry projection: got %v; want %v", got, want)
 					}

@@ -334,7 +334,7 @@ func newCompactionDefinition() (*TaskDefinition, error) {
 						}
 						deadline := retryDeadline(now, retryDelay(policy, attempt))
 						next["phase"], next["until"] = "retry", deadline
-						if err := setCompactionRetryStatus(tx, r.ConversationID(), r.TaskID(), deadline, message.ErrorMessage); err != nil {
+						if err := setCompactionRetryStatus(tx, r.ConversationID(), r.TaskID(), now, deadline, message.ErrorMessage); err != nil {
 							return nil, err
 						}
 						return pacedTaskState(next, deadline), nil

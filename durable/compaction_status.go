@@ -137,7 +137,7 @@ func compactionFailureFromLive(live JSON) *CompactionFailure {
 }
 
 // Retry diagnostics belong to the LiveDoc status, not SummaryRequest.
-func setCompactionRetryStatus(tx *Tx, conversation, task ID, until int64, message string) error {
+func setCompactionRetryStatus(tx *Tx, conversation, task ID, from, until int64, message string) error {
 	live, err := builtin(tx, conversation, "pi.live")
 	if err != nil {
 		return err
@@ -150,7 +150,7 @@ func setCompactionRetryStatus(tx *Tx, conversation, task ID, until int64, messag
 				return reject("compaction status shape")
 			}
 			if submissionEntryID(status["taskId"]) == task {
-				status["retry"] = JSON{"at": until, "error": message}
+				status["retry"] = JSON{"from": from, "at": until, "error": message}
 				break
 			}
 		}

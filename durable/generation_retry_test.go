@@ -49,6 +49,14 @@ func TestGenerationDurableRetryUsageAndReopenDeadline(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		for _, doc := range before.Documents {
+			if doc.Kind == "pi.live" && doc.Owner == conversation.ID() {
+				want := JSON{"attempt": 1, "retry": JSON{"from": 1000, "at": 2000, "error": "overloaded_error"}}
+				if doc.Version != 4 || !equalJSONValue(doc.Value["generation"], want) {
+					t.Errorf("v1.9.1 generation retry: version=%d projection=%v", doc.Version, doc.Value["generation"])
+				}
+			}
+		}
 		errorEntries := 0
 		for _, entry := range before.Entries {
 			if legacyEntryValue(entry)["role"] == string(goai.RoleAssistant) && legacyEntryValue(entry)["stopReason"] == string(goai.StopReasonError) {

@@ -9,7 +9,7 @@ import (
 // authority for builtin materialisation, not inferred from a stored base.
 var mountedDocumentDefinitions = []*DocumentDefinition{
 	builtinDocumentDefinition("pi.agent", 1, "rewindable", "asOf", nil, func(JSON) (JSON, error) { return JSON{}, nil }, func(JSON, []Operation, CheckpointInfo) (bool, error) { return true, nil }),
-	builtinDocumentDefinition("pi.live", 3, "latest", "initial", migrateLiveDocument, func(JSON) (JSON, error) { return JSON{}, nil }, checkpointLiveDocument),
+	builtinDocumentDefinition("pi.live", 4, "latest", "initial", migrateLiveDocument, func(JSON) (JSON, error) { return JSON{}, nil }, checkpointLiveDocument),
 	builtinDocumentDefinition("pi.inbox", 1, "latest", "initial", nil, func(JSON) (JSON, error) { return JSON{"items": []any{}}, nil }, func(v JSON, _ []Operation, _ CheckpointInfo) (bool, error) {
 		items, ok := v["items"].([]any)
 		if !ok {
@@ -56,6 +56,11 @@ func migrateLiveDocument(value JSON, _ uint64) (JSON, error) {
 		}
 		return object, nil
 	}
+	if raw, ok := value["generation"]; ok {
+		if err := migrateLiveRetryStart(raw); err != nil {
+			return nil, err
+		}
+	}
 	if raw, ok := value["compactions"]; ok {
 		items, ok := raw.([]any)
 		if !ok {
@@ -64,6 +69,9 @@ func migrateLiveDocument(value JSON, _ uint64) (JSON, error) {
 		for i, item := range items {
 			v, err := rename(item)
 			if err != nil {
+				return nil, err
+			}
+			if err := migrateLiveRetryStart(v); err != nil {
 				return nil, err
 			}
 			items[i] = v
@@ -78,6 +86,30 @@ func migrateLiveDocument(value JSON, _ uint64) (JSON, error) {
 	}
 	return value, nil
 }
+
+// Older snapshots only know the due time. Expose a zero-length backoff
+// without changing the wake deadline or overwriting a recorded start.
+func migrateLiveRetryStart(raw any) error {
+	status, ok := raw.(map[string]any)
+	if !ok {
+		return reject("invalid live retry status")
+	}
+	value, present := status["retry"]
+	if !present {
+		return nil
+	}
+	retry, ok := value.(map[string]any)
+	if !ok {
+		return reject("invalid live retry")
+	}
+	if _, present := retry["from"]; !present {
+		if at, ok := retry["at"]; ok {
+			retry["from"] = at
+		}
+	}
+	return nil
+}
+
 func checkpointLiveDocument(value JSON, _ []Operation, _ CheckpointInfo) (bool, error) {
 	if _, present := value["generation"]; present {
 		return false, nil
