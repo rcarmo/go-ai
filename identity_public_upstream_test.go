@@ -10,10 +10,10 @@ import (
 // TestIdentityPublicHelpersUpstream maps the deterministic assertions in pi v1.8.0's
 // unchanged identity.test.ts through the public native identity helpers.
 func TestIdentityPublicHelpersUpstream(t *testing.T) {
-	if PiAIVersion != "1.8.0" {
-		t.Fatalf("PiAIVersion = %q, want 1.8.0", PiAIVersion)
+	if PiAIVersion != "1.9.1" {
+		t.Fatalf("PiAIVersion = %q, want 1.9.1", PiAIVersion)
 	}
-	if got, want := FormatUserAgent(nil), fmt.Sprintf("pi/1.8.0 (%s; go/%s; %s)", runtime.GOOS, runtime.Version()[2:], runtime.GOARCH); got != want {
+	if got, want := FormatUserAgent(nil), fmt.Sprintf("pi/1.9.1 (%s; go/%s; %s)", runtime.GOOS, runtime.Version()[2:], runtime.GOARCH); got != want {
 		t.Fatalf("FormatUserAgent(nil) = %q, want %q", got, want)
 	}
 	short := UserAgentMode{Mode: "short"}

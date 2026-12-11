@@ -55,6 +55,14 @@ func streamBedrock(ctx context.Context, model *goai.Model, convCtx *goai.Context
 
 		goai.GetLogger().Debug("stream start", "api", "bedrock-converse-stream", "provider", model.Provider, "model", model.ID)
 
+		// The AWS SDK owns the request handler; do not silently drop an override.
+		if opts != nil && opts.HTTPTransport != nil {
+			//lint:ignore ST1005 Preserve the pinned provider diagnostic.
+			err := errors.New("Custom fetch is not supported by the Amazon Bedrock adapter")
+			send(&goai.ErrorEvent{Reason: goai.StopReasonError, Error: bedrockErrorMessage(model, err), Err: err})
+			return
+		}
+
 		strictSessionID := ""
 		if opts != nil {
 			strictSessionID = opts.SessionID

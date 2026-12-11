@@ -1,6 +1,6 @@
 # v1.9.1 native assertion register
 
-Pin: `85d8aa1104042064da11f68c1f77cbd931dbb769`. Carry-forward base: all unchanged v1.8 native witnesses (396 test + 321 src + 254 schema files byte-identical). This register maps the changed in-scope paths.
+Pin: `85d8aa1104042064da11f68c1f77cbd931dbb769`. Unchanged v1.8 source and original-run evidence can inform the new audit. Rows without passing native witnesses remain open.
 
 ## AI
 
@@ -10,8 +10,8 @@ Pin: `85d8aa1104042064da11f68c1f77cbd931dbb769`. Carry-forward base: all unchang
 | `google-interactions-replay.test.ts` (new): replay the model's own signed thought before its function call; `skip_thought_signature_validator` for foreign-model calls | **New native replay contract**. Red-to-green. |
 | `google-interactions-errors.test.ts` (new): `classifyGoogleInteractionsError` — allowance text, quota violation, sanitized text, long/short Retry-After, reset formatting, final/retryable classification | **New native error classifier**. Red-to-green. |
 | `google-ai-ultra-oauth.test.ts` (new): sign-in state mismatch refusal; code exchange with client id/secret; DPoP proof with nonce + local-clock-ahead retry; Unpaid Services notice | **New native OAuth (DPoP)**. Red-to-green. |
-| `radius-provider.test.ts` / `providers.test.ts` / `qwen-token-plan-models.test.ts` (M): radius default model `balanced`→`deepseek-v4.1-flash`; catalog assertions | **Catalog regeneration** (v1.9.1 archive) + existing radius native tests follow. |
-| `fetch-option.test.ts` (M): reject custom fetch for Bedrock with exact message, no fallback call | Verify existing `TestSourceV160FetchOption` covers; add Bedrock rejection witness if absent. |
+| `radius-provider.test.ts` / `providers.test.ts` / `qwen-token-plan-models.test.ts` (M): Radius row replacement and Qwen catalog/effort updates | The pinned archive matched all 1,896 public records. `TestV0870MetaAndRadiusCatalogs`, `TestQwenTokenPlanModelsExposeCurrentCatalogAndOmitRetiredModels` and `TestQwenTokenPlanReasoning` passed on the updated catalog. |
+| `fetch-option.test.ts:205–216`: refuse custom Bedrock fetch before either transport runs | `TestV191BedrockRejectsCustomTransport` observed an SDK request on unchanged Go `708783d3`. With the fix, the native `HTTPTransport` option yields the pinned error and makes no custom or SDK request. A request without an override still reaches the SDK handler. |
 | `context-overflow.test.ts`, `openai-completions-tool-choice.test.ts` (M): minor edits | Confirm existing v1.8 witnesses still satisfy. |
 
 ## Codemode
@@ -32,8 +32,8 @@ Pin: `85d8aa1104042064da11f68c1f77cbd931dbb769`. Carry-forward base: all unchang
 
 ## Schema
 
-0 `src`/`test` changes → all v1.8 schema witnesses carry forward unchanged.
+No `src` or `test` changes. The v1.8 Schema witnesses are prior evidence; the v1.9.1 native gate is still pending.
 
-## Catalog regeneration prerequisite
+## Release identity
 
-The v1.9.1 pi-ai archive uses schemaVersion 6 with a new structureHash `fffdd46708195f34f74be45d3caf696839100600c13cb194c66622d9896f4165` and 44 files. The generator in `cmd/generate-models/main.go` must accept this manifest (currently only up to v1.8.0) before regeneration can run.
+The pinned `packages/ai/package.json` and `src/utils/version.ts` set `1.9.1`. `TestOfficial191DefaultIdentityVersion` and `TestIdentityPublicHelpersUpstream` failed with the old version on `708783d3` and passed with the updated `PiAIVersion`. Default Go and Codex user agents report `pi/1.9.1`; caller overrides remain effective. Bedrock and identity inputs were byte-checked at the pin; these are source-derived native witnesses. The upstream tests were not run for this slice.
