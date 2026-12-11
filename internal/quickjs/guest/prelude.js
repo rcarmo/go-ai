@@ -114,8 +114,16 @@
 
 	// QuickJS stacks list frames only. Prefix "Name: message" like V8 so the
 	// text reads the same as a Node error, and drop this prelude's frames.
+	function messageOf(error) {
+		const message = String(error.message);
+		const name = error.name === "ReferenceError" ? /^(\S+) is not initialized$/.exec(message)?.[1] : undefined;
+		return name !== undefined && name in globalThis
+			? message + ": the script declares its own " + name + ", which hides the global " + name + "; name the variable differently"
+			: message;
+	}
+
 	function errorText(error) {
-		const head = error.message ? error.name + ": " + error.message : String(error.name);
+		const head = error.message ? error.name + ": " + messageOf(error) : String(error.name);
 		const frames =
 			typeof error.stack === "string"
 				? error.stack.split("\n").filter((line) => line.trim() && !line.includes("codemode-prelude.js"))
@@ -141,7 +149,7 @@
 	function describeError(error) {
 		try {
 			if (error instanceof ErrorCtor) {
-				return stringify({ name: String(error.name), message: String(error.message), stack: errorText(error) });
+				return stringify({ name: String(error.name), message: messageOf(error), stack: errorText(error) });
 			}
 			return stringify({ message: String(format(error)) });
 		} catch {
@@ -179,36 +187,66 @@
 	Object.freeze(tools);
 	Object.freeze(allTools);
 
-	// Reading a member that does not exist throws an error that names the close matches, instead of
-	// a later "not a function". `in` checks still work.
+	// A unique case/punctuation match reuses the captured capability. Ambiguous
+	// matches never call a tool. `in` checks and keys continue to see the flat table.
 	const comparable = (name) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
-	function guard(target, label, names, hint) {
+	function guard(target, label, names, hint, fallback, apply) {
 		return new Proxy(target, {
+			apply,
 			get(object, property, receiver) {
 				if (typeof property !== "string" || property in object || property in Object.prototype || property === "then" || property === "toJSON") {
 					return Reflect.get(object, property, receiver);
 				}
+				const view = fallback?.(property);
+				if (view !== undefined) return view;
 				const wanted = comparable(property);
 				const exact = names.filter((name) => comparable(name) === wanted);
+				if (exact.length === 1) return Reflect.get(object, exact[0], receiver);
 				const close = exact.length > 0 ? exact : names.filter((name) => wanted && (comparable(name).includes(wanted) || wanted.includes(comparable(name))));
 				let message = label + "." + property + " does not exist.";
 				if (close.length > 0) message += " Did you mean " + close.slice(0, 5).map((name) => label + "." + name).join(", ") + "?";
 				else if (names.length <= 20) message += " Available: " + names.join(", ") + ".";
-				if (hint) message += " " + hint;
+				if (hint) message += " " + hint(property);
 				message += ' Check for a member with "' + property + '" in ' + label + ".";
 				throw new TypeErrorCtor(message);
 			},
 		});
 	}
-	const toolsProxy = guard(
-		tools,
-		"tools",
-		allTools.map((tool) => tool.name),
-		"ALL_TOOLS lists every tool; searchTools(query) finds tools by topic.",
-	);
+	const globalDefinitions = parse(globalsJson);
+	const hasApi = globalDefinitions.some(({name}) => name === "api");
+	const toolNames = allTools.map((tool) => tool.name);
+	const toolsHint = (prefix) => (property) => hasApi
+		? "await api(" + stringify(prefix + property) + ") shows the APIs it may mean."
+		: "ALL_TOOLS lists every tool.";
+
+	// A namespace is a read-only view over existing tool closures. Cache only
+	// prefixes in the captured catalogue, never arbitrary misses from scripts.
+	const toolNamespaces = new Map();
+	function namespaceOf(prefix) {
+		if (toolNamespaces.has(prefix)) return toolNamespaces.get(prefix);
+		const path = prefix + "__";
+		const keys = [];
+		const members = () => {};
+		for (const name of toolNames) {
+			if (!name.startsWith(path)) continue;
+			const key = name.slice(path.length);
+			keys.push(key);
+			Object.defineProperty(members, key, { value: tools[name], enumerable: true });
+		}
+		if (keys.length === 0) return undefined;
+		const label = "tools." + prefix;
+		const called = () => {
+			throw new TypeErrorCtor(label + " is a namespace, not a tool: call one of its tools, " + label + "." + keys[0] + "(args). " +
+				(hasApi ? "await api(" + stringify(prefix) + ") shows them." : "ALL_TOOLS lists every tool."));
+		};
+		const view = guard(Object.freeze(members), label, keys, toolsHint(path), (property) => namespaceOf(path + property), called);
+		toolNamespaces.set(prefix, view);
+		return view;
+	}
+	const toolsProxy = guard(tools, "tools", toolNames, toolsHint(""), namespaceOf);
 
 	const namespaces = new Map();
-	for (const { name, spread } of parse(globalsJson)) {
+	for (const { name, spread } of globalDefinitions) {
 		const fn = caller("global", name, spread);
 		const dot = name.indexOf(".");
 		if (dot === -1) {
