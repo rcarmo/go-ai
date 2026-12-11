@@ -50,7 +50,7 @@ func promptBaseline(view ContextView) bool {
 }
 
 // PlanSystemEntries augments section patches with positional tool declarations.
-// Changed schemas are removed/re-added; order changes replace the full loadout.
+// Changed declarations are removed and re-added; retained tools stay in place.
 // A post-head baseline omits retained older pi.system entries through edits.
 func PlanSystemEntries(view ContextView, desired []RenderedSection, tools []goai.Tool, timestamp int64, limits Limits) ([]Entry, error) {
 	drafts, err := PlanPromptEntries(view, desired, timestamp)
@@ -71,11 +71,9 @@ func PlanSystemEntries(view ContextView, desired []RenderedSection, tools []goai
 		for _, tool := range receipt.ToolsAdded {
 			wanted[tool.Name] = tool
 		}
-		kept := []ContributionTool{}
 		names := map[string]bool{}
 		for _, tool := range offered {
 			if next, ok := wanted[tool.Name]; ok && sameDeclaration(tool, next) {
-				kept = append(kept, tool)
 				names[tool.Name] = true
 			} else {
 				removed = append(removed, goai.ToolReference{Name: tool.Name})
@@ -86,23 +84,7 @@ func PlanSystemEntries(view ContextView, desired []RenderedSection, tools []goai
 				added = append(added, tool)
 			}
 		}
-		replayed := append(append([]ContributionTool{}, kept...), added...)
-		reorder := len(replayed) != len(receipt.ToolsAdded)
-		if !reorder {
-			for i, tool := range replayed {
-				if tool.Name != receipt.ToolsAdded[i].Name {
-					reorder = true
-					break
-				}
-			}
-		}
-		if reorder {
-			removed = nil
-			for _, tool := range offered {
-				removed = append(removed, goai.ToolReference{Name: tool.Name})
-			}
-			added = receipt.ToolsAdded
-		}
+
 	}
 	if len(added) == 0 && len(removed) == 0 {
 		return drafts, nil

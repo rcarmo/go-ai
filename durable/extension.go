@@ -84,7 +84,7 @@ func (r *Registry) Install(extension *Extension) error {
 	}
 	for _, wrap := range prepared.wraps {
 		tool := wrap.Section == "" && wrap.WrapTool != nil && wrap.WrapSection == nil && validToolName(wrap.Tool)
-		section := wrap.Section != "" && wrap.Tool == "" && wrap.WrapSection != nil && wrap.WrapTool == nil && sectionKey.MatchString(wrap.Section)
+		section := wrap.Section != "" && wrap.Tool == "" && wrap.WrapSection != nil && wrap.WrapTool == nil && validPromptKey(wrap.Section)
 		if !tool && !section {
 			return reject("invalid extension wrapper")
 		}
@@ -132,7 +132,7 @@ func (r *Registry) Install(extension *Extension) error {
 	}
 	keys := map[string]bool{}
 	for _, section := range prepared.sections {
-		if !sectionKey.MatchString(section.Key) || section.Key == "instructions" || section.Render == nil || keys[section.Key] {
+		if !validPromptSection(section) || section.Key == "instructions" || keys[section.Key] {
 			return reject("invalid extension section")
 		}
 		keys[section.Key] = true

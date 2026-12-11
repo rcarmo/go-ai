@@ -39,7 +39,8 @@ Codemode inputs were byte-checked at the pin. Receipts: `pi-v191-codemode/{sourc
 | Pinned case | Native disposition |
 | --- | --- |
 | `harness-compaction`, `harness-generation-recovery`, `harness-restart-failure`: retry start and LiveDoc v4 | The SQLite generation, interrupted request, interrupted poll, compaction and legacy read witnesses failed on `37898964`: due times were intact, but `from` was absent. The native commit uses one clock sample for `from` and `at`, migrates an older retry to `from = at` and preserves an existing start. The v3 SQLite read witness leaves the sequence unchanged; an authorised write persists v4. Receipts: `pi-v191-durable/{source-bytes,retry-baseline,retry-green}.log`. |
-| `harness-prompt`, `harness-registry`, `harness-input-entries`, `codemode-describe` (M) | Re-evaluate against native harness/scheduler. |
+| `harness-prompt`, `harness-registry`: minimal positional updates and untagged keys | `TestV191SystemPromptMinimalPositionalChanges` and `TestV191UntaggedPromptFileKey` failed on `45f06abf`. The planner emits no patch for order-only changes, combines section and declaration changes in one entry, and restores desired order at the next head baseline. Untagged file keys render without tags; empty and invalid tagged keys still fail. Receipts: `pi-v191-durable/{prompt-baseline,prompt-green}.log`. |
+| `harness-input-entries`, `codemode-describe` (M) | Re-evaluate against native harness/scheduler. |
 | `codemode.test.ts`: guest `api()` alongside existing discovery | Native SQLite + QuickJS guest reads a captured namespace alias in `TestV191CodemodeAPIGuestReadsPinnedCatalog`; existing discovery and restart controls passed. |
 | `examples/21-subagent-foreground.ts` (M) | Example fixture; check native equivalence. |
 | `search.test.ts` (D) | Removed; ensure Go has no dangling search dependency. |

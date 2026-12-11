@@ -18,14 +18,14 @@ func TestPromptSectionReplayPlanOrderAndFailure(t *testing.T) {
 	}
 	desired := []RenderedSection{{"a", "A"}, {"b", "B"}}
 	entries, err := PlanPromptEntries(ContextView{Messages: messages}, desired, 10)
-	if err != nil || len(entries) != 2 {
+	if err != nil || len(entries) != 0 {
 		t.Fatal(entries, err)
 	}
 	for _, entry := range entries {
 		messages = append(messages, entry.Model...)
 	}
 	replayed := ReplayPromptSections(messages)
-	if len(replayed) != 2 || replayed[0] != desired[0] || replayed[1] != desired[1] {
+	if len(replayed) != 2 || replayed[0] != desired[1] || replayed[1] != desired[0] {
 		t.Fatal(replayed)
 	}
 	entries, err = PlanPromptEntries(ContextView{Messages: messages}, desired, 11)

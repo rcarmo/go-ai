@@ -7,6 +7,7 @@ import (
 	"github.com/rcarmo/go-ai/internal/jsonparse"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 type RenderedSection struct {
@@ -29,6 +30,14 @@ type PromptSection struct {
 }
 
 var sectionKey = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
+
+func validPromptKey(key string) bool {
+	return key != "" && len(key) <= DefaultLimits().MaxStringBytes && utf8.ValidString(key)
+}
+
+func validPromptSection(section PromptSection) bool {
+	return validPromptKey(section.Key) && (section.Untagged || sectionKey.MatchString(section.Key)) && section.Render != nil
+}
 
 // ReplayPromptSections preserves replacement position, deletion and re-add order.
 // Older unordered receipts use lexicographic keys; native prompt entries persist
@@ -81,7 +90,7 @@ func RenderPromptSections(ctx context.Context, sections []PromptSection, input P
 	}
 	seen := map[string]bool{}
 	for _, section := range sections {
-		if !sectionKey.MatchString(section.Key) || section.Render == nil || seen[section.Key] {
+		if !validPromptSection(section) || seen[section.Key] {
 			return nil, reject("invalid or duplicate prompt section")
 		}
 		seen[section.Key] = true
@@ -124,12 +133,12 @@ func promptText(sections []RenderedSection) string {
 	return strings.Join(values, "\n\n")
 }
 
-// PlanPromptEntries returns immutable system contribution drafts. Caller mints
+// PlanPromptEntries returns at most one immutable system contribution. Caller mints
 // IDs and places the drafts in the same request-intent commit.
 func PlanPromptEntries(view ContextView, desired []RenderedSection, timestamp int64) ([]Entry, error) {
 	wanted := map[string]string{}
 	for _, section := range desired {
-		if !sectionKey.MatchString(section.Key) {
+		if !validPromptKey(section.Key) {
 			return nil, reject("invalid prompt section key")
 		}
 		if _, ok := wanted[section.Key]; ok {
@@ -141,16 +150,7 @@ func PlanPromptEntries(view ContextView, desired []RenderedSection, timestamp in
 	entry := func(keys []string, patch map[string]*string) Entry {
 		return Entry{Kind: "pi.system", Value: JSON{}, Model: []MessageReceipt{{Role: goai.RoleSystem, Content: []goai.ContentBlock{}, Sections: patch, SectionOrder: keys, Timestamp: timestamp}}}
 	}
-	baseline := false
-	if view.Head != nil {
-		baseline = true
-		for _, existing := range view.Entries {
-			if existing.Kind == "pi.system" && existing.ID > view.Head.ID {
-				baseline = false
-			}
-		}
-	}
-	if baseline {
+	if promptBaseline(view) {
 		keys := []string{}
 		patch := map[string]*string{}
 		for _, section := range desired {
@@ -166,38 +166,9 @@ func PlanPromptEntries(view ContextView, desired []RenderedSection, timestamp in
 		}
 		return []Entry{draft}, nil
 	}
-	replayed := []string{}
 	have := map[string]string{}
 	for _, section := range shown {
 		have[section.Key] = section.Text
-		if _, ok := wanted[section.Key]; ok {
-			replayed = append(replayed, section.Key)
-		}
-	}
-	for _, section := range desired {
-		if _, ok := have[section.Key]; !ok {
-			replayed = append(replayed, section.Key)
-		}
-	}
-	reorder := false
-	for i, key := range replayed {
-		if desired[i].Key != key {
-			reorder = true
-		}
-	}
-	if reorder {
-		removed, added := map[string]*string{}, map[string]*string{}
-		oldKeys, newKeys := []string{}, []string{}
-		for _, section := range shown {
-			removed[section.Key] = nil
-			oldKeys = append(oldKeys, section.Key)
-		}
-		for _, section := range desired {
-			value := section.Text
-			added[section.Key] = &value
-			newKeys = append(newKeys, section.Key)
-		}
-		return []Entry{entry(oldKeys, removed), entry(newKeys, added)}, nil
 	}
 	patch := map[string]*string{}
 	keys := []string{}
