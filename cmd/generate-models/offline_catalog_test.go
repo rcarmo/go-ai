@@ -30,6 +30,10 @@ func TestSourceV180OfflineCatalogueChecksReleasedManifest(t *testing.T) {
 	testReleasedManifest(t, "v1.8.0", "2026-12-03T12:16:54.054Z", "2026-12-03T12:16:54.055Z")
 }
 
+func TestSourceV191OfflineCatalogueChecksReleasedManifest(t *testing.T) {
+	testReleasedManifest(t, "v1.9.1", "2026-12-10T21:28:54.448Z", "2026-12-10T21:28:54.449Z")
+}
+
 func TestOptionalMetadataProjection(t *testing.T) {
 	cases := []struct {
 		name, kind, api, field, metadata, want string

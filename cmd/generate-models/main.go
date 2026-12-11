@@ -974,6 +974,10 @@ func readOfflineCatalog(dir string) (map[string]map[string]modelEntry, error) {
 		if len(manifest.Files) != 43 || fmt.Sprintf("%x", sha256.Sum256(data)) != "f7e273b86b954b29a61deafa6411d88e130d4462b3c10604265d4d0e563eb56b" {
 			return nil, fmt.Errorf("invalid v1.8.0 catalog manifest digest")
 		}
+	case "fffdd46708195f34f74be45d3caf696839100600c13cb194c66622d9896f4165": // v1.9.1
+		if len(manifest.Files) != 44 || fmt.Sprintf("%x", sha256.Sum256(data)) != "df1839016573039a13b4d2500cbeab5bd4ae5771c85fa301407e892df6476840" {
+			return nil, fmt.Errorf("invalid v1.9.1 catalog manifest digest")
+		}
 	default:
 		return nil, fmt.Errorf("unsupported catalog structure hash %q", manifest.StructureHash)
 	}
