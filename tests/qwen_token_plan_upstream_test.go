@@ -13,7 +13,7 @@ import (
 	_ "github.com/rcarmo/go-ai/inference/provider/openai"
 )
 
-// Source: pi v1.7.0 packages/ai/test/qwen-token-plan-models.test.ts:143-201,299.
+// Source: pi v1.9.1 packages/ai/test/qwen-token-plan-models.test.ts and the published catalog.
 func TestQwenTokenPlanModelsExposeCurrentCatalogAndOmitRetiredModels(t *testing.T) {
 	goai.RegisterBuiltinModels()
 	// The current published catalogs replace qwen4-max-preview with qwen4-max in all four plans.
@@ -21,7 +21,7 @@ func TestQwenTokenPlanModelsExposeCurrentCatalogAndOmitRetiredModels(t *testing.
 	individual := []string{"deepseek-v4-flash-0731", "deepseek-v4-pro", "deepseek-v4-pro-0813", "deepseek-v4.1-flash", "deepseek-v4.1-flash-1017", "glm-5.2", "glm-5.3", "qwen3.6-flash", "qwen3.7-max", "qwen3.7-plus", "qwen3.8-flash", "qwen3.8-max", "qwen4-max"}
 	slices.Sort(individual)
 	imageModels := []string{"qwen-image-2.0", "qwen-image-2.0-pro", "wan2.7-image", "wan2.7-image-pro"}
-	retired := []string{"qwen3.8-max-preview", "qwen4-max-preview", "deepseek-v3.2", "deepseek-v4-flash"}
+	retired := []string{"qwen3.8-max-preview", "qwen4-max-preview", "deepseek-v3.2", "deepseek-v4-flash", "MiniMax-M2.5", "glm-5", "kimi-k2.5"}
 	for _, tc := range []struct {
 		provider      goai.Provider
 		individualURL string
@@ -121,7 +121,7 @@ func TestQwenTokenPlanEnvKeys(t *testing.T) {
 	})
 }
 
-// Source: pi v1.7.0 packages/ai/test/qwen-token-plan-models.test.ts:203-285,300-365.
+// Source: pi v1.9.1 packages/ai/test/qwen-token-plan-models.test.ts.
 func TestQwenTokenPlanReasoning(t *testing.T) {
 	teamThinking := []string{"deepseek-v4-pro", "glm-5.1", "glm-5.2", "kimi-k2.6", "kimi-k2.7-code", "qwen3.6-flash", "qwen3.6-plus", "qwen3.7-max", "qwen3.7-plus", "qwen3.8-flash", "qwen3.8-max"}
 	individualThinking := []string{"deepseek-v4-flash-0731", "deepseek-v4-pro", "deepseek-v4-pro-0813", "deepseek-v4.1-flash", "deepseek-v4.1-flash-1017", "glm-5.2", "glm-5.3", "qwen3.6-flash", "qwen3.7-max", "qwen3.7-plus", "qwen3.8-flash", "qwen3.8-max", "qwen4-max"}

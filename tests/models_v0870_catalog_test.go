@@ -20,9 +20,9 @@ func TestV0870MetaAndRadiusCatalogs(t *testing.T) {
 		t.Fatalf("meta env key=%q", got)
 	}
 
-	radius := requireModel(t, goai.Provider("radius"), "balanced")
-	if radius.Api != goai.ApiPiMessages || radius.BaseURL != "https://radius.pi.dev/v1" || radius.Lab != "Google" {
-		t.Fatalf("radius balanced metadata=%#v", radius)
+	radius := requireModel(t, goai.Provider("radius"), "deepseek-v4.1-flash")
+	if radius.Api != goai.ApiPiMessages || radius.BaseURL != "https://radius.pi.dev/v1" || radius.Lab != "DeepSeek" {
+		t.Fatalf("radius deepseek-v4.1-flash metadata=%#v", radius)
 	}
 	if radius.Enabled == nil || !*radius.Enabled || len(radius.Providers) == 0 || radius.Providers[0].Credential != "radius" {
 		t.Fatalf("radius provider routing metadata=%#v enabled=%#v", radius.Providers, radius.Enabled)

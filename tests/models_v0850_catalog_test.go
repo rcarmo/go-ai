@@ -45,7 +45,7 @@ func TestV0850CatalogHeadlineDeltas(t *testing.T) {
 	if fireworks.Api != goai.ApiOpenAICompletions || fireworks.BaseURL != "https://api.fireworks.ai/inference/v1" || fireworks.CompletionsCompat == nil {
 		t.Fatalf("fireworks adapter metadata=%#v", fireworks)
 	}
-	copilot := requireModel(t, goai.ProviderGitHubCopilot, "claude-fable-5")
+	copilot := requireModel(t, goai.ProviderGitHubCopilot, "claude-fable-5.1")
 	if copilot.Api != goai.ApiAnthropicMessages || copilot.AnthropicCompat == nil || copilot.AnthropicCompat.ForceAdaptiveThinking == nil || !*copilot.AnthropicCompat.ForceAdaptiveThinking {
 		t.Fatalf("copilot fable routing/compat=%#v", copilot)
 	}
@@ -54,8 +54,8 @@ func TestV0850CatalogHeadlineDeltas(t *testing.T) {
 func TestV0851ImageCatalogAddsMAIImageModels(t *testing.T) {
 	goaiimages.ClearImageModels()
 	goaiimages.RegisterBuiltinImageModels()
-	if got := len(goaiimages.ListImageModels(goaiimages.ImagesProviderOpenRouter)); got != 68 {
-		t.Fatalf("image model count=%d, want 68", got)
+	if got := len(goaiimages.ListImageModels(goaiimages.ImagesProviderOpenRouter)); got != 78 {
+		t.Fatalf("image model count=%d, want 78", got)
 	}
 	for _, id := range []string{"microsoft/mai-image-2.6", "microsoft/mai-image-2.6-flash", "openai/gpt-image-2.5-flare", "openai/gpt-image-2.5-sunburst"} {
 		if model := goaiimages.GetImageModel(goaiimages.ImagesProviderOpenRouter, id); model == nil {

@@ -72,8 +72,8 @@ func TestBuiltinImageModels(t *testing.T) {
 		"qwen/qwen-image-3-pro",
 		"sourceful/riverflow-v2.5-pro",
 	}
-	if len(models) != 68 {
-		t.Fatalf("openrouter image model count = %d, want 68 from pi-ai v1.8.0", len(models))
+	if len(models) != 78 {
+		t.Fatalf("openrouter image model count = %d, want 78 from pi-ai v1.9.1", len(models))
 	}
 	wantIDs = append(wantIDs, "meta/muse-image", "recraft/recraft-v4", "recraft/recraft-v4-vector", "microsoft/mai-image-2.6", "microsoft/mai-image-2.6-flash", "openai/gpt-image-2.5-flare", "openai/gpt-image-2.5-sunburst")
 	for _, id := range wantIDs {

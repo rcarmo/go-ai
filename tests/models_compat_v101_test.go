@@ -50,16 +50,20 @@ func TestV101SingleFieldCompatibilityMetadataRetained(t *testing.T) {
 			"grok-4.7",
 			"grok-build-0.1",
 			"muse-ember-1.0",
+			"muse-ember-1.1-free",
 			"muse-spark-1.2",
 			"muse-spark-1.3",
 			"muse-wonder-1.0",
+			"subq-savant-1.4-free",
 		},
 		goai.ProviderOpenCodeGo: {
 			"gpt-5.6-luna",
 			"gpt-6-luna",
 			"grok-4.7",
+			"muse-ember-1.1-free",
 			"muse-spark-1.2-contributor",
 			"muse-spark-1.3-contributor",
+			"subq-savant-1.4-free",
 		},
 	}
 	for _, provider := range []goai.Provider{goai.ProviderOpenCode, goai.ProviderOpenCodeGo} {
