@@ -36,6 +36,17 @@ type AuthInfo struct {
 	ExpiresInSeconds int
 }
 
+// LoginInfo carries disclosure text and links from the OAuth provider.
+type LoginInfo struct {
+	Message string
+	Links   []LoginLink
+}
+
+type LoginLink struct {
+	Label string
+	URL   string
+}
+
 // Prompt asks the user for input during login.
 type Prompt struct {
 	Message     string
@@ -61,12 +72,13 @@ type LoginCallbacks struct {
 	AgentName *string
 	OnAuth    func(info AuthInfo)
 	OnPrompt  func(prompt Prompt) (string, error)
-	// OnPromptContext allows ChatGPT callback/manual competition. The host must
+	// OnPromptContext lets the browser callback and manual prompt compete. The host must
 	// return after cancellation; login cancels and joins it before returning.
 	// Legacy OnPrompt remains synchronous and cannot be forcibly cancelled.
 	OnPromptContext func(context.Context, Prompt) (string, error)
 	OnSelect        func(prompt SelectPrompt) (string, error)
 	OnProgress      func(message string)
+	OnInfo          func(info LoginInfo)
 }
 
 // ProviderInterface defines an OAuth provider's login/refresh contract.
@@ -157,8 +169,13 @@ func GetAPIKeyWithMinValidityContext(ctx context.Context, id string, creds *Cred
 		return nil, "", goai.NewModelsError(goai.ModelsErrorAuth, fmt.Sprintf("no credentials for OAuth provider %q", id), nil)
 	}
 
-	// Credentials.Expires already includes each provider's early-refresh buffer.
-	expiresSoon := creds.Expires > 0 && time.Now().Add(minValidity).UnixMilli() >= creds.Expires
+	// Most providers store a skewed expiry. Ultra persists the real expiry and
+	// refreshes five minutes early, without increasing the caller's minimum.
+	refreshWindow := minValidity
+	if id == string(goai.ProviderGoogleAIUltra) {
+		refreshWindow = max(refreshWindow, ultraMinimumValidity)
+	}
+	expiresSoon := creds.Expires > 0 && time.Now().Add(refreshWindow).UnixMilli() >= creds.Expires
 	if expiresSoon || (creds.Access == "" && creds.Refresh != "") {
 		refreshed, err := refreshTokenWithContext(ctx, p, creds)
 		if err != nil {

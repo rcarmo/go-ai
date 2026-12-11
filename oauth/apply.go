@@ -25,14 +25,20 @@ type RuntimeCredentials struct {
 	// ClassifierModels is the credential-specific classifier catalog. ChatGPT
 	// OAuth runtimes omit OpenAI Decisions, which accepts API keys only.
 	ClassifierModels []*goai.ClassifierModel
+
+	authorization string
 }
 
-// StreamOptions returns request options pre-populated with the runtime API key.
+// StreamOptions returns the runtime's API key and provider-specific authentication headers.
 func (r *RuntimeCredentials) StreamOptions() *goai.StreamOptions {
 	if r == nil {
 		return &goai.StreamOptions{}
 	}
-	return &goai.StreamOptions{APIKey: r.APIKey}
+	opts := &goai.StreamOptions{APIKey: r.APIKey}
+	if r.authorization != "" {
+		opts.Headers = map[string]string{"Authorization": r.authorization}
+	}
+	return opts
 }
 
 // ModelPickerItems returns stable provider/id labels for a UI model picker.
@@ -186,6 +192,9 @@ func RuntimeForProviderWithCatalog(ctx context.Context, id string, creds *Creden
 		classifiers = nil
 	}
 	runtime := &RuntimeCredentials{Credentials: updated, APIKey: apiKey, Models: models, ClassifierModels: classifiers}
+	if id == string(goai.ProviderGoogleAIUltra) {
+		runtime.authorization = "Bearer " + apiKey
+	}
 	if id == "openrouter" {
 		var selected []*goai.Model
 		for _, model := range models {
