@@ -65,7 +65,9 @@ func TestAgentHostDefaultsFilterExplicitOverrideAndLateInstall(t *testing.T) {
 	if err := registry.Install(&Extension{Name: "missing", Tools: []ToolRegistration{wrapRegistration("missing")}}); err != nil {
 		t.Fatal(err)
 	}
-	expected = "coding,skills,missing"
+	// v1.9.1 keeps retained declarations in place. The restored coding
+	// and newly installed missing declarations append after skills.
+	expected = "skills,coding,missing"
 	submit()
 	snapshot, err := h.Snapshot(bg)
 	if err != nil {

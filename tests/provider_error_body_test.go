@@ -61,18 +61,15 @@ func TestProviderErrorBodyPassthroughOpenAICompletionsDoesNotDoublePrintMetadata
 	defer server.Close()
 	model := &goai.Model{ID: "test-model", Provider: goai.ProviderOpenRouter, Api: goai.ApiOpenAICompletions, BaseURL: server.URL}
 	msg, err := goai.Complete(context.Background(), model, &goai.Context{Messages: []goai.Message{goai.UserMessage("hi")}}, &goai.StreamOptions{APIKey: "test"})
-	if err == nil {
-		t.Fatal("expected error")
+	if err == nil || msg == nil || msg.StopReason != goai.StopReasonError {
+		t.Fatalf("expected both Go error and assistant error: %v, %#v", err, msg)
 	}
-	text := err.Error()
-	if msg != nil && msg.ErrorMessage != "" {
-		text += " " + msg.ErrorMessage
-	}
-	if !strings.Contains(text, "upstream WAF blocked policy XYZ") {
-		t.Fatalf("error=%q msg=%#v", err, msg)
-	}
-	if got := strings.Count(text, "upstream WAF blocked policy XYZ"); got != 1 {
-		t.Fatalf("metadata.raw occurrences=%d, want 1 in %q", got, text)
+	// These are alternative views of the failure. Neither may duplicate raw
+	// metadata within its own formatted error.
+	for _, text := range []string{err.Error(), msg.ErrorMessage} {
+		if got := strings.Count(text, "upstream WAF blocked policy XYZ"); got != 1 || !strings.Contains(text, "403") {
+			t.Errorf("HTTP 403 metadata.raw occurrences=%d, want 1 in %q", got, text)
+		}
 	}
 }
 

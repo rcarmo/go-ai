@@ -37,8 +37,8 @@ func TestCompactionMissingModelFailsBeforeNoCutOrHooks(t *testing.T) {
 		for _, doc := range state.Documents {
 			if doc.Kind == "pi.live" && doc.Owner == conversation.ID() {
 				want := JSON{"taskId": int(id), "trigger": "manual", "error": "Model openai/durable-test is not available"}
-				if doc.Version != 3 || !equalJSONValue(doc.Value["compactionFailure"], want) {
-					t.Error("noncanonical stored v3 failure", doc)
+				if doc.Version != 4 || !equalJSONValue(doc.Value["compactionFailure"], want) {
+					t.Error("noncanonical stored v4 failure", doc)
 				}
 			}
 		}

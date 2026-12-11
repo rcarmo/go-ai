@@ -482,7 +482,27 @@ func TestSourceV160IdleWaitExpiresContextWithoutCommit(t *testing.T) {
 	awaitTaskSignal(t, watchReceive(t, readerJoined))
 	id := createPublicTask(t, h, holder, nil, TaskOptions{Conversation: z.ID(), Ownership: TaskOwnership{Kind: "conversation"}})
 	awaitTaskSignal(t, held)
+	// The reader's off-line view is valid for its captured bounds even if a
+	// scheduler publication invalidates its cache installation. Establish the
+	// idle-expiry precondition after both invocations have parked or settled.
+	preconditionHead := readOnlyHarnessSQLiteHead(t, store)
+	for attempt := 0; ; attempt++ {
+		var cached bool
+		h.session.taskBookkeeping(func() { cached = h.session.contextRanges[x.ID()] != nil })
+		if cached {
+			break
+		}
+		if attempt == 8 {
+			t.Fatal("could not establish the idle context cache precondition")
+		}
+		if _, err := h.session.ContextView(ctx, x.ID(), 0); err != nil {
+			t.Fatal(err)
+		}
+	}
 	awaitTaskSignal(t, armed)
+	if readOnlyHarnessSQLiteHead(t, store) != preconditionHead {
+		t.Fatal("establishing the idle cache changed the durable head")
+	}
 	before, found, err := h.Task(ctx, id)
 	if err != nil || !found || before.State.Status != "running" {
 		t.Fatal("held task", before, found, err)

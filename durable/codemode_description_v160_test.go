@@ -96,10 +96,13 @@ func TestSourceV160CodemodeConstantDescription(t *testing.T) {
 				t.Fatalf("submission = %+v, err=%v, requests=%d", settlement, err, requests.Load())
 			}
 			description, next := <-descriptions, <-descriptions
-			for _, want := range []string{"`await tools.<name>({ ...args })`", "searchTools(query", "The `codemode` section of the system prompt lists the tools scripts can call"} {
+			for _, want := range []string{"`await tools.<name>(args)`", "`return await api(...)`", "The `codemode` section of the system prompt lists the tools scripts can call"} {
 				if !strings.Contains(description, want) {
 					t.Errorf("provider description lacks %q: %q", want, description)
 				}
+			}
+			if strings.Contains(description, "searchTools") {
+				t.Error("provider advertised the superseded discovery guidance")
 			}
 			if got := strings.Contains(description, "`models`"); got != tc.wantModels {
 				t.Errorf("provider described `models`=%t; want %t", got, tc.wantModels)

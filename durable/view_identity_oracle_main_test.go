@@ -778,7 +778,7 @@ func TestMainViewColdBuiltinTrackersShareSnapshotIdentity(t *testing.T) {
 				history, fork = "rewindable", "asOf"
 			}
 			if kind == "pi.live" {
-				version = 3
+				version = 4
 			}
 			def, err := DefineDocument(DefinitionOptions{Kind: kind, Scope: "conversation", Version: version, History: history, Fork: fork, Initial: func(JSON) (JSON, error) { return JSON{}, nil }, Migrate: func(v JSON, _ uint64) (JSON, error) { return v, nil }, CheckpointWhen: func(JSON, []Operation, CheckpointInfo) (bool, error) { return true, nil }})
 			if err != nil {

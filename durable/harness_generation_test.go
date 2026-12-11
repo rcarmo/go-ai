@@ -442,7 +442,7 @@ func TestM1bCommittedBuiltinsQueueAndUsage(t *testing.T) {
 		}
 		version := uint64(1)
 		if kind == "pi.live" {
-			version = 3
+			version = 4
 		} // pinned LiveDoc, not the former native v1
 		if found.ID == 0 || found.Version != version {
 			t.Fatal("builtin missing or wrong version", kind, found.Version)
