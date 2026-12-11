@@ -4,7 +4,7 @@
 
 The Linux Go port targets official pi v1.9.1, `85d8aa1104042064da11f68c1f77cbd931dbb769`, for AI, Codemode, Durable and Schema. The [artifact and source inventory](docs/upstream-v1.9.1/README.md) records all four npm archive checksums, changed paths and the 1,896-record catalogue. The [assertion register](docs/upstream-v1.9.1/native-assertions.md) identifies the changed contracts, native witnesses and source-only evidence.
 
-The clean-checkout offline gate passed on `4b7857265dca21cc665c706cd65d094ca234e121`; `a49a94c8496c155176840a00bad5eb2a70644647` published the [verification decision](docs/upstream-v1.9.1/verification.md) with no runtime changes. Live providers and release preparation were outside that gate. Use the exact tested SHA for each receipt; rerun the gate for a new runtime candidate. The [deep-ownership follow-up](docs/upstream-v1.9.1/deep-ownership.md) records the opt-in SQLite limits and the scope of its scheduler witness.
+The clean-checkout offline gate passed on `4b7857265dca21cc665c706cd65d094ca234e121`; `a49a94c8496c155176840a00bad5eb2a70644647` published the [verification decision](docs/upstream-v1.9.1/verification.md) with no runtime changes. Live providers and release preparation were outside that gate. Use the exact tested SHA for each receipt; rerun the gate for a new runtime candidate. The [deep-ownership follow-up](docs/upstream-v1.9.1/deep-ownership.md) passed the full clean-checkout gate on `36459aa74ee2c3651dfe3da2482ab72c40318e4a`. It records the opt-in SQLite limits and the scope of its scheduler witness.
 
 ### Prepare a release candidate
 
