@@ -488,6 +488,9 @@ type Model struct {
 	Cost             ModelCost                      `json:"cost"`
 	ContextWindow    int                            `json:"contextWindow"`
 	MaxTokens        int                            `json:"maxTokens"`
+	// Rank and Label are optional model-picker metadata. Rank zero is valid.
+	Rank  *float64 `json:"rank,omitempty"`
+	Label string   `json:"label,omitempty"`
 	// SamplingParams carries model-default OpenAI-compatible sampling parameters.
 	// Request-level StreamOptions.SamplingParams override these per key.
 	SamplingParams map[string]any `json:"samplingParams,omitempty"`

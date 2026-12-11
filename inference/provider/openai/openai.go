@@ -197,11 +197,7 @@ func streamOpenAI(ctx context.Context, model *goai.Model, convCtx *goai.Context,
 			goai.GetLogger().Warn("HTTP error response", "status", resp.StatusCode, "provider", model.Provider, "model", model.ID)
 			bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 			failure := fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(bodyBytes))
-			if req.Header.Get("cf-aig-authorization") != "" {
-				send(openAITerminalError(model, goai.StopReasonError, failure))
-			} else {
-				send(&goai.ErrorEvent{Reason: goai.StopReasonError, Err: failure})
-			}
+			send(openAITerminalError(model, goai.StopReasonError, failure))
 			return
 		}
 

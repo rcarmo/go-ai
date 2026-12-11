@@ -464,6 +464,9 @@ func cloneModel(model *Model) *Model {
 		return nil
 	}
 	copy := *model
+	if model.Rank != nil {
+		copy.Rank = new(*model.Rank)
+	}
 	copy.Cost = cloneModelCost(model.Cost)
 	copy.Input = append([]string{}, model.Input...)
 	copy.InputLimits = cloneModelInputLimits(model.InputLimits)

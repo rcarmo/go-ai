@@ -55,6 +55,8 @@ type ModelDef struct {
 	Cost          goai.ModelCost
 	ContextWindow int
 	MaxTokens     int
+	Rank          *float64
+	Label         string
 }
 
 // FauxDeferredOptions configures deterministic deferred-response behavior.
@@ -146,6 +148,10 @@ func Register(opts *Options) *Registration {
 			Cost:          md.Cost,
 			ContextWindow: md.ContextWindow,
 			MaxTokens:     md.MaxTokens,
+			Label:         md.Label,
+		}
+		if md.Rank != nil {
+			m.Rank = new(*md.Rank)
 		}
 		if m.Name == "" {
 			m.Name = m.ID

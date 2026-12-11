@@ -238,3 +238,14 @@ func TestBuiltinCatalogPreservesProviderConversationCapabilities(t *testing.T) {
 		}
 	}
 }
+
+func TestV191BuiltinCatalogProviderReplacements(t *testing.T) {
+	goai.RegisterBuiltinModels()
+	if got := goai.GetModel(goai.ProviderGitHubCopilot, "kimi-k3"); got != nil {
+		t.Fatal("Copilot still lists the removed Kimi K3 model")
+	}
+	row := requireModel(t, goai.ProviderOpenCode, "claude-sonnet-4-6")
+	if row.AnthropicCompat != nil && ptrValue(row.AnthropicCompat.SupportsMidConvoSystemMessages) {
+		t.Fatal("OpenCode Claude Sonnet 4.6 advertises mid-conversation system messages")
+	}
+}

@@ -86,7 +86,7 @@ func runOpenAICompletionsResponseModelChunks(t *testing.T, chunks []string) *goa
 // Source: pi v1.6.0 openai-completions-tool-choice.test.ts:1752–1787.
 func TestSourceV160OpenAIReasoningUsageFallback(t *testing.T) {
 	goai.RegisterBuiltinModels()
-	registered := promptCacheCatalogueV160(t, goai.ProviderGitHubCopilot, "gemini-4-argon")
+	registered := historicalCopilotArgon()
 	t.Run("pinned missing details", func(t *testing.T) {
 		message := observeCompletionsStreamV160(t, registered, completionsChoiceContextV160("Reply with exactly OK"), 1752).message
 		if usage := message.Usage; usage == nil || !usage.ReasoningSet || usage.Reasoning != 30 || usage.Output != 40 {
@@ -149,5 +149,22 @@ func TestSourceV160CompletionsTokenAndCacheUsage(t *testing.T) {
 				t.Fatalf("usage=%+v; want input=20 cache read=50 cache write=30 total=105", got)
 			}
 		})
+	}
+}
+
+// Keep the historical Argon fixture independent of the current catalogue.
+// This row is from the v1.8 Go catalogue at b7d30259. The v1.9.1 Carbon
+// cases exercise the current catalogue separately.
+func historicalCopilotArgon() *goai.Model {
+	return &goai.Model{
+		ID: "gemini-4-argon", Type: "chat", Name: "Gemini 4 Argon", Api: goai.ApiOpenAICompletions, Provider: goai.ProviderGitHubCopilot,
+		BaseURL:           "https://api.individual.githubcopilot.com",
+		Headers:           map[string]string{"Copilot-Integration-Id": "vscode-chat", "Editor-Plugin-Version": "copilot-chat/0.35.0", "Editor-Version": "vscode/1.107.0", "User-Agent": "GitHubCopilotChat/0.35.0"},
+		CompletionsCompat: &goai.OpenAICompletionsCompat{SupportsStore: boolPtr(false), SupportsReasoningEffort: boolPtr(true), SupportsStrictMode: boolPtr(true)},
+		Reasoning:         true,
+		ThinkingLevelMap:  map[goai.ModelThinkingLevel]*string{"high": strPtrTest("high"), "low": strPtrTest("low"), "max": nil, "medium": strPtrTest("medium"), "minimal": nil, "off": nil, "xhigh": nil},
+		Input:             []string{"text", "image"},
+		InputLimits:       &goai.ModelInputLimits{Images: &goai.ModelImageInputLimits{Resize: &goai.ModelImageResizeOptions{MaxWidth: 2000, MaxHeight: 2000, MaxBytes: 4718592, JPEGQuality: 80}}},
+		Cost:              goai.ModelCost{Input: 4, Output: 20, CacheRead: 0.2, CacheWrite: 0}, ContextWindow: 1048576, MaxTokens: 65536,
 	}
 }

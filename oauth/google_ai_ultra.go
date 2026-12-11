@@ -49,8 +49,11 @@ func NewGoogleAIUltraProvider(clientID, clientSecret string) (*GoogleAIUltraProv
 	return &GoogleAIUltraProvider{clientID: clientID, clientSecret: clientSecret}, nil
 }
 
-func (*GoogleAIUltraProvider) ID() string   { return string(goai.ProviderGoogleAIUltra) }
-func (*GoogleAIUltraProvider) Name() string { return ultraName }
+func (*GoogleAIUltraProvider) ID() string            { return string(goai.ProviderGoogleAIUltra) }
+func (*GoogleAIUltraProvider) Name() string          { return ultraName }
+func (*GoogleAIUltraProvider) IsSubscription() bool  { return true }
+func (*GoogleAIUltraProvider) LoginLabel() string    { return "Sign in with Google (AI Ultra)" }
+func (*GoogleAIUltraProvider) SignedInLabel() string { return "Google AI Ultra plan connected" }
 func (*GoogleAIUltraProvider) GetAPIKey(c *Credentials) string {
 	if c == nil {
 		return ""

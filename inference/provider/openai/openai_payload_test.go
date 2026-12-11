@@ -345,7 +345,7 @@ func TestSourceV160OpenAICompletionsInstructionRolesAndEffort(t *testing.T) {
 	}
 	for _, effort := range []goai.ThinkingLevel{goai.ThinkingLow, goai.ThinkingHigh} {
 		t.Run("github-copilot/"+string(effort), func(t *testing.T) {
-			model := promptCacheCatalogueV160(t, goai.ProviderGitHubCopilot, "gemini-4-argon")
+			model := historicalCopilotArgon()
 			got := captureCompletionsEffortV160(t, model, completionsChoiceContextV160("Hi"), effort)
 			got.field(t, "reasoning_effort", string(effort))
 		})

@@ -384,3 +384,13 @@ func TestV191UltraRedactionAndCancel(t *testing.T) {
 		}
 	})
 }
+
+func TestV191UltraLoginLabels(t *testing.T) {
+	p, err := NewGoogleAIUltraProvider("app-client", "app-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Name() != "Google AI Ultra plan" || !p.IsSubscription() || p.LoginLabel() != "Sign in with Google (AI Ultra)" || p.SignedInLabel() != "Google AI Ultra plan connected" {
+		t.Fatal("incorrect Ultra provider labels")
+	}
+}
