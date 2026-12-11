@@ -27,11 +27,12 @@ Remaining AI receipts: `pi-v191-ai-remaining/{source-bytes,baseline,broad-red,ov
 
 | Pinned case | Native disposition |
 | --- | --- |
-| `discovery.test.ts` (new): `discover`, `codemodeSection`, `offeredToolsLine`, catalog/tool types | **New native discovery contract.** Red-to-green. |
+| `discovery.test.ts`: `discover`, `codemodeSection`, catalogue/tool types | The native catalogue and discovery APIs predate the change. Their v1.9.1 crosswalk is still open. |
+| `discovery.test.ts:261–290`, `declarations.test.ts:251–277`: offered-tool output descriptions | `TestV191Codemode{DescribeOutput,OfferedToolsLine}` was compile-red on `fede4f6e`; `TestV191CodemodeOfferedToolsInPrompt` ran against the unchanged prompt renderer and did not find the line. The native helpers and actual model-facing prompt now pass. Text results are omitted, equal result shapes share an entry, and the prompt lists only model-offered, script-callable tools. Native descriptions sort Go-map property names. |
 | `ranking.test.ts`: tokenisation, BM25 ranking, limits and schema references | `TestV191CodemodeRankDocuments` and the existing Unicode and ranker controls passed on `d700e487`; the existing Go ranker covers these fixtures. `TestV191CodemodeRankingSchemaRefs` exposed repeated root/self and aliased references and blank descriptions. The fix tracks resolved schema identity and passes the new packet. Native Go-map traversal sorts keys; the internal search text may order terms differently from JavaScript object insertion order. |
-| `declarations.test.ts`, `sandbox.test.ts` (M) | Re-evaluate against embedded QuickJS engine. |
+| `sandbox.test.ts` (M) | Re-evaluate the namespace and tool bindings against embedded QuickJS. |
 
-Codemode inputs were byte-checked at the pin. Ranking is source-derived native evidence; `pi-v191-codemode/{source-bytes,ranking-baseline,ranking-green}.log` records the baseline and the fix. The upstream tests were not run for this slice.
+Codemode inputs were byte-checked at the pin. Receipts: `pi-v191-codemode/{source-bytes,ranking-baseline,ranking-green,output-compile-red,offered-prompt-baseline,output-green}.log`. The upstream tests were not run for these slices.
 
 ## Durable
 

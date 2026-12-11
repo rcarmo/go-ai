@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	goai "github.com/rcarmo/go-ai"
 )
@@ -163,6 +164,21 @@ func NewCodemodeExtension(sandbox CodemodeSandbox, options ...CodemodeExtensionO
 		if err != nil {
 			return nil, err
 		}
+		// The exception line describes the intersection of the model's offers
+		// and the script-callable registry. Deferred tools can be in that set.
+		structured := make(map[string]CodemodeToolDescription)
+		for _, tool := range tools {
+			if tool.StructuredOutput {
+				structured[tool.Name] = tool
+			}
+		}
+		var offered []CodemodeToolDescription
+		for _, tool := range input.Tools {
+			if description, ok := structured[tool.Name]; ok {
+				offered = append(offered, description)
+			}
+		}
+		offeredLine := CodemodeOfferedToolsLine(offered)
 		// Deferred tools remain callable/discoverable but are omitted inline.
 		inline := tools[:0]
 		for _, tool := range tools {
@@ -185,11 +201,14 @@ func NewCodemodeExtension(sandbox CodemodeSandbox, options ...CodemodeExtensionO
 		}
 		// Omit an empty catalogue section. Keep declarations for configured
 		// native model/custom globals even when there are no nested tools.
-		if catalogue == "" && !paid && len(selectedGlobals) == 0 {
+		if catalogue == "" && offeredLine == "" && !paid && len(selectedGlobals) == 0 {
 			return nil, nil
 		}
 		for _, global := range selectedGlobals {
 			start.Globals = append(start.Globals, codemodeGlobalDescription(global))
+		}
+		if offeredLine != "" {
+			catalogue = strings.TrimSpace(offeredLine + "\n\n" + catalogue)
 		}
 		text := "Use codemode to execute an async JavaScript function body. " + callGuidance + " Use text(), image(), console, store()/load(); no ambient filesystem, network or timers. Tool discovery does not grant additional authority.\n\n" + catalogue + "\n\n```typescript\n" + start.CodemodeDeclarations() + "\n```"
 		return &text, nil
