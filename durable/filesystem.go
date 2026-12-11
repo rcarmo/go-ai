@@ -69,6 +69,43 @@ type ExtendedFileSystem interface {
 	Watch(context.Context, []WatchTarget, func(WatchChange)) (FileWatcher, error)
 }
 
+// FileSearchOptions configures an optional host-owned completion index.
+// A nil Gitignore uses the host default (true); zero MaxEntries uses 500,000.
+type FileSearchOptions struct {
+	Gitignore  *bool
+	Exclude    []string
+	Defer      []string
+	MaxEntries int
+}
+
+// FileSearchMatch uses a relative slash-separated path; Marks are UTF-16
+// offsets suitable for highlighting. Symlinks count as non-directories.
+type FileSearchMatch struct {
+	Path  string
+	Dir   bool
+	Marks []int
+}
+
+type FileSearchResult struct {
+	Matches   []FileSearchMatch
+	Scanned   int
+	Complete  bool
+	Truncated bool
+}
+
+// FileSearch queries an incremental index. A zero limit uses 20 results.
+// The caller closes the search when its completion surface is dismissed.
+type FileSearch interface {
+	Query(context.Context, string, int) (FileSearchResult, error)
+	Close(context.Context) error
+}
+
+// FileSearcher is optional. A host that lacks the capability need not implement
+// it; a host adapter may return FileError with Code "not_supported".
+type FileSearcher interface {
+	OpenFileSearch(context.Context, string, *FileSearchOptions) (FileSearch, error)
+}
+
 type TextLineReader interface {
 	ReadLine(context.Context) (TextLine, bool, error)
 	Close(context.Context) error

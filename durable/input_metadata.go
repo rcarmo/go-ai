@@ -1,10 +1,14 @@
 package durable
 
-import "strings"
-
 func validateInputMetadata(entry *Entry) error {
-	if entry.Kind == "" || strings.HasPrefix(entry.Kind, "pi.") {
-		return reject("input entry kind must be non-empty and not start with pi.")
+	if !validKind(entry.Kind) {
+		return reject("input entry kind must be a non-empty native entry kind")
+	}
+	// The prefix alone is a convention. Native replay still interprets these
+	// actual entry kinds as control records, so user input may not forge them.
+	switch entry.Kind {
+	case userEntryKind, assistantEntryKind, toolResultEntryKind, "pi.system", "pi.compaction", "pi.reset", "pi.submission-settled":
+		return reject("input entry kind is reserved by the native harness")
 	}
 	if entry.ID != 0 || entry.Conversation != 0 || entry.Seq != 0 || entry.Position != 0 || entry.Head != 0 || entry.Model != nil || entry.Edits != nil || entry.ByTask != 0 || entry.Value != nil {
 		return reject("input entry accepts only kind and data")

@@ -69,15 +69,11 @@ func (r *Registry) Install(extension *Extension) error {
 		return reject("invalid extension")
 	}
 	prepared := installedExtension{source: extension, name: extension.Name, tools: map[string]registeredTool{}, tasks: map[string]*TaskDefinition{}, sections: append([]PromptSection(nil), extension.Sections...), hooks: extension.Hooks, toolHooks: extension.ToolHooks, compactionHooks: extension.CompactionHooks}
-	if extension.Namespace != nil {
-		ns := *extension.Namespace
-		ns.Aliases = append([]string(nil), ns.Aliases...)
-		members := []string{}
-		if err := validateCodemodeNamespaces([]CodemodeNamespace{{Name: ns.Name, Description: ns.Description, Instructions: ns.Instructions, Aliases: ns.Aliases, Tools: &members}}, DefaultLimits()); err != nil {
-			return err
-		}
-		prepared.namespace = &ns
+	namespace, err := checkedToolNamespace(extension.Namespace, DefaultLimits())
+	if err != nil {
+		return err
 	}
+	prepared.namespace = namespace
 	prepared.wraps = append([]ExtensionWrap(nil), extension.Wraps...)
 	if len(prepared.wraps) > DefaultLimits().MaxPage {
 		return reject("extension wrapper limit")

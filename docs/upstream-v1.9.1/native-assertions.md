@@ -40,10 +40,15 @@ Codemode inputs were byte-checked at the pin. Receipts: `pi-v191-codemode/{sourc
 | --- | --- |
 | `harness-compaction`, `harness-generation-recovery`, `harness-restart-failure`: retry start and LiveDoc v4 | The SQLite generation, interrupted request, interrupted poll, compaction and legacy read witnesses failed on `37898964`: due times were intact, but `from` was absent. The native commit uses one clock sample for `from` and `at`, migrates an older retry to `from = at` and preserves an existing start. The v3 SQLite read witness leaves the sequence unchanged; an authorised write persists v4. Receipts: `pi-v191-durable/{source-bytes,retry-baseline,retry-green}.log`. |
 | `harness-prompt`, `harness-registry`: minimal positional updates and untagged keys | `TestV191SystemPromptMinimalPositionalChanges` and `TestV191UntaggedPromptFileKey` failed on `45f06abf`. The planner emits no patch for order-only changes, combines section and declaration changes in one entry, and restores desired order at the next head baseline. Untagged file keys render without tags; empty and invalid tagged keys still fail. Receipts: `pi-v191-durable/{prompt-baseline,prompt-green}.log`. |
-| `harness-input-entries`, `codemode-describe` (M) | Re-evaluate against native harness/scheduler. |
+| `harness-input-entries`: custom `pi.` input kinds | `TestV191InputCustomPiKind` failed on `7bdf1ed7` and now settles the typed `pi.harness.input` user entry with its original data. The Go adapter still refuses built-in control kinds and enforces the native kind grammar. |
+| `harness/generation.ts`: hook task admission | `TestV191HookCustomPiTaskKind` rejected the custom `pi.application` name before the fix. Hooks now guard actual built-in task identities. The native nested-task and reporter identities remain protected. |
+| `codemode-describe`: per-tool namespace | `TestV191ToolNamespaceOverridesExtension` was compile-red on `7bdf1ed7`. It now verifies three separate memberships and provider-owned alias copies in an actual prompt and QuickJS call. |
 | `codemode.test.ts`: guest `api()` alongside existing discovery | Native SQLite + QuickJS guest reads a captured namespace alias in `TestV191CodemodeAPIGuestReadsPinnedCatalog`; existing discovery and restart controls passed. |
-| `examples/21-subagent-foreground.ts` (M) | Example fixture; check native equivalence. |
-| `search.test.ts` (D) | Removed; ensure Go has no dangling search dependency. |
+| `examples/21-subagent-foreground.ts` | `TestV191ForegroundChildInheritsSelectedExtensionsAndAPIPrimer` runs four scripted Go turns over SQLite. The child sees the API primer and the prime tool without the delegation tool; the parent receives the answer. |
+| `search.test.ts` (D), `src/tool-search/tool-search.ts` | The upstream ranker moved to Codemode; the Go `tool_search` and discovery share the native stateless ranker. `TestToolSearchReferencesOnlyReachableSchema` distinguishes reachable from dormant definitions, checks result text and verifies tool admission on the next call. The native public ranker remains available. |
+| `src/env/index.ts`: optional `openFileSearch` contract | Native hosts can implement `FileSearcher` without modifying `FileSystem`. Source-only interface port; upstream did not add an index implementation in Durable. |
+
+Durable receipts: `pi-v191-durable/{input-hooks-baseline,namespace-compile-red,tool-search-baseline,final-focused}.log`. The upstream tests were not run for these slices.
 
 ## Schema
 

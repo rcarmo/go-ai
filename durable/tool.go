@@ -27,9 +27,10 @@ const MaxToolOutputBytes = 50 << 10
 // code selected for an intent. ReplaySafe defaults false; external idempotency
 // remains the host's responsibility even when both replay policies permit it.
 type ToolRegistration struct {
-	paidModel              bool // private reserved adapter registration authority
-	describeCodemodeModels bool // private, host-permission-gated presentation only
-	StructuredOutputSchema JSON // optional native schema for nested structured results
+	paidModel              bool           // private reserved adapter registration authority
+	describeCodemodeModels bool           // private, host-permission-gated presentation only
+	StructuredOutputSchema JSON           // optional native schema for nested structured results
+	Namespace              *ToolNamespace // Codemode presentation; overrides the extension's namespace
 	Deferred               bool
 	Callers                []string // nil permits model and tools; explicit empty permits neither
 	Definition             goai.Tool
@@ -70,6 +71,7 @@ type toolOffer struct {
 type registeredTool struct {
 	composite              bool
 	extension              string // process-local installer, never an intent field
+	namespace              *ToolNamespace
 	paidModel              bool
 	describeCodemodeModels bool
 	offer                  toolOffer
@@ -113,6 +115,10 @@ func (r *Registry) Register(reg ToolRegistration) error {
 		return reject("nil registry")
 	}
 	l := DefaultLimits()
+	namespace, err := checkedToolNamespace(reg.Namespace, l)
+	if err != nil {
+		return err
+	}
 	if reg.ExecutionMode != "" && reg.ExecutionMode != "parallel" && reg.ExecutionMode != "sequential" {
 		return reject("invalid tool execution mode")
 	}
@@ -168,7 +174,7 @@ func (r *Registry) Register(reg ToolRegistration) error {
 	if _, exists := r.tools[offer.Name]; !exists {
 		r.toolOrder = append(r.toolOrder, offer.Name)
 	}
-	r.tools[offer.Name] = registeredTool{paidModel: reg.paidModel, describeCodemodeModels: reg.describeCodemodeModels, offer: offer, execute: reg.Execute, cancel: reg.Cancel, validator: reg.Validator, prepare: reg.PrepareArguments}
+	r.tools[offer.Name] = registeredTool{namespace: namespace, paidModel: reg.paidModel, describeCodemodeModels: reg.describeCodemodeModels, offer: offer, execute: reg.Execute, cancel: reg.Cancel, validator: reg.Validator, prepare: reg.PrepareArguments}
 	wake := r.taskListenersLocked()
 	r.mu.Unlock()
 	for _, notify := range wake {

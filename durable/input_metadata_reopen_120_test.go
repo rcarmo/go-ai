@@ -56,7 +56,7 @@ func TestInputMetadata120QueuedReopenBeforePlacement(t *testing.T) {
 				t.Fatal("queued input placed early")
 			}
 		}
-		if _, err := conv.Submit(bg, Input{Content: "forged", Entry: &Entry{Kind: "pi.forged"}}); err == nil {
+		if _, err := conv.Submit(bg, Input{Content: "forged", Entry: &Entry{Kind: "pi.system"}}); err == nil {
 			t.Fatal("reserved input kind accepted")
 		}
 		after, exists, err := h.SnapshotDefinition(bg, InboxDoc(), conv.ID(), nil)

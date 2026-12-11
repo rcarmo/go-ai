@@ -3,7 +3,6 @@ package durable
 import (
 	"context"
 	"fmt"
-	"strings"
 )
 
 // RunSummary identifies committed history of an answered run, including a
@@ -59,10 +58,15 @@ func afterRunHooks(r *TaskRuntime) ([]selectedGenerationHook, error) {
 	return r.phaseSelection().selectedHooks(r.harness.selectionAgent(agentState{Name: agent.Configuration.Name, Extensions: agent.Configuration.Extensions, ExtensionFilter: agent.Configuration.ExtensionFilter})), nil
 }
 
-// Source afterRun requests reject pi.* tasks. The remaining mapped builtin
-// names are explicit; task.pi.* is not a reserved application namespace.
+// Hook dispatch reserves built-in identities, not a prefix. Registry
+// admission separately prevents applications from replacing those identities.
 func afterRunBuiltinKind(name string) bool {
-	return strings.HasPrefix(name, "pi.") || name == nestedToolKind || name == "task.pi.subagent-reporter"
+	switch name {
+	case "pi.generation", "pi.tool", "pi.compaction", nestedToolKind, "task.pi.subagent-reporter":
+		return true
+	default:
+		return false
+	}
 }
 
 func prepareRunEndTask(r *TaskRuntime, request RunEndTask) (preparedRunEndTask, error) {

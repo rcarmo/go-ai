@@ -3,6 +3,7 @@ package durable
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"sort"
 	"strings"
@@ -62,23 +63,31 @@ func ToolSearchRegistration(limit int) (ToolRegistration, error) {
 		if err != nil {
 			return ToolResult{}, err
 		}
-		docs := make([]SearchDocument, 0, len(agent.Deferred))
+		catalog := CodemodeStart{Tools: make([]CodemodeToolDescription, 0, len(agent.Deferred))}
 		for _, tool := range agent.Deferred {
-			var schema any
+			var schema JSON
 			if err = json.Unmarshal(tool.Parameters, &schema); err != nil {
 				return ToolResult{}, err
 			}
-			docs = append(docs, SearchDocument{tool.Name, tool.Description + " " + schemaSearchText(schema)})
+			catalog.Tools = append(catalog.Tools, CodemodeToolDescription{Name: tool.Name, Description: tool.Description, InputSchema: schema})
 		}
-		ranked := RankDocuments(query, docs, searchLimit)
+		ranked := codemodeDiscoverySearch(catalog, query, searchLimit, nil)
 		names := make([]string, 0, len(ranked))
-		for _, match := range ranked {
-			names = append(names, match.ID)
-		}
-		content := "No matching deferred tools found."
+		content := "No matching tools found."
 		var control *ToolControl
-		if len(names) > 0 {
-			content = "Loaded tools: " + strings.Join(names, ", ")
+		if len(ranked) > 0 {
+			var out strings.Builder
+			plural := ""
+			if len(ranked) > 1 {
+				plural = "s"
+			}
+			fmt.Fprintf(&out, "Loaded %d tool%s. They are available from your next call:", len(ranked), plural)
+			for _, match := range ranked {
+				names = append(names, match.Name)
+				line, _, _ := strings.Cut(strings.TrimSpace(match.Description), "\n")
+				fmt.Fprintf(&out, "\n- %s: %s", match.Name, strings.TrimSuffix(line, "\r"))
+			}
+			content = out.String()
 			control = &ToolControl{AddTools: names}
 		}
 		return ToolResult{Content: content, Details: JSON{"loaded": names}, Control: control}, nil

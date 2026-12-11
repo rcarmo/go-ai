@@ -1104,12 +1104,12 @@ func TestMainAfterRunQueuedBoundary(t *testing.T) {
 // Native name adaptation must reject mapped builtins without reserving a
 // previously valid application task namespace wholesale.
 func TestMainAfterRunBuiltinNames(t *testing.T) {
-	for _, name := range []string{"pi.generation", "pi.tool", "pi.application", "pi.compaction", nestedToolKind, "task.pi.subagent-reporter"} {
+	for _, name := range []string{"pi.generation", "pi.tool", "pi.compaction", nestedToolKind, "task.pi.subagent-reporter"} {
 		if !afterRunBuiltinKind(name) {
 			t.Error("builtin admitted", name)
 		}
 	}
-	for _, name := range []string{"test.versioned", "task.pi.application", "task.piano", "app.task"} {
+	for _, name := range []string{"test.versioned", "pi.application", "task.pi.application", "task.piano", "app.task"} {
 		if afterRunBuiltinKind(name) {
 			t.Error("application namespace rejected", name)
 		}

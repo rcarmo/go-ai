@@ -19,7 +19,7 @@ func TestInputMetadata120PreservesEntryAndUserMessage(t *testing.T) {
 		})
 		h := openHarness(t, b.store, options)
 		conv := root(t, h, ref)
-		for _, entry := range []*Entry{{Kind: "pi.forged"}, {Kind: ""}, {Kind: "app.input", Head: 1}, {Kind: "app.input", Edits: []ContextEdit{}}} {
+		for _, entry := range []*Entry{{Kind: "pi.system"}, {Kind: ""}, {Kind: "app.input", Head: 1}, {Kind: "app.input", Edits: []ContextEdit{}}} {
 			if _, err := conv.Submit(bg, Input{Content: "user text", Entry: entry}); err == nil {
 				t.Fatal("invalid input metadata accepted", entry)
 			}

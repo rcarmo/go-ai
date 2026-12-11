@@ -67,11 +67,11 @@ func TestToolSearchReferencesOnlyReachableSchema(t *testing.T) {
 		t.Fatalf("provider requests = %d; want 3", requests.Load())
 	}
 	first := v160ToolResultText(v160ToolResult(t, bg, conversation, "forecast-call"))
-	if first != "No matching deferred tools found." {
+	if first != "No matching tools found." {
 		t.Fatalf("unreferenced definition matched: %q", first)
 	}
 	second := v160ToolResultText(v160ToolResult(t, bg, conversation, "reconcile-call"))
-	if second != "Loaded tools: ledger_inspect" {
+	if second != "Loaded 1 tool. They are available from your next call:\n- ledger_inspect: Inspect records" {
 		t.Fatalf("referenced definition did not match: %q", second)
 	}
 	agent, err := conversation.Agent(bg)

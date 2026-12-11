@@ -5,12 +5,24 @@ import (
 	"sort"
 )
 
-// ToolNamespace describes an extension's tools to Codemode.
+// ToolNamespace describes the tools of an extension or a single registration.
 type ToolNamespace struct {
 	Name         string
 	Description  string
 	Instructions string
 	Aliases      []string `json:"aliases,omitempty"`
+}
+
+func checkedToolNamespace(source *ToolNamespace, l Limits) (*ToolNamespace, error) {
+	if source == nil {
+		return nil, nil
+	}
+	ns := *source
+	ns.Aliases = append([]string(nil), ns.Aliases...)
+	if err := validateCodemodeNamespaces([]CodemodeNamespace{{Name: ns.Name, Description: ns.Description, Instructions: ns.Instructions, Aliases: ns.Aliases, Tools: new([]string{})}}, l); err != nil {
+		return nil, err
+	}
+	return &ns, nil
 }
 
 func validateCodemodeNamespaces(namespaces []CodemodeNamespace, l Limits) error {
@@ -77,27 +89,29 @@ type codemodeNamespaceSelection struct {
 }
 
 func captureCodemodeNamespaces(extensions []installedExtension) codemodeNamespaceSelection {
-	var selection codemodeNamespaceSelection
+	selection := codemodeNamespaceSelection{byTool: map[string]string{}}
 	seen := map[string]bool{}
-	for _, ext := range extensions {
-		if ext.namespace != nil && !seen[ext.namespace.Name] {
-			selection.declarations = append(selection.declarations, *ext.namespace)
-			seen[ext.namespace.Name] = true
+	declare := func(ns *ToolNamespace) {
+		if ns != nil && !seen[ns.Name] {
+			selection.declarations = append(selection.declarations, *ns)
+			seen[ns.Name] = true
 		}
 	}
-	if len(selection.declarations) == 0 {
-		return selection
-	}
-	selection.byTool = map[string]string{}
 	for _, ext := range extensions {
+		declare(ext.namespace)
 		for _, name := range ext.toolOrder {
+			own := ext.tools[name].namespace
+			declare(own)
 			if _, exists := selection.byTool[name]; exists {
 				continue
 			}
-			if ext.namespace == nil {
-				selection.byTool[name] = ""
-			} else {
-				selection.byTool[name] = ext.namespace.Name
+			ns := own
+			if ns == nil {
+				ns = ext.namespace
+			}
+			selection.byTool[name] = ""
+			if ns != nil {
+				selection.byTool[name] = ns.Name
 			}
 		}
 	}
