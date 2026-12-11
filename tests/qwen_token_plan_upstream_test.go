@@ -17,7 +17,7 @@ import (
 func TestQwenTokenPlanModelsExposeCurrentCatalogAndOmitRetiredModels(t *testing.T) {
 	goai.RegisterBuiltinModels()
 	// The current published catalogs replace qwen4-max-preview with qwen4-max in all four plans.
-	team := []string{"MiniMax-M2.5", "deepseek-v4-pro", "glm-5", "glm-5.1", "glm-5.2", "kimi-k2.5", "kimi-k2.6", "kimi-k2.7-code", "qwen3.6-flash", "qwen3.6-plus", "qwen3.7-max", "qwen3.7-plus", "qwen3.8-flash", "qwen3.8-max", "qwen4-max"}
+	team := []string{"deepseek-v4-flash-0731", "deepseek-v4-pro", "deepseek-v4-pro-0813", "deepseek-v4.1-flash", "deepseek-v4.1-flash-1017", "glm-5.1", "glm-5.2", "glm-5.3", "glm-5.4", "kimi-k2.6", "kimi-k2.7-code", "kimi-k3.1-pro", "qwen3.6-flash", "qwen3.6-plus", "qwen3.7-max", "qwen3.7-plus", "qwen3.8-flash", "qwen3.8-max", "qwen4-max"}
 	individual := []string{"deepseek-v4-flash-0731", "deepseek-v4-pro", "deepseek-v4-pro-0813", "deepseek-v4.1-flash", "deepseek-v4.1-flash-1017", "glm-5.2", "glm-5.3", "qwen3.6-flash", "qwen3.7-max", "qwen3.7-plus", "qwen3.8-flash", "qwen3.8-max", "qwen4-max"}
 	slices.Sort(individual)
 	imageModels := []string{"qwen-image-2.0", "qwen-image-2.0-pro", "wan2.7-image", "wan2.7-image-pro"}
@@ -123,9 +123,9 @@ func TestQwenTokenPlanEnvKeys(t *testing.T) {
 
 // Source: pi v1.7.0 packages/ai/test/qwen-token-plan-models.test.ts:203-285,300-365.
 func TestQwenTokenPlanReasoning(t *testing.T) {
-	teamThinking := []string{"deepseek-v4-pro", "glm-5", "glm-5.1", "glm-5.2", "kimi-k2.5", "kimi-k2.6", "kimi-k2.7-code", "qwen3.6-flash", "qwen3.6-plus", "qwen3.7-max", "qwen3.7-plus", "qwen3.8-flash", "qwen3.8-max"}
+	teamThinking := []string{"deepseek-v4-pro", "glm-5.1", "glm-5.2", "kimi-k2.6", "kimi-k2.7-code", "qwen3.6-flash", "qwen3.6-plus", "qwen3.7-max", "qwen3.7-plus", "qwen3.8-flash", "qwen3.8-max"}
 	individualThinking := []string{"deepseek-v4-flash-0731", "deepseek-v4-pro", "deepseek-v4-pro-0813", "deepseek-v4.1-flash", "deepseek-v4.1-flash-1017", "glm-5.2", "glm-5.3", "qwen3.6-flash", "qwen3.7-max", "qwen3.7-plus", "qwen3.8-flash", "qwen3.8-max", "qwen4-max"}
-	teamEffort := []string{"deepseek-v4-pro", "glm-5", "glm-5.1", "glm-5.2"}
+	teamEffort := []string{"deepseek-v4-pro", "glm-5.1", "glm-5.2"}
 	individualEffort := []string{"deepseek-v4-flash-0731", "deepseek-v4-pro", "deepseek-v4-pro-0813", "glm-5.2", "glm-5.3"}
 	low, medium, high, xhigh, max := "low", "medium", "high", "xhigh", "max"
 	for _, p := range []struct {

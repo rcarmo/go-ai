@@ -385,8 +385,8 @@ var builtinClassifierModels = []ClassifierModel{
 		BaseURL:       "https://openrouter.ai/api/v1",
 		Compat:        &SystemOneCompat{ImageInput: "state-image-urls", SendImageOptInHeader: boolPtr(false)},
 		Input:         []string{"text", "image"},
-		Cost:          ModelCost{Input: 0.192, Output: 0, CacheRead: 0, CacheWrite: 0},
-		ContextWindow: 65537,
+		Cost:          ModelCost{Input: 0.24, Output: 0, CacheRead: 0, CacheWrite: 0},
+		ContextWindow: 65536,
 		MaxTokens:     0,
 	},
 	{
