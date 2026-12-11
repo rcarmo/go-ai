@@ -1,6 +1,6 @@
 # pi v1.9.1 native parity evidence
 
-Target pin: `85d8aa1104042064da11f68c1f77cbd931dbb769` (tag `v1.9.1`), a descendant of v1.8.0 (`867444aa64f64a5dd69efe74a620530fa5fd37ea`). Scope: native Linux Go AI, Codemode, Durable and Schema behaviour. The [clean-checkout gate](verification.md) passed on `4b785726`.
+Target pin: `85d8aa1104042064da11f68c1f77cbd931dbb769` (tag `v1.9.1`), a descendant of v1.8.0 (`867444aa64f64a5dd69efe74a620530fa5fd37ea`). Scope: native Linux Go AI, Codemode, Durable and Schema behaviour. The [clean-checkout gate](verification.md) passed on `4b785726`. See the [deep-ownership follow-up](deep-ownership.md) for large SQLite task batches.
 
 ## v1.8.0 → v1.9.1 delta (in-scope)
 

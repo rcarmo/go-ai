@@ -124,8 +124,9 @@ func (tx *Tx) createTask(definition *TaskDefinition, input any, options TaskOpti
 		return 0, reject("invalid task definition token")
 	}
 	state := tx.state
+	creating := tx.canStageNewTasks()
 	var err error
-	if len(tx.writes) > 0 {
+	if !creating && len(tx.writes) > 0 {
 		state, err = tx.current()
 		if err != nil {
 			return 0, err
@@ -144,6 +145,11 @@ func (tx *Tx) createTask(definition *TaskDefinition, input any, options TaskOpti
 	case "task":
 		owner = options.Ownership.Task
 		parent, ok := state.Tasks[owner]
+		if creating && tx.newTasks != nil {
+			if staged := tx.newTasks.tasks[owner]; staged != nil {
+				parent, ok = *staged, true
+			}
+		}
 		if owner == 0 || !ok {
 			return 0, reject("task owner missing")
 		}
@@ -176,7 +182,7 @@ func (tx *Tx) createTask(definition *TaskDefinition, input any, options TaskOpti
 	if err = tx.bindTaskTrace(&task, options); err != nil {
 		return 0, err
 	}
-	if err = tx.stage(Write{Op: "put-task", Task: &task}); err != nil {
+	if err = tx.stageWrite(Write{Op: "put-task", Task: &task}, creating); err != nil {
 		return 0, err
 	}
 	return id, nil

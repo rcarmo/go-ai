@@ -1,8 +1,23 @@
 # Release acceptance
 
-## Active pi v1.8.0 audit
+## Active target: pi v1.9.1
 
-The active target is official pi v1.8.0, `867444aa64f64a5dd69efe74a620530fa5fd37ea`. The [v1.8.0 verification log](docs/upstream-v1.8.0/README.md) records package fingerprints, 2,314 changed paths, 329 pinned test files, and the complete published catalog delta against v1.7.0. The [first runtime batch](docs/upstream-v1.8.0/first-runtime-batch.md) passed 245 pinned originals and the full offline Go suite, vet, and Staticcheck at `7800d67503b357d499b7747a9861c58aa64328d7`. SQLite v3 migration and the other open v1.8.0 contracts remain unverified. Full v1.8.0 acceptance is open.
+The Linux Go port targets official pi v1.9.1, `85d8aa1104042064da11f68c1f77cbd931dbb769`, for AI, Codemode, Durable and Schema. The [artifact and source inventory](docs/upstream-v1.9.1/README.md) records all four npm archive checksums, changed paths and the 1,896-record catalogue. The [assertion register](docs/upstream-v1.9.1/native-assertions.md) identifies the changed contracts, native witnesses and source-only evidence.
+
+The clean-checkout offline gate passed on `4b7857265dca21cc665c706cd65d094ca234e121`; `a49a94c8496c155176840a00bad5eb2a70644647` published the [verification decision](docs/upstream-v1.9.1/verification.md) with no runtime changes. Live providers and release preparation were outside that gate. Use the exact tested SHA for each receipt; rerun the gate for a new runtime candidate. The [deep-ownership follow-up](docs/upstream-v1.9.1/deep-ownership.md) records the opt-in SQLite limits and the scope of its scheduler witness.
+
+### Prepare a release candidate
+
+1. Record the runtime SHA, rollback SHA, upstream SHA, npm artifact hashes and local toolchain. Start from a clean Linux checkout. Use Go 1.27.3 and `CGO_ENABLED=0`; source `scripts/project-env.sh` and follow the [offline reproduction commands](docs/upstream-v1.9.1/verification.md#reproduction).
+2. Run focused contract and rollback tests, the Schema corpus, catalogue regeneration and its negative controls, the full Go suite, vet, Staticcheck, `make check-logging` and `make test-repro`. Record the random seed for shuffled runs. Check `git diff --check` and generated file drift.
+3. Run `make test-profile`, `make test-shuffle` and `make fuzz`. Review the CPU and allocation profiles, including SQLite commit and ownership settlement on the candidate. Keep the same workload and deadlines for comparisons.
+4. Run `make security vuln-self-test license-check sbom-check sbom-self-test`. Record findings, any approved exceptions, and the CycloneDX artifact and checksum for the candidate SHA. Security scanning may need current advisory data; keep this run separate from the network-isolated parity gate.
+5. Use approved credentials and record separate receipts for any live provider claims. Document any unrun live checks and platform exclusions in the release decision.
+6. With explicit release-preparation approval, dispatch `ci.yml` for the candidate ref with `release_preparation=true`. Record the hosted run ID, tested SHA, job results and artifact checksums. A local pass or a normal push does not dispatch hosted CI. Tagging, publishing a release and dispatching `publish-sbom-release.yml` require separate publication authority.
+
+## Historical v1.8.0 evidence
+
+The v1.8.0 audit pinned `867444aa64f64a5dd69efe74a620530fa5fd37ea`. The [verification log](docs/upstream-v1.8.0/README.md) records the package fingerprints, path and test inventories, and native SQLite and catalogue checks. The [first runtime batch](docs/upstream-v1.8.0/first-runtime-batch.md) and [ownership and image limits](docs/upstream-v1.8.0/native-resource.md) are historical receipts.
 
 ## Historical v1.7.0 evidence
 
@@ -820,4 +835,4 @@ Native pi-durable M1a design is separately accepted at `/workspace/tmp/go-ai-dur
 
 For every future upstream `@earendil-works/pi-ai` release audit, update this `RELEASE.md` in the same release parity commit before declaring completion. The update must include the upstream tag/SHA, npm artifact/checksum, changed-path and test-corpus counts/hashes, every Go implementation, fix, adaptation, N/A decision, local validation/fault-gate evidence, SBOM/security/license evidence, hosted CI evidence, and final/rollback SHAs.
 
-Current checkpoint: `365f5b6` was committed/pushed at the user’s request with known full-regression failures. It is not an accepted candidate; `89c031e` is the last fully verified tree. Close/reopen and final-reset fixture reconciliation has bounded passes; see [working receipt](notes/canonical-builtin-execution.md).
+Historical checkpoint: `365f5b6` was committed/pushed at the user’s request with known full-regression failures. It is not an accepted candidate; `89c031e` is the last fully verified tree. Close/reopen and final-reset fixture reconciliation has bounded passes; see [working receipt](notes/canonical-builtin-execution.md).

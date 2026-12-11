@@ -109,7 +109,7 @@ func DefaultLimits() Limits {
 // maximumDurableLimits bounds codecs that cannot receive a store-specific
 // policy, including encoding/json on public records and crash witnesses.
 func maximumDurableLimits() Limits {
-	return Limits{16 << 20, 1 << 20, 1 << 20, 512 << 10, 4096, 64, 16384, 262144, 1024, 4096, 1000000, 128 << 20, 4 << 30}
+	return Limits{16 << 20, 1 << 20, 1 << 20, 512 << 10, 4096, 64, 32768, 1048576, 32768, 4096, 1000000, 128 << 20, 4 << 30}
 }
 func (l Limits) validate() error {
 	max := maximumDurableLimits()

@@ -852,6 +852,7 @@ func validateStateMode(candidate *Snapshot, l Limits, final bool, prior Snapshot
 			return reject("entry head is not visible at marker")
 		}
 	}
+	var ownerValidation ownershipValidation
 	for _, v := range s.Tasks {
 		if final && (!rawLinks || v.Execution == nil || v.Execution.Native == nil) && (!existsConv(v.Conversation) || (v.Owner != 0 && !existsTask(v.Owner))) {
 			return reject("invalid task")
@@ -865,20 +866,18 @@ func validateStateMode(candidate *Snapshot, l Limits, final bool, prior Snapshot
 			if err := validateTaskReferences(s, v, l); err != nil {
 				return err
 			}
-			if _, err := taskOwnerChain(s, v); err != nil {
+			if err := ownerValidation.combined(s, v.ID); err != nil {
 				return err
 			}
 		}
 	}
 	// Ownership edges cannot contain cycles, including forward same-batch edges.
+	var taskEdges ownershipValidation
 	for id := range s.Tasks {
-		seen := map[ID]bool{}
-		for id != 0 {
-			if seen[id] {
-				return reject("task ownership cycle")
-			}
-			seen[id] = true
-			id = s.Tasks[id].Owner
+		if err := taskEdges.walk(ownershipNode{task: true, id: id}, func(node ownershipNode) (ownershipNode, error) {
+			return ownershipNode{task: true, id: s.Tasks[node.id].Owner}, nil
+		}, "task ownership cycle"); err != nil {
+			return err
 		}
 	}
 	for _, v := range s.Submissions {

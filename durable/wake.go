@@ -104,15 +104,20 @@ func (h *Harness) readWake(ctx context.Context) (wakeDetails, error) {
 		if details.wake.Active && h.session.hasNativeReadImage() {
 			tasks = s.sleepingForWake(state)
 		}
+		cancelPossible := mayCancelOwnedTasks(state)
+		var holds map[ID]bool
 		for _, task := range tasks {
 			if terminalStatus(task.Status) {
 				continue
 			}
-			if !details.wake.Active && (s.abandoned[task.ID] || taskBelowCancelled(state, task) && (!taskAborted(task) || task.AbortReason == "restart" && restartCascadeReason(state, task) == "") || !taskAborted(task) && taskSelectedFailFastCancellation(state, task.ID)) {
+			if !details.wake.Active && (s.abandoned[task.ID] || cancelPossible && (taskBelowCancelledPossible(state, task) && (!taskAborted(task) || task.AbortReason == "restart" && restartCascadeReason(state, task) == "") || !taskAborted(task) && taskSelectedFailFastCancellation(state, task.ID))) {
 				details.wake.Active = true
 			}
 			if taskHasDecidedOutcome(task) {
-				if len(s.ownedLive(state, task.ID)) == 0 && s.invocations[task.ID] == nil {
+				if holds == nil {
+					holds = s.liveWorkOwners(state)
+				}
+				if !holds[task.ID] && s.invocations[task.ID] == nil {
 					details.wake.Active = true
 				}
 				continue
@@ -150,7 +155,7 @@ func (h *Harness) readWake(ctx context.Context) (wakeDetails, error) {
 			if !eligible {
 				continue
 			}
-			if s.runnable(state, task) {
+			if s.runnableWithCancellation(state, task, cancelPossible) {
 				details.wake.Active = true
 				// A clock can cross the deadline between reserve and this read. Request
 				// another pass without advancing any retry barrier or fabricating a write.

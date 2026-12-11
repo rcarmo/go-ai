@@ -25,8 +25,9 @@ type Tx struct {
 	limits                 Limits
 	state                  Snapshot
 	writes                 []Write
-	hasTableWrite          bool      // pinned Transaction.#hasTableWrite; failed table writes count too
-	stagedState            *Snapshot // private immutable prepare result; exact write-slice identity
+	hasTableWrite          bool          // pinned Transaction.#hasTableWrite; failed table writes count too
+	stagedState            *Snapshot     // private immutable prepare result; exact write-slice identity
+	newTasks               *newTaskBatch // incrementally budgeted, homogeneous creation prefix
 	stagedWrites           []Write
 	publicationState       *Snapshot // sealed final candidate; reused only before storage admission
 	creationError          error     // creation callback failure poisons only this transaction
@@ -111,7 +112,9 @@ func (t *Tx) seal() error {
 	}
 	return nil
 }
-func (t *Tx) stage(w Write) error {
+func (t *Tx) stage(w Write) error { return t.stageWrite(w, false) }
+
+func (t *Tx) stageWrite(w Write, creating bool) error {
 	switch w.Op {
 	case "create-conversation", "append-entry", "put-task", "put-submission":
 		t.hasTableWrite = true
@@ -136,9 +139,11 @@ func (t *Tx) stage(w Write) error {
 	if w.Task != nil {
 		stamped := *w.Task
 		prior := t.state.Tasks[stamped.ID]
-		for _, write := range t.writes {
-			if write.Task != nil && write.Task.ID == stamped.ID {
-				prior = *write.Task
+		if !creating {
+			for _, write := range t.writes {
+				if write.Task != nil && write.Task.ID == stamped.ID {
+					prior = *write.Task
+				}
 			}
 		}
 		if t.session != nil {
@@ -170,6 +175,9 @@ func (t *Tx) stage(w Write) error {
 		return e
 	}
 	owned.copyValue = w.copyValue
+	if creating {
+		return t.stageNewTask(owned)
+	}
 	candidate := append(append([]Write(nil), t.writes...), owned)
 	if _, e = encodeBounded(commitRecord{Seq: t.state.Seq + 1, Writes: candidate}, t.limits, t.limits.MaxFramePayloadBytes); e != nil {
 		return e
@@ -179,6 +187,7 @@ func (t *Tx) stage(w Write) error {
 		return err
 	}
 	t.writes = candidate
+	t.newTasks = nil
 	t.stagedState = &prepared
 	t.stagedWrites = candidate
 	if owned.Op == "put-document" {
@@ -735,6 +744,7 @@ func (t *Tx) finalizeTaskWrites() error {
 	// Canonical Storage is a complete-record store. Validate runtime graph
 	// restrictions here, on the final local candidate before writer admission,
 	// so an invalid Session task never relies on a raw-storage refusal.
+	var owners ownershipValidation
 	for _, write := range t.writes {
 		if write.Task == nil || write.Task.Execution == nil || write.Task.Execution.Native == nil {
 			continue
@@ -743,7 +753,7 @@ func (t *Tx) finalizeTaskWrites() error {
 		if err := validateTaskReferences(candidate, task, t.limits); err != nil {
 			return err
 		}
-		if _, err := taskOwnerChain(candidate, task); err != nil {
+		if err := owners.combined(candidate, task.ID); err != nil {
 			return err
 		}
 	}

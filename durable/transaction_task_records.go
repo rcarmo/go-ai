@@ -69,6 +69,13 @@ func (t *Tx) stagedCanonicalTask(id ID) (TaskRecord, bool, error) {
 	if value, found := t.taskCandidates[id]; found {
 		return value, true, nil
 	}
+	if t.newTasks != nil {
+		if value := t.newTasks.tasks[id]; value != nil {
+			record, err := CanonicalTask(*value, t.limits)
+			return record, err == nil, err
+		}
+		return TaskRecord{}, false, nil
+	}
 	for i := len(t.writes) - 1; i >= 0; i-- {
 		if value := t.writes[i].Task; value != nil && value.ID == id {
 			record, err := CanonicalTask(*value, t.limits)
@@ -218,6 +225,7 @@ func (t *Tx) finalizeCanonicalTasks() error {
 		}
 	}
 	t.writes = writes
+	t.newTasks = nil
 	if t.sourceTaskReplacements == nil {
 		t.sourceTaskReplacements = map[ID]bool{}
 	}

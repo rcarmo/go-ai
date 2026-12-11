@@ -167,6 +167,10 @@ func taskManaged(task Task) bool {
 	return privateBuiltinTask(task, "pi.generation") || privateBuiltinTask(task, "pi.tool") || task.Execution != nil && task.Execution.Native != nil
 }
 func (s *taskScheduler) runnable(state Snapshot, task Task) bool {
+	return s.runnableWithCancellation(state, task, mayCancelOwnedTasks(state))
+}
+
+func (s *taskScheduler) runnableWithCancellation(state Snapshot, task Task, cancelPossible bool) bool {
 	if !taskManaged(task) {
 		return false
 	}
@@ -178,7 +182,7 @@ func (s *taskScheduler) runnable(state Snapshot, task Task) bool {
 	}
 	// Bounded mark prefixes cannot admit a later unmarked descendant/sibling
 	// ordinary phase while its already-confirmed cascade intent is unresolved.
-	if !taskAborted(task) && (taskBelowCancelled(state, task) || taskSelectedFailFastCancellation(state, task.ID)) {
+	if cancelPossible && !taskAborted(task) && (taskBelowCancelledPossible(state, task) || taskInheritedSelectedFailFastCancellation(state, task)) {
 		return false
 	}
 	if _, active := s.invocations[task.ID]; active {
@@ -355,9 +359,10 @@ func (s *taskScheduler) reservePass(requireEnabled bool) ([]*TaskRuntime, error)
 		// blocked/failing snapshot must not prevent terminal cutoff cleanup.
 		var snapshot TaskRegistrySnapshot
 		snapshotTaken := false
+		cancelPossible := mayCancelOwnedTasks(tx.state)
 		for target := range s.tickets {
 			task, ok := tx.state.Tasks[target]
-			if !ok || !s.runnable(tx.state, task) {
+			if !ok || !s.runnableWithCancellation(tx.state, task, cancelPossible) {
 				s.failTicket(target, &InvocationWaitRequiresYield{Task: target})
 			}
 		}
@@ -374,7 +379,7 @@ func (s *taskScheduler) reservePass(requireEnabled bool) ([]*TaskRuntime, error)
 				return true, nil
 			}
 			task := tx.state.Tasks[id]
-			if !s.runnable(tx.state, task) {
+			if !s.runnableWithCancellation(tx.state, task, cancelPossible) {
 				return false, nil
 			}
 			if (s.tickets[id] != nil) != ticketed {
@@ -1038,38 +1043,92 @@ func taskAborted(task Task) bool {
 	aborted, _ := task.Checkpoint["abort"].(bool)
 	return aborted
 }
+
+// effectiveTaskOwner crosses a conversation boundary when the task has no
+// direct task owner. Background tasks terminate downward ownership traversal.
+func effectiveTaskOwner(state Snapshot, task Task) ID {
+	if task.Owner != 0 {
+		return task.Owner
+	}
+	return state.Conversations[task.Conversation].Owner
+}
+
 func taskOwnedLive(state Snapshot, owner ID) []ID {
-	result := []ID{}
-	for _, id := range ids(state.Tasks) {
-		task := state.Tasks[id]
-		if terminalStatus(task.Status) || taskBackground(task) {
-			continue
-		}
-		current := task
-		seen := map[ID]bool{}
-		for {
-			parentID := current.Owner
-			if parentID == 0 {
-				parentID = state.Conversations[current.Conversation].Owner
+	return collectOwnedLive(state, owner, nil)
+}
+
+func collectOwnedLive(state Snapshot, owner ID, invocations map[ID]*TaskRuntime) []ID {
+	children := make(map[ID][]ID)
+	for id, task := range state.Tasks {
+		if !taskBackground(task) {
+			parent := effectiveTaskOwner(state, task)
+			_, exists := state.Tasks[parent]
+			if parent != 0 && (parent == owner || exists) {
+				children[parent] = append(children[parent], id)
 			}
-			if parentID == 0 || seen[parentID] {
-				break
-			}
-			seen[parentID] = true
-			if parentID == owner {
-				result = append(result, id)
-				break
-			}
-			parent, ok := state.Tasks[parentID]
-			if !ok || taskBackground(parent) {
-				break
-			}
-			current = parent
 		}
 	}
+	result := []ID{}
+	seen := map[ID]bool{owner: true}
+	stack := children[owner]
+	for len(stack) != 0 {
+		top := len(stack) - 1
+		id := stack[top]
+		stack = stack[:top]
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		if !terminalStatus(state.Tasks[id].Status) || invocations[id] != nil {
+			result = append(result, id)
+		}
+		stack = append(stack, children[id]...)
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i] < result[j] })
 	return result
 }
+
+// liveWorkOwners answers all boolean hold checks in one walk. A marked task
+// already has a known active branch, so later walks stop when they reach it.
+func (s *taskScheduler) liveWorkOwners(state Snapshot) map[ID]bool {
+	owners := make(map[ID]bool)
+	for id, task := range state.Tasks {
+		if terminalStatus(task.Status) && s.invocations[id] == nil {
+			continue
+		}
+		for current := task; current.ID != 0 && !taskBackground(current); {
+			parent := effectiveTaskOwner(state, current)
+			if parent == 0 || parent == id || owners[parent] {
+				break
+			}
+			owners[parent] = true
+			current = state.Tasks[parent]
+		}
+	}
+	return owners
+}
+
+func mayCancelOwnedTasks(state Snapshot) bool {
+	for _, task := range state.Tasks {
+		if terminalStatus(task.Status) {
+			continue
+		}
+		if taskAborted(task) || taskFailedOutcome(task) ||
+			task.Execution != nil && task.Execution.Native != nil && task.Execution.Native.State.Status == "waiting" && task.Execution.Native.State.Policy == "failFast" {
+			return true
+		}
+	}
+	return false
+}
+
 func taskBelowCancelled(state Snapshot, task Task) bool {
+	if taskBackground(task) || !mayCancelOwnedTasks(state) {
+		return false
+	}
+	return taskBelowCancelledPossible(state, task)
+}
+
+func taskBelowCancelledPossible(state Snapshot, task Task) bool {
 	if taskBackground(task) {
 		return false
 	}
@@ -1111,7 +1170,7 @@ func taskBelowCancelled(state Snapshot, task Task) bool {
 // unselected background or terminal owner. No provisional marks/signals occur.
 func taskSelectedFailFastCancellation(state Snapshot, id ID) bool {
 	candidate, exists := state.Tasks[id]
-	return exists && taskInheritedSelectedFailFastCancellation(state, candidate)
+	return exists && mayCancelOwnedTasks(state) && taskInheritedSelectedFailFastCancellation(state, candidate)
 }
 
 func taskInheritedSelectedFailFastCancellation(state Snapshot, candidate Task) bool {
@@ -1238,30 +1297,7 @@ func (s *taskScheduler) prepareTaskWrites(tx *Tx) error {
 	return nil
 }
 func (s *taskScheduler) ownedLive(state Snapshot, owner ID) []ID {
-	result := taskOwnedLive(state, owner)
-	seen := map[ID]bool{}
-	for _, id := range result {
-		seen[id] = true
-	}
-	for id := range s.invocations {
-		if id == owner || seen[id] {
-			continue
-		}
-		task, ok := state.Tasks[id]
-		if !ok || taskBackground(task) {
-			continue
-		}
-		probe := candidateTables(state)
-		task.Status = "running"
-		probe.Tasks[id] = task
-		for _, member := range taskOwnedLive(probe, owner) {
-			if member == id {
-				result = append(result, id)
-				seen[id] = true
-			}
-		}
-	}
-	return result
+	return collectOwnedLive(state, owner, s.invocations)
 }
 
 type taskWait struct {
@@ -1473,9 +1509,10 @@ func (s *taskScheduler) reconcilePass(requireEnabled bool) error {
 		// restart-marked owner. A descendant's first cascade mark must observe
 		// its nearest cancelling owner, not a rewrite inherited later from that
 		// owner's explicit ancestor.
+		cancelPossible := mayCancelOwnedTasks(state)
 		for _, id := range ids(state.Tasks) {
 			task := state.Tasks[id]
-			if terminalStatus(task.Status) || taskAborted(task) || !taskBelowCancelled(state, task) {
+			if !cancelPossible || terminalStatus(task.Status) || taskAborted(task) || !taskBelowCancelledPossible(state, task) {
 				continue
 			}
 			task = markTask(task)
@@ -1543,13 +1580,21 @@ func (s *taskScheduler) reconcilePass(requireEnabled bool) error {
 			if len(tx.writes) == 0 {
 				candidate = state
 			}
+			var holds map[ID]bool
 			for _, id := range ids(candidate.Tasks) {
-				task, err := copyTask(candidate.Tasks[id], tx.limits)
+				current := candidate.Tasks[id]
+				if current.Status != "completing" || !taskHasDecidedOutcome(current) || s.invocations[id] != nil {
+					continue
+				}
+				if holds == nil {
+					holds = s.liveWorkOwners(candidate)
+				}
+				if holds[id] {
+					continue
+				}
+				task, err := copyTask(current, tx.limits)
 				if err != nil {
 					return err
-				}
-				if task.Status != "completing" || !taskHasDecidedOutcome(task) || len(s.ownedLive(candidate, id)) > 0 || s.invocations[id] != nil {
-					continue
 				}
 				if task.Execution.Native != nil {
 					task.Status = outcomeRawStatus(task.Execution.Native.State.Outcome)
