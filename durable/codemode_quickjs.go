@@ -282,7 +282,7 @@ func (s *QuickJSSandbox) Start(ctx context.Context, code string, start CodemodeS
 	for _, tool := range start.Tools {
 		opts.Tools = append(opts.Tools, quickjs.Tool{Name: tool.Name, JSName: tool.Identifier, Description: tool.Description, Execute: callHost(tool.Name, false)})
 	}
-	globals := []string{"searchTools", "describeTool", "describeNamespace"}
+	globals := append([]string(nil), codemodeDiscoveryNames[:]...)
 	if start.PaidModels {
 		globals = append(globals, "models.classify", "models.generateImages", "models.getModelsOfType", "models.getAvailableOfType", "models.getModelOfType")
 	}

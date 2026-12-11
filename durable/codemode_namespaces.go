@@ -10,6 +10,7 @@ type ToolNamespace struct {
 	Name         string
 	Description  string
 	Instructions string
+	Aliases      []string `json:"aliases,omitempty"`
 }
 
 func validateCodemodeNamespaces(namespaces []CodemodeNamespace, l Limits) error {
@@ -22,6 +23,14 @@ func validateCodemodeNamespaces(namespaces []CodemodeNamespace, l Limits) error 
 	members := map[string]bool{}
 	for _, ns := range namespaces {
 		identifier := CodemodeIdentifier(ns.Name)
+		if len(ns.Aliases) > l.MaxPage {
+			return reject("codemode namespace alias budget")
+		}
+		for _, alias := range ns.Aliases {
+			if alias == "" || len(alias) > l.MaxStringBytes {
+				return reject("invalid codemode namespace alias")
+			}
+		}
 		if ns.Name == "" || len(ns.Name) > l.MaxStringBytes || len(ns.Prefix) > l.MaxStringBytes || len(ns.Description) > l.MaxStringBytes || len(ns.Instructions) > l.MaxStringBytes || names[ns.Name] || identifiers[identifier] {
 			return reject("invalid codemode namespace")
 		}
@@ -50,6 +59,7 @@ func validateCodemodeNamespaces(namespaces []CodemodeNamespace, l Limits) error 
 func copyCodemodeNamespaces(in []CodemodeNamespace) []CodemodeNamespace {
 	out := append([]CodemodeNamespace(nil), in...)
 	for i := range out {
+		out[i].Aliases = append([]string(nil), out[i].Aliases...)
 		if out[i].Tools != nil {
 			members := append([]string{}, (*out[i].Tools)...)
 			out[i].Tools = &members
@@ -116,7 +126,7 @@ func (r *TaskRuntime) codemodeNamespaces(ctx context.Context, tools []CodemodeTo
 		if !ok {
 			tools = []string{}
 		}
-		out = append(out, CodemodeNamespace{Name: declaration.Name, Description: declaration.Description, Instructions: declaration.Instructions, Tools: &tools})
+		out = append(out, CodemodeNamespace{Name: declaration.Name, Description: declaration.Description, Instructions: declaration.Instructions, Aliases: append([]string(nil), declaration.Aliases...), Tools: &tools})
 	}
 	return out, validateCodemodeNamespaces(out, r.harness.session.limits)
 }

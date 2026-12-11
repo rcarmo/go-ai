@@ -144,8 +144,8 @@ func assertCodemodeNamespacePrompt(t *testing.T, system MessageReceipt) {
 		t.Fatal("missing codemode prompt section")
 	}
 	section := *system.Sections["codemode"]
-	const readHeading, namespaceHeading, issuesHeading = "### `read`", "## mcp__github", "### `list_issues`"
-	for _, fragment := range []string{readHeading + "\nRead a file.", "read(args: {", namespaceHeading + "\nGitHub MCP server", issuesHeading, "Promise<string>"} {
+	const readHeading, namespaceHeading, issuesHeading = "### `read`", "- mcp__github", "### `list_issues`"
+	for _, fragment := range []string{readHeading + "\nRead a file.", "read(args: {", namespaceHeading + ": GitHub MCP server", issuesHeading, "Promise<string>"} {
 		if !strings.Contains(section, fragment) {
 			t.Errorf("missing %q in codemode prompt: %s", fragment, section)
 		}
@@ -220,7 +220,7 @@ func TestSourceV160CodemodeNamespaceBudgetAndEmptyCatalogue(t *testing.T) {
 	if projected == nil {
 		t.Fatal("missing codemode section")
 	}
-	for _, fragment := range []string{"### `read`", "Some tools are not listed: find them with `searchTools()`.", "## mcp__github\nGitHub MCP server"} {
+	for _, fragment := range []string{"### `read`", `api("<namespace>") shows its tools:`, "- mcp__github: GitHub MCP server"} {
 		if !strings.Contains(*projected, fragment) {
 			t.Errorf("missing %q in budgeted prompt: %s", fragment, *projected)
 		}

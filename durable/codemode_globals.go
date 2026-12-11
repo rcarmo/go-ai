@@ -51,7 +51,7 @@ func validateCodemodeGlobalDescriptions(globals []CodemodeGlobalDescription, l L
 		return reject("codemode global budget")
 	}
 	names := map[string]bool{}
-	reserved := map[string]bool{"tools": true, "ALL_TOOLS": true, "console": true, "text": true, "image": true, "exit": true, "store": true, "load": true, "models": true, "searchTools": true, "describeTool": true, "describeNamespace": true}
+	reserved := map[string]bool{"tools": true, "ALL_TOOLS": true, "console": true, "text": true, "image": true, "exit": true, "store": true, "load": true, "models": true, "api": true, "searchTools": true, "describeTool": true, "describeNamespace": true}
 	for _, global := range globals {
 		parts := strings.Split(global.Name, ".")
 		if len(parts) > 2 || global.Name == "" || len(global.Name) > l.MaxStringBytes || len(global.Description) > l.MaxStringBytes || len(global.Signature) > l.MaxStringBytes || global.Version < 1 || uint64(global.Version) > MaxID || reserved[parts[0]] || quickjs.ReservedGlobalRoot(global.Name) || names[global.Name] {

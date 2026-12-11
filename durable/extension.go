@@ -71,8 +71,9 @@ func (r *Registry) Install(extension *Extension) error {
 	prepared := installedExtension{source: extension, name: extension.Name, tools: map[string]registeredTool{}, tasks: map[string]*TaskDefinition{}, sections: append([]PromptSection(nil), extension.Sections...), hooks: extension.Hooks, toolHooks: extension.ToolHooks, compactionHooks: extension.CompactionHooks}
 	if extension.Namespace != nil {
 		ns := *extension.Namespace
+		ns.Aliases = append([]string(nil), ns.Aliases...)
 		members := []string{}
-		if err := validateCodemodeNamespaces([]CodemodeNamespace{{Name: ns.Name, Description: ns.Description, Instructions: ns.Instructions, Tools: &members}}, DefaultLimits()); err != nil {
+		if err := validateCodemodeNamespaces([]CodemodeNamespace{{Name: ns.Name, Description: ns.Description, Instructions: ns.Instructions, Aliases: ns.Aliases, Tools: &members}}, DefaultLimits()); err != nil {
 			return err
 		}
 		prepared.namespace = &ns

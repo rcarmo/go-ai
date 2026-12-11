@@ -35,7 +35,7 @@ func TestCodemode120ExtensionNamespacesCapturedForPromptAndVM(t *testing.T) {
 		ref, options := setupFakeAPI(t, func(_ context.Context, _ *goai.Model, input *goai.Context, _ *goai.StreamOptions) <-chan goai.Event {
 			requests++
 			ch := make(chan goai.Event, 1)
-			if !strings.Contains(goai.ResolveContext(input, false).SystemPrompt, "## extension\noriginal") || strings.Contains(goai.ResolveContext(input, false).SystemPrompt, "## harness") {
+			if !strings.Contains(goai.ResolveContext(input, false).SystemPrompt, "- extension: original") || strings.Contains(goai.ResolveContext(input, false).SystemPrompt, "- harness") {
 				t.Error("namespace prompt drift", goai.ResolveContext(input, false).SystemPrompt)
 			}
 			if requests == 1 {
@@ -168,7 +168,7 @@ return {
 			}
 		}
 	}
-	if !strings.Contains(prompt, "## github\nGitHub MCP server") || !strings.Contains(prompt, "## linear\nLinear: sign in first.") || strings.Contains(prompt, "mutated after install") || strings.Contains(prompt, "second declaration") || !strings.Contains(prompt, "### `echo`") || strings.Index(prompt, "### `echo`") > strings.Index(prompt, "## github") {
+	if !strings.Contains(prompt, "- github: GitHub MCP server") || !strings.Contains(prompt, "- linear: Linear: sign in first.") || strings.Contains(prompt, "mutated after install") || strings.Contains(prompt, "second declaration") || !strings.Contains(prompt, "### `echo`") || strings.Index(prompt, "### `echo`") > strings.Index(prompt, "- github:") {
 		t.Fatalf("codemode prompt = %q", prompt)
 	}
 }

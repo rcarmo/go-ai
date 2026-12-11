@@ -45,7 +45,7 @@ func TestCodemode120ExtensionInlineBudgetCapturedAndZeroDiscovery(t *testing.T) 
 							t.Error("deferred tool offered directly to model")
 						}
 					}
-					if strings.Contains(goai.ResolveContext(input, false).SystemPrompt, "### `budget_leaf`") || !deferred && !strings.Contains(goai.ResolveContext(input, false).SystemPrompt, "Some tools are not listed") {
+					if strings.Contains(goai.ResolveContext(input, false).SystemPrompt, "### `budget_leaf`") || !deferred && !strings.Contains(goai.ResolveContext(input, false).SystemPrompt, "Tools scripts can call: budget_leaf") {
 						t.Error("zero budget not captured", goai.ResolveContext(input, false).SystemPrompt)
 					}
 					if requests == 1 {

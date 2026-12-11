@@ -24,7 +24,7 @@ SOURCE: /[\s\S]+/
 const codemodeToolDescription = "Run JavaScript that calls other tools. The input is raw JavaScript (not JSON or a code fence), run as an async function body in a QuickJS sandbox. No ambient filesystem, network, or timers.\n" +
 	"- `await tools.<name>({ ...args })` resolves to text or a value described by the tool's declaration.\n" +
 	"- `text(value)`, `image(dataUrlOrImageBlock)`, `console.log(...)`, and top-level `return` add output. `store(key, value)` and `load(key)` keep JSON values across calls.\n" +
-	"- When the sandbox provides discovery globals, `await searchTools(query, { limit?, namespace? })`, `await describeTool(name)`, and `await describeNamespace(name)` find declarations.\n\n" +
+	"- Before first use, `await api(name)` shows a tool or namespace. `await api({ query, namespace? })` searches the callable catalogue.\n\n" +
 	"The `codemode` section of the system prompt lists the tools scripts can call, by namespace, as far as space allows."
 
 const codemodeModelsDescription = "`models` provides the model catalog (`getModelsOfType`, `getAvailableOfType`, `getModelOfType`) and can run `models.classify(...)` and `models.generateImages(...)` when the requested model is configured."
@@ -186,7 +186,7 @@ func NewCodemodeExtension(sandbox CodemodeSandbox, options ...CodemodeExtensionO
 				inline = append(inline, tool)
 			}
 		}
-		catalogue, err := CodemodeSection(inline, selectedNamespaces, budget)
+		catalogue, err := CodemodeDiscoverySection(CodemodeStart{Tools: inline, Namespaces: selectedNamespaces}, budget, nil)
 		if err != nil {
 			return nil, err
 		}

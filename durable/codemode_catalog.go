@@ -14,6 +14,7 @@ type CodemodeNamespace struct {
 	Name         string
 	Description  string
 	Instructions string
+	Aliases      []string `json:"aliases,omitempty"`
 	Prefix       string
 	Tools        *[]string `json:"tools,omitempty"`
 }
@@ -119,14 +120,9 @@ func CodemodeSection(tools []CodemodeToolDescription, namespaces []CodemodeNames
 	if len(tools) == 0 && !explicit {
 		return "", nil
 	}
-	type entry struct {
-		name, section string
-		cost          int
-	}
 	type group struct {
 		namespace *CodemodeNamespace
-		entries   []entry
-		queue     []entry
+		entries   []codemodeSectionEntry
 	}
 	groups := map[string]*group{"": {}}
 	for i := range namespaces {
@@ -146,40 +142,18 @@ func CodemodeSection(tools []CodemodeToolDescription, namespaces []CodemodeNames
 			groups[key] = g
 		}
 		section := codemodeToolSection(tool)
-		g.entries = append(g.entries, entry{tool.Name, section, (len(utf16.Encode([]rune(section))) + 3) / 4})
+		g.entries = append(g.entries, codemodeSectionEntry{tool.Name, section, (len(utf16.Encode([]rune(section))) + 3) / 4})
 	}
 	keys := []string{}
 	for key := range groups {
 		keys = append(keys, key)
 	}
 	sort.Strings(keys)
-	active := []*group{}
+	entries := make([][]codemodeSectionEntry, 0, len(keys))
 	for _, key := range keys {
-		g := groups[key]
-		g.queue = append([]entry{}, g.entries...)
-		sort.SliceStable(g.queue, func(i, j int) bool { return g.queue[i].cost < g.queue[j].cost })
-		if len(g.queue) > 0 {
-			active = append(active, g)
-		}
+		entries = append(entries, groups[key].entries)
 	}
-	shown := map[string]bool{}
-	remaining := budget
-	for len(active) > 0 {
-		next := []*group{}
-		for _, g := range active {
-			item := g.queue[0]
-			if item.cost > remaining {
-				continue
-			}
-			remaining -= item.cost
-			shown[item.name] = true
-			g.queue = g.queue[1:]
-			if len(g.queue) > 0 {
-				next = append(next, g)
-			}
-		}
-		active = next
-	}
+	shown := selectCodemodeSections(entries, budget, nil)
 	parts := []string{"Tools scripts can call (`await tools.<name>(args)`):"}
 	if explicit && len(shown) < len(tools) {
 		parts = append(parts, "Some tools are not listed: find them with `searchTools()`.")
@@ -214,7 +188,7 @@ func CodemodeSection(tools []CodemodeToolDescription, namespaces []CodemodeNames
 		}
 		for _, entry := range g.entries {
 			if shown[entry.name] {
-				parts = append(parts, entry.section)
+				parts = append(parts, entry.text)
 			}
 		}
 	}

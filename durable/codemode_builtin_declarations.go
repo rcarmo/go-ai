@@ -2,9 +2,10 @@ package durable
 
 func codemodeBuiltinDeclarations(paid bool) []CodemodeGlobalDeclaration {
 	globals := []CodemodeGlobalDeclaration{
+		{Name: "api", Description: "Show tool and namespace APIs by name or search.", Signature: "(...args: Array<string | { query?: string; namespace?: string; limit?: number }>): Promise<string>"},
 		{Name: "searchTools", Description: "Search the pinned callable tool catalogue.", Signature: "(query: string, options?: { limit?: number; namespace?: string }): Promise<Array<{ name: string; description: string }>>"},
 		{Name: "describeTool", Description: "Describe one callable tool from the pinned catalogue.", Signature: "(name: string): Promise<string>"},
-		{Name: "describeNamespace", Description: "Describe a pinned tool namespace.", Signature: "(name: string): Promise<{ name: string; description: string; instructions: string; tools: string[] }>"},
+		{Name: "describeNamespace", Description: "Describe a pinned tool namespace.", Signature: "(name: string): Promise<{ name: string; description?: string; instructions?: string; tools: string[] }>"},
 	}
 	if paid {
 		globals = append(globals,
