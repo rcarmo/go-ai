@@ -454,6 +454,8 @@ type Snapshot struct {
 type retainedSizes struct {
 	records   map[retainedKey]int
 	revisions map[ID][]int
+	total     int64
+	native    *nativePatchIndex
 }
 type retainedKey struct {
 	kind string

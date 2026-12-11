@@ -355,6 +355,9 @@ func (s *taskScheduler) reservePass(requireEnabled bool) ([]*TaskRuntime, error)
 		if s.sealed.Load() || s.h.closing.Load() || requireEnabled && !s.enabled.Load() {
 			return nil
 		}
+		if tx.state.retained != nil && tx.state.retained.native != nil && tx.state.retained.native.undecided == 0 && len(s.tickets) == 0 {
+			return nil
+		}
 		// f9 scheduler1933: cutoff decisions precede registry access. A
 		// blocked/failing snapshot must not prevent terminal cutoff cleanup.
 		var snapshot TaskRegistrySnapshot
@@ -366,11 +369,8 @@ func (s *taskScheduler) reservePass(requireEnabled bool) ([]*TaskRuntime, error)
 				s.failTicket(target, &InvocationWaitRequiresYield{Task: target})
 			}
 		}
-		order := ids(tx.state.Tasks)
-		sort.SliceStable(order, func(i, j int) bool {
-			a, b := order[i], order[j]
-			return (a > s.cursor) != (b > s.cursor) && a > s.cursor || (a > s.cursor) == (b > s.cursor) && a < b
-		})
+		order := schedulerTaskIDs(tx.state)
+		rotate := sort.Search(len(order), func(i int) bool { return order[i] > s.cursor })
 		tryReserve := func(id ID, ticketed bool) (bool, error) {
 			// One task transition per admission: later candidates cannot reject
 			// an earlier valid prefix under persisted write/frame budgets. Its
@@ -567,13 +567,18 @@ func (s *taskScheduler) reservePass(requireEnabled bool) ([]*TaskRuntime, error)
 			return true, nil
 		}
 		for _, ticketed := range []bool{true, false} {
-			for _, id := range order {
-				stop, err := tryReserve(id, ticketed)
-				if err != nil {
-					return err
-				}
-				if stop {
-					return nil
+			if ticketed && len(s.tickets) == 0 {
+				continue
+			}
+			for _, part := range [2][]ID{order[rotate:], order[:rotate]} {
+				for _, id := range part {
+					stop, err := tryReserve(id, ticketed)
+					if err != nil {
+						return err
+					}
+					if stop {
+						return nil
+					}
 				}
 			}
 		}
@@ -1015,7 +1020,7 @@ func (s *taskScheduler) nativeDecision(tx *Tx, task Task, outcome TaskOutcome) e
 			return e
 		}
 	}
-	if len(s.ownedLive(candidate, task.ID)) > 0 {
+	if s.hasOwnedWork(candidate, task.ID) {
 		task.Status = "completing"
 		native.State.Status = "completing"
 	}
@@ -1108,13 +1113,17 @@ func (s *taskScheduler) liveWorkOwners(state Snapshot) map[ID]bool {
 	return owners
 }
 
+func taskCanCancelOwnedWork(task Task) bool {
+	return !terminalStatus(task.Status) && (taskAborted(task) || taskFailedOutcome(task) ||
+		task.Execution != nil && task.Execution.Native != nil && task.Execution.Native.State.Status == "waiting" && task.Execution.Native.State.Policy == "failFast")
+}
+
 func mayCancelOwnedTasks(state Snapshot) bool {
+	if state.retained != nil && state.retained.native != nil {
+		return state.retained.native.cancelSources != 0
+	}
 	for _, task := range state.Tasks {
-		if terminalStatus(task.Status) {
-			continue
-		}
-		if taskAborted(task) || taskFailedOutcome(task) ||
-			task.Execution != nil && task.Execution.Native != nil && task.Execution.Native.State.Status == "waiting" && task.Execution.Native.State.Policy == "failFast" {
+		if taskCanCancelOwnedWork(task) {
 			return true
 		}
 	}
@@ -1290,12 +1299,41 @@ func (s *taskScheduler) prepareTaskWrites(tx *Tx) error {
 				}
 			}
 		}
-		if write.Task != nil && write.Task.Execution != nil && terminalStatus(write.Task.Status) && len(s.ownedLive(candidate, write.Task.ID)) > 0 {
+		if write.Task != nil && write.Task.Execution != nil && terminalStatus(write.Task.Status) && s.hasOwnedWork(candidate, write.Task.ID) {
 			return reject("terminal task still owns live work")
 		}
 	}
 	return nil
 }
+func schedulerTaskIDs(state Snapshot) []ID {
+	if state.retained != nil && state.retained.native != nil {
+		return state.retained.native.ids
+	}
+	return ids(state.Tasks)
+}
+
+func (s *taskScheduler) hasOwnedWork(state Snapshot, owner ID) bool {
+	if state.retained == nil || state.retained.native == nil {
+		return len(s.ownedLive(state, owner)) != 0
+	}
+	index := state.retained.native
+	if index.branches(owner) != 0 {
+		return true
+	}
+	// The persisted status can be terminal before its host has joined.
+	for id := range s.invocations {
+		if id == owner || !terminalStatus(state.Tasks[id].Status) {
+			continue
+		}
+		for parent := index.parents[id]; parent != 0; parent = index.parents[parent] {
+			if parent == owner {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (s *taskScheduler) ownedLive(state Snapshot, owner ID) []ID {
 	return collectOwnedLive(state, owner, s.invocations)
 }
@@ -1509,61 +1547,62 @@ func (s *taskScheduler) reconcilePass(requireEnabled bool) error {
 		// restart-marked owner. A descendant's first cascade mark must observe
 		// its nearest cancelling owner, not a rewrite inherited later from that
 		// owner's explicit ancestor.
-		cancelPossible := mayCancelOwnedTasks(state)
-		for _, id := range ids(state.Tasks) {
-			task := state.Tasks[id]
-			if !cancelPossible || terminalStatus(task.Status) || taskAborted(task) || !taskBelowCancelledPossible(state, task) {
-				continue
-			}
-			task = markTask(task)
-			// A same-pass failFast selection is explicit cancellation, not a
-			// restart inheritance. It must win even while an abandoned owner
-			// still supplies a restart reason.
-			if !taskSelectedFailFastCancellation(state, task.ID) {
-				task.AbortReason = restartCascadeReason(state, task)
-			}
-			if err := tx.stage(Write{Op: "put-task", Task: &task}); err != nil {
-				return err
-			}
-			return nil // next adoption continues the bounded cascade
-		}
-		for _, id := range ids(state.Tasks) {
-			task := state.Tasks[id]
-			if terminalStatus(task.Status) {
-				continue
-			}
-			// Explicit owner intent supersedes a restart-only mark after all
-			// unmarked descendants have inherited that nearest restart reason.
-			if task.AbortReason == "restart" && taskBelowCancelled(state, task) && restartCascadeReason(state, task) == "" {
+		if mayCancelOwnedTasks(state) {
+			for _, id := range schedulerTaskIDs(state) {
+				task := state.Tasks[id]
+				if terminalStatus(task.Status) || taskAborted(task) || !taskBelowCancelledPossible(state, task) {
+					continue
+				}
 				task = markTask(task)
-				task.AbortReason = ""
+				// A same-pass failFast selection is explicit cancellation, not a
+				// restart inheritance. It must win even while an abandoned owner
+				// still supplies a restart reason.
+				if !taskSelectedFailFastCancellation(state, task.ID) {
+					task.AbortReason = restartCascadeReason(state, task)
+				}
 				if err := tx.stage(Write{Op: "put-task", Task: &task}); err != nil {
 					return err
 				}
-				return nil
+				return nil // next adoption continues the bounded cascade
 			}
-			if taskAborted(task) {
-				if r := s.invocations[id]; r != nil && !r.abortMode {
-					cancels = append(cancels, r.cancel)
+			for _, id := range schedulerTaskIDs(state) {
+				task := state.Tasks[id]
+				if terminalStatus(task.Status) {
+					continue
 				}
-			}
-			if task.Execution != nil && task.Execution.Native != nil && task.Execution.Native.State.Status == "waiting" && task.Execution.Native.State.Policy == "failFast" {
-				members := task.Execution.Native.State.On
-				failed := false
-				for _, member := range members {
-					if taskFailedOutcome(state.Tasks[member]) || terminalStatus(state.Tasks[member].Status) && state.Tasks[member].Status != "done" {
-						failed = true
+				// Explicit owner intent supersedes a restart-only mark after all
+				// unmarked descendants have inherited that nearest restart reason.
+				if task.AbortReason == "restart" && taskBelowCancelled(state, task) && restartCascadeReason(state, task) == "" {
+					task = markTask(task)
+					task.AbortReason = ""
+					if err := tx.stage(Write{Op: "put-task", Task: &task}); err != nil {
+						return err
+					}
+					return nil
+				}
+				if taskAborted(task) {
+					if r := s.invocations[id]; r != nil && !r.abortMode {
+						cancels = append(cancels, r.cancel)
 					}
 				}
-				if failed {
+				if task.Execution != nil && task.Execution.Native != nil && task.Execution.Native.State.Status == "waiting" && task.Execution.Native.State.Policy == "failFast" {
+					members := task.Execution.Native.State.On
+					failed := false
 					for _, member := range members {
-						child := state.Tasks[member]
-						if !terminalStatus(child.Status) && !taskFailedOutcome(child) && !taskAborted(child) {
-							child = markTask(child)
-							if err := tx.stage(Write{Op: "put-task", Task: &child}); err != nil {
-								return err
+						if taskFailedOutcome(state.Tasks[member]) || terminalStatus(state.Tasks[member].Status) && state.Tasks[member].Status != "done" {
+							failed = true
+						}
+					}
+					if failed {
+						for _, member := range members {
+							child := state.Tasks[member]
+							if !terminalStatus(child.Status) && !taskFailedOutcome(child) && !taskAborted(child) {
+								child = markTask(child)
+								if err := tx.stage(Write{Op: "put-task", Task: &child}); err != nil {
+									return err
+								}
+								return nil // selected surviving siblings marked on next pass
 							}
-							return nil // selected surviving siblings marked on next pass
 						}
 					}
 				}
@@ -1581,15 +1620,19 @@ func (s *taskScheduler) reconcilePass(requireEnabled bool) error {
 				candidate = state
 			}
 			var holds map[ID]bool
-			for _, id := range ids(candidate.Tasks) {
+			indexed := candidate.retained != nil && candidate.retained.native != nil
+			if indexed && candidate.retained.native.readyHolds == 0 {
+				return nil
+			}
+			for _, id := range schedulerTaskIDs(candidate) {
 				current := candidate.Tasks[id]
 				if current.Status != "completing" || !taskHasDecidedOutcome(current) || s.invocations[id] != nil {
 					continue
 				}
-				if holds == nil {
+				if !indexed && holds == nil {
 					holds = s.liveWorkOwners(candidate)
 				}
-				if holds[id] {
+				if holds[id] || indexed && s.hasOwnedWork(candidate, id) {
 					continue
 				}
 				task, err := copyTask(current, tx.limits)

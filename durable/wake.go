@@ -106,19 +106,23 @@ func (h *Harness) readWake(ctx context.Context) (wakeDetails, error) {
 		}
 		cancelPossible := mayCancelOwnedTasks(state)
 		var holds map[ID]bool
+		indexed := state.retained != nil && state.retained.native != nil
 		for _, task := range tasks {
-			if terminalStatus(task.Status) {
+			// With an active wake only sleepers can add an earlier alarm.
+			if terminalStatus(task.Status) || indexed && details.wake.Active && task.Status != "sleeping" {
 				continue
 			}
 			if !details.wake.Active && (s.abandoned[task.ID] || cancelPossible && (taskBelowCancelledPossible(state, task) && (!taskAborted(task) || task.AbortReason == "restart" && restartCascadeReason(state, task) == "") || !taskAborted(task) && taskSelectedFailFastCancellation(state, task.ID))) {
 				details.wake.Active = true
 			}
 			if taskHasDecidedOutcome(task) {
-				if holds == nil {
-					holds = s.liveWorkOwners(state)
-				}
-				if !holds[task.ID] && s.invocations[task.ID] == nil {
-					details.wake.Active = true
+				if !details.wake.Active && s.invocations[task.ID] == nil {
+					if !indexed && holds == nil {
+						holds = s.liveWorkOwners(state)
+					}
+					if !holds[task.ID] && (!indexed || !s.hasOwnedWork(state, task.ID)) {
+						details.wake.Active = true
+					}
 				}
 				continue
 			}

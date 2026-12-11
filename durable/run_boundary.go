@@ -278,6 +278,7 @@ func boundarySelection(state Snapshot, decisions []Task) Snapshot {
 		return state
 	}
 	selection := state
+	selection.retained = nil // local decisions are not part of the validated image
 	selection.Tasks = make(map[ID]Task, len(state.Tasks))
 	for id, task := range state.Tasks {
 		selection.Tasks[id] = task

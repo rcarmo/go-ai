@@ -107,6 +107,7 @@ func (t *Tx) withCanonicalTaskCandidates(state Snapshot) (Snapshot, error) {
 		return state, nil
 	}
 	state.Tasks = maps.Clone(state.Tasks)
+	state.retained = nil // the overlay is not a validated image
 	for id, record := range t.taskCandidates {
 		value, err := nativeTask(record, t.limits)
 		if err != nil {

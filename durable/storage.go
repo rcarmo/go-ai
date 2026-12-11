@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -352,15 +353,15 @@ func validateBatchJSON(b Batch, l Limits) error {
 // record replaces its copied DTO; no preparation path mutates a shared value.
 // Never return this candidate through a public read or retained memory image.
 func candidateTables(s Snapshot) Snapshot {
-	n := Snapshot{Seq: s.Seq, HighWater: s.HighWater, retained: s.retained, Conversations: make(map[ID]Conversation, len(s.Conversations)), Entries: make(map[ID]Entry, len(s.Entries)), Tasks: make(map[ID]Task, len(s.Tasks)), Submissions: make(map[ID]Submission, len(s.Submissions)), Documents: make(map[ID]Document, len(s.Documents))}
+	n := Snapshot{Seq: s.Seq, HighWater: s.HighWater, retained: s.retained, Conversations: make(map[ID]Conversation, len(s.Conversations)), Entries: make(map[ID]Entry, len(s.Entries)), Tasks: maps.Clone(s.Tasks), Submissions: make(map[ID]Submission, len(s.Submissions)), Documents: make(map[ID]Document, len(s.Documents))}
 	for id, v := range s.Conversations {
 		n.Conversations[id] = v
 	}
 	for id, v := range s.Entries {
 		n.Entries[id] = v
 	}
-	for id, v := range s.Tasks {
-		n.Tasks[id] = v
+	if n.Tasks == nil {
+		n.Tasks = make(map[ID]Task)
 	}
 	for id, v := range s.Submissions {
 		n.Submissions[id] = v
@@ -474,6 +475,9 @@ func prepareRecordMode(s Snapshot, r commitRecord, l Limits, final, explicit, co
 	}
 	if r.Writes == nil || len(r.Writes) > l.MaxWrites {
 		return Snapshot{}, reject("invalid write count")
+	}
+	if !replay && canPatchNativeTasks(s, r.Writes, l) {
+		return patchNativeTasks(s, r, l)
 	}
 	resolved, err := resolveDocumentCopies(s, r.Writes, l, final)
 	if err != nil {
@@ -976,7 +980,7 @@ func validateStateMode(candidate *Snapshot, l Limits, final bool, prior Snapshot
 		key := retainedKey{kind, id}
 		size := 0
 		if prior.retained != nil && !changed[key] {
-			size = prior.retained.records[key]
+			size = prior.retained.recordSize(key)
 		}
 		n, err := add(value, size)
 		if err == nil {
@@ -1087,6 +1091,10 @@ func validateStateMode(candidate *Snapshot, l Limits, final bool, prior Snapshot
 				return reject("document materialisation/count disagrees with revisions")
 			}
 		}
+	}
+	cache.total = retained
+	if final && !rawLinks && l.MaxWrites > 1024 && len(s.Tasks) >= 1024 {
+		cache.native = newNativePatchIndex(s, l)
 	}
 	candidate.retained = cache
 	return nil

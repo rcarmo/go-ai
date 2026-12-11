@@ -51,15 +51,9 @@ func (t *Tx) stageNewTask(write Write) error {
 	}
 	batch := t.newTasks
 	if len(t.writes) == 0 {
-		batch = &newTaskBatch{seq: t.state.Seq, tasks: make(map[ID]*Task), records: len(base.records)}
-		for _, size := range base.records {
-			batch.retained += int64(size)
-		}
+		batch = &newTaskBatch{seq: t.state.Seq, tasks: make(map[ID]*Task), records: len(base.records), retained: base.total}
 		for _, sizes := range base.revisions {
 			batch.records += len(sizes)
-			for _, size := range sizes {
-				batch.retained += int64(size)
-			}
 		}
 	}
 	if batch.tasks[id] != nil {
