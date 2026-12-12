@@ -10,8 +10,10 @@ import (
 func TestUUIDv7UsesRFC9562LayoutAndPreservesMonotonicOrder(t *testing.T) {
 	uuidV7State.Lock()
 	oldNow, oldRandom := uuidV7State.now, uuidV7State.random
+	oldTimestamp, oldSequence, oldInitialized := uuidV7State.lastTimestamp, uuidV7State.sequence, uuidV7State.sequenceInitialized
 	uuidV7State.lastTimestamp = -1
 	uuidV7State.sequence = 0
+	uuidV7State.sequenceInitialized = false
 	randoms := [][]byte{
 		{0, 0, 0, 0, 0, 0, 0xff, 0xff, 0xff, 0xfe, 0x01, 0x11, 0x22, 0x33, 0x44, 0x55},
 		make([]byte, 16),
@@ -28,8 +30,7 @@ func TestUUIDv7UsesRFC9562LayoutAndPreservesMonotonicOrder(t *testing.T) {
 	t.Cleanup(func() {
 		uuidV7State.Lock()
 		uuidV7State.now, uuidV7State.random = oldNow, oldRandom
-		uuidV7State.lastTimestamp = -1
-		uuidV7State.sequence = 0
+		uuidV7State.lastTimestamp, uuidV7State.sequence, uuidV7State.sequenceInitialized = oldTimestamp, oldSequence, oldInitialized
 		uuidV7State.Unlock()
 	})
 
