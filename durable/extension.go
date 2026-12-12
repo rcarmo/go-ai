@@ -4,6 +4,7 @@ package durable
 // immutable registry revision. Replacing a name retains its installation order.
 type Extension struct {
 	Namespace       *ToolNamespace
+	Namespaces      []ToolNamespace // declarations in addition to the extension and tool namespaces
 	Name            string
 	Tools           []ToolRegistration
 	Tasks           []*TaskDefinition
@@ -28,6 +29,7 @@ type ExtensionWrap struct {
 type installedExtension struct {
 	source          *Extension
 	namespace       *ToolNamespace
+	namespaces      []ToolNamespace
 	name            string
 	tools           map[string]registeredTool
 	toolOrder       []string
@@ -74,6 +76,16 @@ func (r *Registry) Install(extension *Extension) error {
 		return err
 	}
 	prepared.namespace = namespace
+	if len(extension.Namespaces) > DefaultLimits().MaxPage {
+		return reject("extension namespace limit")
+	}
+	for _, source := range extension.Namespaces {
+		owned, err := checkedToolNamespace(&source, DefaultLimits())
+		if err != nil {
+			return err
+		}
+		prepared.namespaces = append(prepared.namespaces, *owned)
+	}
 	prepared.wraps = append([]ExtensionWrap(nil), extension.Wraps...)
 	if len(prepared.wraps) > DefaultLimits().MaxPage {
 		return reject("extension wrapper limit")

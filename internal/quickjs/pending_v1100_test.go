@@ -40,7 +40,7 @@ return [await tools.MCP.Docs.Search(), await tools.mcp.docs.ReadFile(), await to
 			if !r.OK || string(r.Value) != want || len(r.Calls) != 4 {
 				t.Fatalf("got ok=%v value=%s calls=%+v error=%+v; want %s", r.OK, r.Value, r.Calls, r.Error, want)
 			}
-			for _, namespace := range []string{"mcp-only", "__invalid"} {
+			for _, namespace := range []string{"", "__invalid"} {
 				bad := opts
 				bad.PendingNamespaces = []string{namespace}
 				if r := engine.Execute(t.Context(), `return 1`, bad); r.OK || r.Error == nil || r.Error.Kind != ErrorSandbox {

@@ -281,7 +281,7 @@ func (s *QuickJSSandbox) Start(ctx context.Context, code string, start CodemodeS
 	}
 	for _, namespace := range start.Namespaces {
 		if namespace.Pending {
-			opts.PendingNamespaces = append(opts.PendingNamespaces, CodemodeIdentifier(namespace.Name))
+			opts.PendingNamespaces = append(opts.PendingNamespaces, namespace.Name)
 		}
 	}
 	opts.ExecutePending = func(ctx context.Context, name string, args json.RawMessage) (json.RawMessage, error) {

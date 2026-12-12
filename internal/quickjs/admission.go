@@ -49,7 +49,7 @@ func validateInputs(code string, opts Options, strictToolAliases bool) error {
 	}
 	pending := make(map[string]bool)
 	for _, namespace := range opts.PendingNamespaces {
-		if !add(namespace) || Identifier(namespace) != namespace {
+		if !add(namespace) {
 			return invalid()
 		}
 		parts := strings.Split(namespace, "__")

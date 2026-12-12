@@ -13,14 +13,14 @@ import (
 	goai "github.com/rcarmo/go-ai"
 )
 
-// ToolTask is the source pi.tool v4 token for call, execute and parked states.
+// ToolTask is the source pi.tool v5 token for call, execute and parked states.
 var canonicalToolOnce sync.Once
 var canonicalToolDefinition *TaskDefinition
 
 func ToolTask() *TaskDefinition {
 	canonicalToolOnce.Do(func() {
 		var err error
-		canonicalToolDefinition, err = DefineTask(TaskDefinitionOptions{Kind: "pi.tool", Version: 4, Initial: func(any) (JSON, error) { return JSON{"phase": "call"}, nil }, Migrate: func(input, checkpoint any, version uint64) (any, JSON, error) {
+		canonicalToolDefinition, err = DefineTask(TaskDefinitionOptions{Kind: "pi.tool", Version: 5, Initial: func(any) (JSON, error) { return JSON{"phase": "call"}, nil }, Migrate: func(input, checkpoint any, version uint64) (any, JSON, error) {
 			if version == 1 {
 				out := JSON{"kind": "model"}
 				for key, value := range generationObject(input) {
@@ -45,6 +45,7 @@ type canonicalToolInput struct {
 	Parent       ID                `json:"parent,omitempty"`
 	ParentCallID string            `json:"parentCallId,omitempty"`
 	Key          string            `json:"key,omitempty"`
+	Namespace    string            `json:"namespace,omitempty"`
 	Call         goai.ContentBlock `json:"call,omitempty"`
 	Progress     *bool             `json:"progress,omitempty"`
 }
@@ -78,6 +79,18 @@ func readCanonicalTool(ctx context.Context, task TaskRecord, r *TaskRuntime) (ca
 		}
 	}
 	call := goai.ToolCall{ID: block.ID, Name: block.Name, Arguments: block.Arguments}
+	if input.Namespace != "" {
+		if input.Kind != "nested" || !validToolName(input.Namespace) || !toolUnderNamespace(call.Name, input.Namespace) {
+			return input, goai.ToolCall{}, reject("invalid nested tool namespace")
+		}
+		if recorded, exists := taskCheckpointMap(task.State.Checkpoint)["tool"]; exists {
+			tool, ok := recorded.(string)
+			if !ok || !validResolvedPendingTool(input.Namespace, call.Name, tool) {
+				return input, goai.ToolCall{}, reject("invalid resolved tool alias")
+			}
+			call.Name = tool
+		}
+	}
 	if block.HasStreamingArguments() {
 		call.SetStreamingArguments(block.Arguments, block.ArgumentsError)
 	}
@@ -86,6 +99,10 @@ func readCanonicalTool(ctx context.Context, task TaskRecord, r *TaskRuntime) (ca
 }
 
 func canonicalToolSelection(ctx context.Context, r *TaskRuntime, input canonicalToolInput, call goai.ToolCall) (agentState, registeredTool, bool, error) {
+	return canonicalToolSelect(ctx, r, input, call, false)
+}
+
+func canonicalToolSelect(ctx context.Context, r *TaskRuntime, input canonicalToolInput, call goai.ToolCall, allowAlias bool) (agentState, registeredTool, bool, error) {
 	selected, err := r.Agent(ctx)
 	if err != nil {
 		return agentState{}, registeredTool{}, false, err
@@ -108,7 +125,11 @@ func canonicalToolSelection(ctx context.Context, r *TaskRuntime, input canonical
 	if input.Kind == "nested" {
 		caller = "tools"
 	}
-	return state, reg, found && toolCallerAllowed(reg.offer, caller), err
+	if found && toolCallerAllowed(reg.offer, caller) || !allowAlias || input.Namespace == "" {
+		return state, reg, found && toolCallerAllowed(reg.offer, caller), err
+	}
+	reg, found = findPendingTool(pins, input.Namespace, call.Name)
+	return state, reg, found, err
 }
 
 func canonicalToolError(code, message string) ToolResult {
@@ -157,9 +178,13 @@ func canonicalToolCallPhase(ctx context.Context, task TaskRecord, r *TaskRuntime
 	if err != nil {
 		return err
 	}
-	agent, reg, found, err := canonicalToolSelection(ctx, r, input, call)
+	agent, reg, found, err := canonicalToolSelect(ctx, r, input, call, true)
 	if err != nil {
 		return err
+	}
+	if found && input.Namespace != "" && call.Name != reg.offer.Name {
+		call.Name = reg.offer.Name
+		r.toolTelemetry(call.Name, call.ID)
 	}
 	if task.Restarts >= r.harness.RestartLimit() {
 		return canonicalToolCutOff(ctx, task, r, input, call, agent, reg)
@@ -173,7 +198,11 @@ func canonicalToolCallPhase(ctx context.Context, task TaskRecord, r *TaskRuntime
 		return settleCanonicalTool(ctx, r, input, call, reg, result, "completed", "", nil)
 	}
 	if !found {
-		return rejectCall(canonicalToolError("tool_unavailable", fmt.Sprintf("Tool %s is not available", call.Name)))
+		message, err := r.waitForPendingTool(ctx, agent, input, call.Name)
+		if err != nil || message == "" {
+			return err
+		}
+		return rejectCall(canonicalToolError("tool_unavailable", message))
 	}
 	if call.ArgumentsError != "" {
 		return rejectCall(ToolResult{IsError: true, harnessResult: true, Blocks: []goai.ContentBlock{}, Diagnostics: []ToolDiagnostic{{Severity: "error", Code: "invalid_arguments", Message: fmt.Sprintf(`Invalid arguments for tool "%s": %s`, call.Name, call.ArgumentsError), argumentError: true}}})
@@ -238,6 +267,7 @@ func canonicalToolCallPhase(ctx context.Context, task TaskRecord, r *TaskRuntime
 			slot["status"] = "running"
 			if input.Kind == "nested" {
 				slot["arguments"] = args
+				slot["name"] = call.Name
 			}
 		})
 	}); err != nil {
@@ -252,7 +282,9 @@ func canonicalToolCallPhase(ctx context.Context, task TaskRecord, r *TaskRuntime
 		checkpointArguments = sourceToolArguments{args}
 	}
 	if err := r.Commit(ctx, func(*Tx, TaskRecord) (*TaskState, error) {
-		return &TaskState{Status: "running", Checkpoint: JSON{"phase": "execute", "arguments": checkpointArguments, "replay": replay}}, nil
+		checkpoint := JSON{"phase": "execute", "arguments": checkpointArguments, "replay": replay}
+		rememberResolvedTool(checkpoint, input, call)
+		return &TaskState{Status: "running", Checkpoint: checkpoint}, nil
 	}); err != nil {
 		return err
 	}
@@ -264,7 +296,7 @@ func canonicalToolExecutePhase(ctx context.Context, task TaskRecord, r *TaskRunt
 	if err != nil {
 		return err
 	}
-	agent, reg, found, err := canonicalToolSelection(ctx, r, input, call)
+	agent, reg, found, err := canonicalToolSelection(ctx, r, input, call) // replay requires the exact recorded name
 	if err != nil {
 		return err
 	}
@@ -489,7 +521,7 @@ func runCanonicalTool(ctx context.Context, r *TaskRuntime, input canonicalToolIn
 			if call.HasStreamingArguments() {
 				checkpointArgs = sourceToolArguments{args}
 			}
-			parkErr = canonicalParkTool(ctx, r, api, reg, checkpointArgs, result.Park)
+			parkErr = canonicalParkTool(ctx, r, api, reg, checkpointArgs, result.Park, input, call)
 			if parkErr != nil && cleanupRefusedToolPark(r, input, call, reg, args, result.Park) {
 				return parkErr
 			}
@@ -540,6 +572,8 @@ func runCanonicalTool(ctx context.Context, r *TaskRuntime, input canonicalToolIn
 	if result.usesRetainedOutput && droppedBytes > 0 {
 		result.Diagnostics = append(result.Diagnostics, truncatedToolOutput(droppedBytes, droppedLines, resolvedToolOutputLimits(reg.offer.OutputLimits).Retain))
 	}
+	structured := reg.offer.StructuredOutputSchema != nil
+	result.nestedStructured = &structured
 	return settleCanonicalTool(ctx, r, input, call, reg, result, ending, message, duration)
 }
 
@@ -740,6 +774,9 @@ func settleCanonicalTool(ctx context.Context, r *TaskRuntime, input canonicalToo
 			}
 			if duration != nil {
 				nested["durationMs"] = *duration
+			}
+			if result.nestedStructured != nil && *result.nestedStructured {
+				nested["structured"] = true
 			}
 			if owned.HasStructuredOutput {
 				nested["structuredOutput"] = owned.StructuredOutput

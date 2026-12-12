@@ -639,7 +639,7 @@ func (r *TaskRuntime) runCodemodeWithCompletionQueue(ctx context.Context, key, s
 			return CodemodeResult{}, reject("codemode serial call budget exhausted")
 		}
 		call := *event.Call
-		if call.ID != index+1 || (!call.Global && !allowed[call.Name]) || (call.Global && !codemodeGlobalAllowed(run.Start, call)) {
+		if call.ID != index+1 || (!call.Global && !codemodeToolAllowed(run.Start, allowed, call.Name)) || (call.Global && !codemodeGlobalAllowed(run.Start, call)) {
 			return CodemodeResult{}, reject("sandbox call ID/authority mismatch")
 		}
 		call.Arguments, err = ownCodemodeArguments(call, l)

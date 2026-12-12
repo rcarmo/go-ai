@@ -303,10 +303,10 @@ func TestBuiltinTaskPublicProgressionMatchesSourceV150(t *testing.T) {
 				}
 				input := fmt.Sprintf(`{"assistant":%d,"callId":"c%d","kind":"model"}`, assistant, i+1)
 				want[id] = []string{
-					`{"input":` + input + `,"state":{"checkpoint":{"phase":"call"},"status":"pending"},"version":4}`,
-					`{"input":` + input + `,"state":{"checkpoint":{"phase":"call"},"status":"running"},"version":4}`,
-					`{"input":` + input + `,"state":{"checkpoint":{"arguments":{},"phase":"execute","replay":"unsafe"},"status":"running"},"version":4}`,
-					fmt.Sprintf(`{"input":%s,"state":{"outcome":{"result":{"entryId":%d,"kind":"model"},"status":"completed"},"status":"terminal"},"version":4}`, input, results[resultIndex]),
+					`{"input":` + input + `,"state":{"checkpoint":{"phase":"call"},"status":"pending"},"version":5}`,
+					`{"input":` + input + `,"state":{"checkpoint":{"phase":"call"},"status":"running"},"version":5}`,
+					`{"input":` + input + `,"state":{"checkpoint":{"arguments":{},"phase":"execute","replay":"unsafe"},"status":"running"},"version":5}`,
+					fmt.Sprintf(`{"input":%s,"state":{"outcome":{"result":{"entryId":%d,"kind":"model"},"status":"completed"},"status":"terminal"},"version":5}`, input, results[resultIndex]),
 				}
 			}
 			for id, expected := range want {
@@ -445,7 +445,7 @@ func TestSourceCanonicalBuiltinImportedGenerationNoModel(t *testing.T) {
 // Source tool.ts136-239: canonical input, durable execute intent and migration
 // execute through the generic runtime, without a native tool checkpoint.
 func TestSourceCanonicalToolModelExecutionAndMigration(t *testing.T) {
-	for _, version := range []uint64{1, 2, 3} {
+	for _, version := range []uint64{1, 2, 3, 4} {
 		t.Run(fmt.Sprint(version), func(t *testing.T) {
 			store, err := newTestSQLite(t)
 			if err != nil {
@@ -498,7 +498,7 @@ func TestSourceCanonicalToolModelExecutionAndMigration(t *testing.T) {
 				t.Fatal(err)
 			}
 			record := waitPublicTask(t, h, id)
-			if record.Version != 4 || calls.Load() != 1 || record.State.Outcome == nil || record.State.Outcome.Status != "completed" || record.State.Outcome.Result == nil {
+			if record.Version != 5 || calls.Load() != 1 || record.State.Outcome == nil || record.State.Outcome.Status != "completed" || record.State.Outcome.Result == nil {
 				t.Fatal(record, calls.Load())
 			}
 			result := generationObject(record.State.Outcome.Result.Value)
@@ -766,7 +766,7 @@ func TestSourceCanonicalToolNestedUsesSameDefinition(t *testing.T) {
 		t.Fatal(children)
 	}
 	child := children[0]
-	if child.Kind != "pi.tool" || child.Version != 4 || generationObject(child.Input.Value)["kind"] != "nested" || !equalJSONValue(child.State.Outcome.Result.Value, JSON{"kind": "nested"}) {
+	if child.Kind != "pi.tool" || child.Version != 5 || generationObject(child.Input.Value)["kind"] != "nested" || !equalJSONValue(child.State.Outcome.Result.Value, JSON{"kind": "nested"}) {
 		wire, _ := child.MarshalJSON()
 		t.Fatal(string(wire))
 	}
@@ -835,7 +835,7 @@ func TestSourceCanonicalToolNestedUnavailableSettles(t *testing.T) {
 		t.Fatal(children)
 	}
 	child := children[0]
-	if child.Kind != "pi.tool" || child.Version != 4 || generationObject(child.Input.Value)["kind"] != "nested" || !equalJSONValue(child.State.Outcome.Result.Value, JSON{"kind": "nested"}) {
+	if child.Kind != "pi.tool" || child.Version != 5 || generationObject(child.Input.Value)["kind"] != "nested" || !equalJSONValue(child.State.Outcome.Result.Value, JSON{"kind": "nested"}) {
 		wire, _ := child.MarshalJSON()
 		t.Fatal(string(wire))
 	}

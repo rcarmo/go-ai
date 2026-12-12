@@ -8,6 +8,7 @@ import (
 // ToolNamespace describes the tools of an extension or a single registration.
 type ToolNamespace struct {
 	Name         string
+	Pending      bool // tools may still arrive while a nested call waits
 	Description  string
 	Instructions string
 	Aliases      []string `json:"aliases,omitempty"`
@@ -19,7 +20,7 @@ func checkedToolNamespace(source *ToolNamespace, l Limits) (*ToolNamespace, erro
 	}
 	ns := *source
 	ns.Aliases = append([]string(nil), ns.Aliases...)
-	if err := validateCodemodeNamespaces([]CodemodeNamespace{{Name: ns.Name, Description: ns.Description, Instructions: ns.Instructions, Aliases: ns.Aliases, Tools: new([]string{})}}, l); err != nil {
+	if err := validateCodemodeNamespaces([]CodemodeNamespace{{Name: ns.Name, Pending: ns.Pending, Description: ns.Description, Instructions: ns.Instructions, Aliases: ns.Aliases, Tools: new([]string{})}}, l); err != nil {
 		return nil, err
 	}
 	return &ns, nil
@@ -35,6 +36,9 @@ func validateCodemodeNamespaces(namespaces []CodemodeNamespace, l Limits) error 
 	members := map[string]bool{}
 	for _, ns := range namespaces {
 		identifier := CodemodeIdentifier(ns.Name)
+		if ns.Pending && !validToolName(ns.Name) {
+			return reject("invalid pending namespace name")
+		}
 		if len(ns.Aliases) > l.MaxPage {
 			return reject("codemode namespace alias budget")
 		}
@@ -99,6 +103,9 @@ func captureCodemodeNamespaces(extensions []installedExtension) codemodeNamespac
 	}
 	for _, ext := range extensions {
 		declare(ext.namespace)
+		for _, ns := range ext.namespaces {
+			declare(&ns)
+		}
 		for _, name := range ext.toolOrder {
 			own := ext.tools[name].namespace
 			declare(own)
@@ -140,7 +147,7 @@ func (r *TaskRuntime) codemodeNamespaces(ctx context.Context, tools []CodemodeTo
 		if !ok {
 			tools = []string{}
 		}
-		out = append(out, CodemodeNamespace{Name: declaration.Name, Description: declaration.Description, Instructions: declaration.Instructions, Aliases: append([]string(nil), declaration.Aliases...), Tools: &tools})
+		out = append(out, CodemodeNamespace{Name: declaration.Name, Pending: declaration.Pending, Description: declaration.Description, Instructions: declaration.Instructions, Aliases: append([]string(nil), declaration.Aliases...), Tools: &tools})
 	}
 	return out, validateCodemodeNamespaces(out, r.harness.session.limits)
 }

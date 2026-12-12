@@ -560,6 +560,7 @@ func checkSchema(s JSON, v any, depth int) error {
 // ToolResult application updates and usage are adopted with the tool outcome.
 // Commit callbacks do not escape invocation scope. Error text is a fixed code.
 type ToolResult struct {
+	nestedStructured *bool // a canonical nested receipt distinguishes structured data from collapsed text/images
 	// Park suspends execution instead of producing a terminal result.
 	Park                *ToolPark
 	StructuredOutput    any

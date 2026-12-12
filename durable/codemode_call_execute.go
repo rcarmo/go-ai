@@ -81,7 +81,20 @@ func (r *TaskRuntime) executeCodemodeCall(linked context.Context, key string, st
 				}
 			}
 			result := ToolResult{IsError: true, Content: "Tool " + name + " is no longer callable"}
-			if allowed {
+			namespace := ""
+			if !call.Global && r.definition == ToolTask() && !codemodeDeclaredTool(start, name) {
+				namespace = codemodePendingNamespace(start, name)
+			}
+			if namespace != "" {
+				handle, err := r.startCanonicalToolIn(linked, fmt.Sprintf("%s.c%d", key, call.ID), name, arguments, false, call.StreamingArguments, namespace)
+				if err != nil {
+					return CodemodeDelivery{}, err
+				}
+				result, err = handle.Wait(linked)
+				if err != nil {
+					return CodemodeDelivery{}, err
+				}
+			} else if allowed {
 				var err error
 				if call.StreamingArguments && !call.Global {
 					result, err = r.CallToolWithArguments(linked, fmt.Sprintf("%s.c%d", key, call.ID), name, goai.StreamingArgumentsJSON(arguments))
@@ -91,6 +104,9 @@ func (r *TaskRuntime) executeCodemodeCall(linked context.Context, key string, st
 				if err != nil {
 					return CodemodeDelivery{}, err
 				}
+			}
+			if result.nestedStructured != nil {
+				structured = *result.nestedStructured
 			}
 			clock, err := r.Now()
 			if err != nil {

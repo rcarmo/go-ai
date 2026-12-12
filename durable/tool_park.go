@@ -73,7 +73,7 @@ func (a *ToolAPI) ReadSignal(ctx context.Context, token *SignalToken, key string
 	return runtime.ReadSignal(ctx, token, key)
 }
 
-func canonicalParkTool(ctx context.Context, r *TaskRuntime, api *ToolAPI, reg registeredTool, args any, park *ToolPark) error {
+func canonicalParkTool(ctx context.Context, r *TaskRuntime, api *ToolAPI, reg registeredTool, args any, park *ToolPark, input canonicalToolInput, call goai.ToolCall) error {
 	if (park.Sleep == nil) == (park.Wait == nil) {
 		return reject("tool park requires one sleep or wait")
 	}
@@ -82,6 +82,7 @@ func canonicalParkTool(ctx context.Context, r *TaskRuntime, api *ToolAPI, reg re
 		replay = "safe"
 	}
 	cp := JSON{"phase": "parked", "arguments": args, "replay": replay}
+	rememberResolvedTool(cp, input, call)
 	next := &TaskState{Checkpoint: cp}
 	if sleep := park.Sleep; sleep != nil {
 		next.Status, next.Until, next.Signals = "sleeping", sleep.Until, sleep.Signals
@@ -147,6 +148,7 @@ func canonicalToolParkedPhase(ctx context.Context, task TaskRecord, r *TaskRunti
 		replay = "safe"
 	}
 	intent := JSON{"phase": "execute", "arguments": parked["arguments"], "replay": replay}
+	rememberResolvedTool(intent, input, call)
 	if value, found := parked["checkpoint"]; found {
 		intent["checkpoint"] = value
 	}

@@ -21,5 +21,8 @@ The QuickJS runtime fingerprint advances with the guest and host change. The exi
 
 ## Open contracts
 
-- Durable: selected extension namespace declarations, late tool binding, persisted waiting and restart, `pi.tool` v5 and nested structured results.
 - Schema: fresh Go corpus run against the 254 byte-identical inputs.
+
+## Durable pending tool tasks
+
+The harness captures extension namespace declarations in Codemode starts. Missing calls can reach only a declared pending prefix; resumed tasks resolve exact or unique aliases among currently callable tools under that prefix. An intent records the resolved tool name before effects. The first wait saves its 60-second deadline in the task memo, and registry publication wakes the task without extending the deadline. `pi.tool` v5 records whether an executed nested tool declared structured output, so a tool arriving after script start can still return a structured value.

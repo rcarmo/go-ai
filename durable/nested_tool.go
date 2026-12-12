@@ -117,6 +117,25 @@ func (r *TaskRuntime) StartTool(ctx context.Context, key, name string, arguments
 	return r.startTool(ctx, key, name, arguments, false)
 }
 
+// NestedCallOptions scopes late tool resolution to one declared namespace.
+// A name outside that namespace is invalid; the callee must still be callable.
+type NestedCallOptions struct {
+	Namespace string
+}
+
+func (r *TaskRuntime) StartToolWithOptions(ctx context.Context, key, name string, args JSON, opts NestedCallOptions) (*NestedToolHandle, error) {
+	if opts.Namespace == "" {
+		return r.StartTool(ctx, key, name, args)
+	}
+	if err := r.check(); err != nil {
+		return nil, err
+	}
+	if r.definition != ToolTask() {
+		return nil, ErrUnsupported
+	}
+	return r.startCanonicalToolIn(ctx, key, name, args, false, false, opts.Namespace)
+}
+
 // StartToolAuto allocates invocation-local sequential keys. Replayed callers
 // issuing the same sequence reuse existing durable tasks in that order.
 func (r *TaskRuntime) StartToolAuto(ctx context.Context, name string, args JSON) (*NestedToolHandle, error) {
@@ -240,7 +259,11 @@ func (r *TaskRuntime) startToolScoped(ctx context.Context, key, name string, arg
 	return handle, nil
 }
 func (r *TaskRuntime) CallTool(ctx context.Context, key, name string, args JSON) (ToolResult, error) {
-	handle, err := r.StartTool(ctx, key, name, args)
+	return r.CallToolWithOptions(ctx, key, name, args, NestedCallOptions{})
+}
+
+func (r *TaskRuntime) CallToolWithOptions(ctx context.Context, key, name string, args JSON, opts NestedCallOptions) (ToolResult, error) {
+	handle, err := r.StartToolWithOptions(ctx, key, name, args, opts)
 	if err != nil {
 		return ToolResult{}, err
 	}
@@ -266,6 +289,10 @@ func (a *ToolAPI) CallToolAuto(ctx context.Context, name string, args JSON) (Too
 	return handle.Wait(ctx)
 }
 func (a *ToolAPI) StartTool(ctx context.Context, key, name string, args JSON) (*NestedToolHandle, error) {
+	return a.StartToolWithOptions(ctx, key, name, args, NestedCallOptions{})
+}
+
+func (a *ToolAPI) StartToolWithOptions(ctx context.Context, key, name string, args JSON, opts NestedCallOptions) (*NestedToolHandle, error) {
 	if err := a.checkToolStarts(false); err != nil {
 		return nil, err
 	}
@@ -275,10 +302,14 @@ func (a *ToolAPI) StartTool(ctx context.Context, key, name string, args JSON) (*
 	if !active {
 		return nil, ErrSealed
 	}
-	return a.runtime.StartTool(ctx, key, name, args)
+	return a.runtime.StartToolWithOptions(ctx, key, name, args, opts)
 }
 func (a *ToolAPI) CallTool(ctx context.Context, key, name string, args JSON) (ToolResult, error) {
-	handle, err := a.StartTool(ctx, key, name, args)
+	return a.CallToolWithOptions(ctx, key, name, args, NestedCallOptions{})
+}
+
+func (a *ToolAPI) CallToolWithOptions(ctx context.Context, key, name string, args JSON, opts NestedCallOptions) (ToolResult, error) {
+	handle, err := a.StartToolWithOptions(ctx, key, name, args, opts)
 	if err != nil {
 		return ToolResult{}, err
 	}

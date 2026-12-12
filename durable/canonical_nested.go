@@ -7,12 +7,19 @@ import (
 )
 
 func (r *TaskRuntime) startCanonicalTool(ctx context.Context, key, name string, args JSON, sequential, native bool) (*NestedToolHandle, error) {
+	return r.startCanonicalToolIn(ctx, key, name, args, sequential, native, "")
+}
+
+func (r *TaskRuntime) startCanonicalToolIn(ctx context.Context, key, name string, args JSON, sequential, native bool, namespace string) (*NestedToolHandle, error) {
 	if err := r.check(); err != nil {
 		return nil, err
 	}
 	l := r.harness.session.limits
 	if (!sequential && !validNestedKey(key) || sequential && !validSequentialKey(key)) || len(key) > l.MaxRequestIDBytes || !validToolName(name) {
 		return nil, reject("invalid nested call key/name")
+	}
+	if namespace != "" && (!validToolName(namespace) || !toolUnderNamespace(name, namespace)) {
+		return nil, reject("nested call is outside its namespace")
 	}
 	owned, err := copyScopedToolArguments(args, native, l)
 	if err != nil {
@@ -59,7 +66,7 @@ func (r *TaskRuntime) startCanonicalTool(ctx context.Context, key, name string, 
 					return nil, err
 				}
 			}
-			if !found || same.Kind != "nested" || same.Call.Name != name || !equalJSONValue(same.Call.Arguments, owned) {
+			if !found || same.Kind != "nested" || same.Call.Name != name || same.Namespace != namespace || !equalJSONValue(same.Call.Arguments, owned) {
 				//lint:ignore ST1005 Exact pinned tool.ts nested-call identity error.
 				return nil, fmt.Errorf("Nested call %s was already made with another tool or other arguments", callID)
 			}
@@ -68,6 +75,9 @@ func (r *TaskRuntime) startCanonicalTool(ctx context.Context, key, name string, 
 			return nil, nil
 		}
 		taskInput := JSON{"kind": "nested", "parent": r.taskID, "parentCallId": parentCall.ID, "key": key, "call": JSON{"type": "toolCall", "id": callID, "name": name, "arguments": owned}}
+		if namespace != "" {
+			taskInput["namespace"] = namespace
+		}
 		id, err := tx.CreateTask(ToolTask(), taskInput, TaskOptions{Ownership: TaskOwnership{Kind: "task", Task: r.taskID}, AbandonOnRestart: abandon})
 		if err != nil {
 			return nil, err
@@ -130,6 +140,10 @@ func (h *NestedToolHandle) waitCanonicalTool(ctx context.Context, record TaskRec
 		return canonicalToolError(status, message), nil
 	}
 	result := ToolResult{}
+	if record.Version >= 5 {
+		structured, _ := value["structured"].(bool)
+		result.nestedStructured = &structured
+	}
 	if structured, found := value["structuredOutput"]; found {
 		result.StructuredOutput, result.HasStructuredOutput = structured, true
 	}
