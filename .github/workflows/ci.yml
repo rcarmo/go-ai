@@ -53,6 +53,13 @@ jobs:
         run: make build
 
       - name: Full unsharded Go suite
+        # Match the local native gate so concurrent package processes do not
+        # compete for the wall-clock budgets of SQLite and QuickJS fixtures.
+        env:
+          GOMAXPROCS: '2'
+          GOFLAGS: '-p=1'
+          GOMEMLIMIT: '650MiB'
+          GOGC: '60'
         run: make test TEST_FLAGS='-count=1 -shuffle=42 -timeout=90m'
 
       - name: Check (vet, staticcheck, deterministic tests)
