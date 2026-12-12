@@ -72,16 +72,16 @@ func TestBuiltinImageModels(t *testing.T) {
 		"qwen/qwen-image-3-pro",
 		"sourceful/riverflow-v2.5-pro",
 	}
-	if len(models) != 78 {
-		t.Fatalf("openrouter image model count = %d, want 78 from pi-ai v1.9.1", len(models))
+	if len(models) != 77 {
+		t.Fatalf("openrouter image model count = %d, want 77 from pi-ai v1.10.0", len(models))
 	}
 	wantIDs = append(wantIDs, "meta/muse-image", "recraft/recraft-v4", "recraft/recraft-v4-vector", "microsoft/mai-image-2.6", "microsoft/mai-image-2.6-flash", "openai/gpt-image-2.5-flare", "openai/gpt-image-2.5-sunburst")
 	for _, id := range wantIDs {
 		if got := images.GetImageModel(images.ImagesProviderOpenRouter, id); got == nil {
-			t.Fatalf("missing pi-ai v1.8.0 image model %q", id)
+			t.Fatalf("missing pi-ai v1.10.0 image model %q", id)
 		}
 	}
-	for _, removed := range []string{"inclusionai/ming-image-0.1-design", "openai/gpt-image-1", "openai/gpt-image-1-mini", "sourceful/riverflow-v2-fast-preview", "sourceful/riverflow-v2-max-preview", "sourceful/riverflow-v2-standard-preview"} {
+	for _, removed := range []string{"inclusionai/ming-image-0.1-design", "openai/gpt-image-1", "openai/gpt-image-1-mini", "openai/gpt-5-image", "sourceful/riverflow-v2-fast-preview", "sourceful/riverflow-v2-max-preview", "sourceful/riverflow-v2-standard-preview"} {
 		if got := images.GetImageModel(images.ImagesProviderOpenRouter, removed); got != nil {
 			t.Fatalf("stale image model %q still registered: %#v", removed, got)
 		}

@@ -30,6 +30,6 @@ Matching bytes let the audit reuse source evidence. Each affected native behavio
 
 The schema-v6 manifest covers 44 provider files; each file matched its manifest checksum. The manifest SHA-256 is `39bf272fc5a6e8e00f0f59d415883f75d5828c68aceb2664c66514820dca524d`, its structure hash is `ead090fd9a7cfdf7d744f4a04fc374f6ac8eae46ad821c8cafca11f44d89427b`, and its generation time is `2026-12-11T22:05:30.887Z`.
 
-The archive contains **1,885 public records**: 1,693 chat, 88 image and 104 classifier. The [catalogue delta](catalog-delta.tsv) keys records by provider, API, kind and model ID and ignores JSON key order. It contains 10 additions, 21 removals and 75 changed records. Go regeneration and its corruption controls have not run against this archive.
+The archive contains **1,885 public records**: 1,693 chat, 88 image and 104 classifier. The [catalogue delta](catalog-delta.tsv) keys records by provider, API, kind and model ID and ignores JSON key order. It contains 10 additions, 21 removals and 75 changed records. Go regeneration matched all public records and all three generated files. The Bedrock replay, image price and classifier name corruption controls failed as expected. The prior generator refused the new structure hash before the manifest was pinned. Catalogue receipts are under `/persistent/go-ai/evidence/pi-v1100-catalogue/`.
 
 Pin, archive, byte-comparison and catalogue receipts are under `/persistent/go-ai/evidence/pi-v1100-pin/`.
