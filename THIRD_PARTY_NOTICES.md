@@ -106,9 +106,9 @@ Library of Norway, under the Apache License 2.0:
 <https://github.com/nlnwa/whatwg-url/blob/v0.6.2/LICENSE>.
 The dependency source and licence remain in its module; this repository imports
 the parser and adds a measured opaque-path compatibility rule. The URL host
-adapter directly uses `golang.org/x/net/idna` v0.62.0 (already a transitive
+adapter directly uses `golang.org/x/net/idna` v0.64.0 (already a transitive
 dependency), Copyright 2009 The Go Authors, under its BSD-3-Clause licence:
-<https://cs.opensource.google/go/x/net/+/refs/tags/v0.62.0:LICENSE>.
+<https://cs.opensource.google/go/x/net/+/refs/tags/v0.64.0:LICENSE>.
 It selects the WHATWG UTS46 options and checks the mapped empty-A-label case
 before canonical hosts enter the parser.
 

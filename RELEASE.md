@@ -6,7 +6,7 @@ The active Linux Go target is official pi v1.10.0, `23b38e60d3506a7fefc2b31db65e
 
 ## Prepare a release candidate
 
-1. Record the runtime SHA, rollback SHA, upstream SHA, npm artifact hashes and local toolchain. Start from a clean Linux checkout. Use Go 1.27.3 and `CGO_ENABLED=0`; source `scripts/project-env.sh` and use the [network-isolated gate pattern](docs/upstream-v1.10.0/verification.md#reproduction) with the active release pin and archive.
+1. Record the runtime SHA, rollback SHA, upstream SHA, npm artifact hashes and local toolchain. Start from a clean Linux checkout. Use Go 1.27.5 and `CGO_ENABLED=0`; source `scripts/project-env.sh` and use the [network-isolated gate pattern](docs/upstream-v1.10.0/verification.md#reproduction) with the active release pin and archive.
 2. Run focused contract and rollback tests, the Schema corpus, catalogue regeneration and its negative controls, the full Go suite, vet, Staticcheck, `make check-logging` and `make test-repro`. Record the random seed for shuffled runs. Run the separate all-phase witness when validating changes to deep ownership or the SQLite limits. Check `git diff --check` and generated file drift.
 3. Run `make test-profile`, `make test-shuffle` and `make fuzz`. Review the CPU and allocation profiles, including SQLite commit and ownership settlement on the candidate. Keep the same workload and deadlines for comparisons.
 4. Run `make security vuln-self-test license-check sbom-check sbom-self-test`. Record findings, any approved exceptions, and the CycloneDX artifact and checksum for the candidate SHA. Security scanning may need current advisory data; keep this run separate from the network-isolated parity gate.

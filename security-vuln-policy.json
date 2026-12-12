@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "reviewedAt": "2026-10-28",
-  "notes": "Rui approved Go 1.27.3 on 2026-10-28 to remediate reachable standard-library finding GO-2026-6809 in Go 1.27.2. The 2026-10-28 govulncheck 1.7.0 scan reports no reachable vulnerabilities on Go 1.27.3. No exceptions are authorised. Any future exception must include owner, rationale, mitigation, expiry, Go version and scope.",
+  "reviewedAt": "2026-12-12",
+  "notes": "The release candidate uses Go 1.27.5 and golang.org/x/net v0.64.0 to address the findings from the Go 1.27.3 release scan. No exceptions are authorised. Any future exception must include owner, rationale, mitigation, expiry, Go version and scope.",
   "allowedFindings": []
 }
