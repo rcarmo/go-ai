@@ -9,7 +9,7 @@
 
 A Go port of [`@earendil-works/pi-ai`](https://www.npmjs.com/package/@earendil-works/pi-ai) with the same broad shape: model discovery, streaming events, tool calls, OAuth helpers, and multi-provider request plumbing.
 
-The Go port targets official upstream **pi v1.9.1** for AI, Durable, Codemode and Schema on Linux (`CGO_ENABLED=0`). The [v1.9.1 verification log](docs/upstream-v1.9.1/README.md) records the scope, witnesses and remaining gaps.
+The current parity target is official upstream **pi v1.10.0** for AI, Durable, Codemode and Schema on Linux (`CGO_ENABLED=0`). The [v1.10.0 inventory](docs/upstream-v1.10.0/README.md) records the release delta. [pi v1.9.1](docs/upstream-v1.9.1/verification.md) remains the last verified offline baseline.
 
 ## Documentation
 
@@ -155,7 +155,7 @@ The generated catalog also includes provider metadata for OpenRouter, xAI, Groq,
 * Provider SDK behaviour is not always byte-for-byte identical. Where Go uses its own HTTP transport or an official Go SDK, the request/stream semantics are tested against deterministic fixtures and recorded in the release ledger.
 * Live-provider smoke tests that require credentials stay out of the local gate. The repository favours deterministic wire, parser, replay, catalog, OAuth, and validation tests, with current verification limits recorded in the [v1.9.1 inventory](docs/upstream-v1.9.1/README.md).
 * `CompactContext` is deliberately simple tail truncation. If you need semantic summaries or specialised transcript retention, add that in your agent layer.
-* The native Durable port targets pi-durable v1.9.1 with SQLite. Consult the [verification log](docs/upstream-v1.9.1/README.md) and Durable documentation before upgrading; earlier journal formats have no compatibility guarantee.
+* The native Durable port uses SQLite. Consult the [v1.9.1 baseline](docs/upstream-v1.9.1/README.md), the [v1.10.0 inventory](docs/upstream-v1.10.0/README.md) and Durable documentation before upgrading; earlier journal formats have no compatibility guarantee.
 
 ## Storage qualification
 
