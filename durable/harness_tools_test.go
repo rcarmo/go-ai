@@ -598,8 +598,8 @@ func TestM1cCloseNoncooperativeToolKeepsOwnershipAndRecoveryOutcome(t *testing.T
 	}
 	h2 := openHarness(t, s, options)
 	recovered, found, e := h2.Task(bg, toolID)
-	// Pinned pi.tool is version 4 in v1.7.0 (harness/tool.ts:157-160).
-	if e != nil || !found || recovered.Version != 4 || taskCheckpointMap(recovered.State.Checkpoint)["phase"] != "execute" || taskCheckpointMap(recovered.State.Checkpoint)["replay"] != "unsafe" {
+	// Native pi.tool records use v5; the persisted execute intent is unchanged.
+	if e != nil || !found || recovered.Version != 5 || taskCheckpointMap(recovered.State.Checkpoint)["phase"] != "execute" || taskCheckpointMap(recovered.State.Checkpoint)["replay"] != "unsafe" {
 		t.Fatal("unsafe execute intent lost on close", recovered, e)
 	}
 	resumed, e := h2.Submission(bg, sub.ID())
@@ -1382,8 +1382,8 @@ func assertToolUsageReceipts(t *testing.T, h *Harness, state Snapshot, name stri
 			continue
 		}
 		public, found, err := h.Task(bg, task.ID)
-		// Pinned ToolTask v1.7.0 is version 4 (harness/tool.ts:157-160).
-		if err != nil || !found || public.Version != 4 || public.State.Outcome == nil || public.State.Outcome.Result == nil {
+		// The pinned v1.10.0 ToolTask stores this receipt at version 5.
+		if err != nil || !found || public.Version != 5 || public.State.Outcome == nil || public.State.Outcome.Result == nil {
 			t.Fatal("public tool outcome absent", public, err)
 		}
 		result := generationObject(public.State.Outcome.Result.Value)

@@ -380,7 +380,7 @@ func TestToolRoundReadsLiveHostModeAndKeepsRoundDecision(t *testing.T) {
 					}
 					tools++
 					record, found, err := h.Task(bg, id)
-					if err != nil || !found || record.Kind != "pi.tool" || record.Version != 4 || record.Owner == 0 {
+					if err != nil || !found || record.Kind != "pi.tool" || record.Version != 5 || record.Owner == 0 {
 						t.Fatal("canonical tool ownership", record, err)
 					}
 				}
@@ -511,7 +511,7 @@ func testV160CanonicalToolSignalPark(t *testing.T, reopen bool) {
 		t.Fatal("tool did not park", ctx.Err())
 	}
 	record, found, err := h.Task(ctx, id)
-	if err != nil || !found || record.Version != 4 || record.State.Status != "sleeping" || record.State.Until != nil || !reflect.DeepEqual(record.State.Signals, []SignalKey{key}) || !equalJSONValue(record.State.Checkpoint, JSON{"phase": "parked", "arguments": JSON{}, "replay": "unsafe", "checkpoint": JSON{"build": 1}}) {
+	if err != nil || !found || record.Version != 5 || record.State.Status != "sleeping" || record.State.Until != nil || !reflect.DeepEqual(record.State.Signals, []SignalKey{key}) || !equalJSONValue(record.State.Checkpoint, JSON{"phase": "parked", "arguments": JSON{}, "replay": "unsafe", "checkpoint": JSON{"build": 1}}) {
 		t.Fatalf("parked task = %+v, %v", record, err)
 	}
 	state, err := h.Snapshot(ctx)

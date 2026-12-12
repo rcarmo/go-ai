@@ -145,7 +145,7 @@ func TestNestedTool120ModelParentCallAttribution(t *testing.T) {
 		wantInput := JSON{"kind": "nested", "parent": float64(identity.ParentTask), "parentCallId": "model-call-120", "key": "child", "call": JSON{"type": "toolCall", "id": "model-call-120/child", "name": "leaf", "arguments": JSON{}}}
 		// The pinned pi.tool is version 4 (tool.ts:157); the new parked
 		// checkpoint arm did not change this owned nested input.
-		if err != nil || !found || record.Owner != identity.ParentTask || record.Version != 4 || record.Input == nil || !record.Input.Present || !equalJSONValue(record.Input.Value, wantInput) {
+		if err != nil || !found || record.Owner != identity.ParentTask || record.Version != 5 || record.Input == nil || !record.Input.Present || !equalJSONValue(record.Input.Value, wantInput) {
 			t.Fatal("canonical nested input and ownership", record, record.Input, wantInput, err)
 		}
 	})

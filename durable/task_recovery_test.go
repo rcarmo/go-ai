@@ -6455,9 +6455,9 @@ func TestTaskRecoverySuccessfulValidatorIntentStoragePrefixAndReopen(t *testing.
 						if confirmed {
 							wantPhase = "execute"
 						}
-						// Upstream ToolTask v4 calls the preparation phase `call` and
+						// ToolTask v5 still calls the preparation phase `call` and
 						// commits `execute` only after validation (tool.ts:145-190).
-						if task.Execution == nil || task.Execution.Native == nil || task.Execution.Native.Version != 4 || task.Execution.Native.State.Status != "pending" && task.Execution.Native.State.Status != "running" || state["phase"] != wantPhase || state["result"] != nil || state["errorCode"] != nil || state["output"] != nil || state["diagnostics"] != nil || (confirmed && arguments["repaired"] != "accepted host repair") || (!confirmed && len(arguments) != 0) {
+						if task.Execution == nil || task.Execution.Native == nil || task.Execution.Native.Version != 5 || task.Execution.Native.State.Status != "pending" && task.Execution.Native.State.Status != "running" || state["phase"] != wantPhase || state["result"] != nil || state["errorCode"] != nil || state["output"] != nil || state["diagnostics"] != nil || (confirmed && arguments["repaired"] != "accepted host repair") || (!confirmed && len(arguments) != 0) {
 							t.Fatal("confirmed accepting intent metadata/scope", state, task.Execution)
 						}
 					}
@@ -6509,7 +6509,7 @@ func TestTaskRecoverySuccessfulValidatorIntentStoragePrefixAndReopen(t *testing.
 							checkpoint = taskCheckpointMap(task.Execution.Native.State.Checkpoint)
 						}
 						stateCheckpoint := taskCheckpointMap(checkpoint)
-						if stateCheckpoint["phase"] != "execute" || stateCheckpoint["result"] != nil || stateCheckpoint["errorCode"] != nil || stateCheckpoint["output"] != nil || stateCheckpoint["diagnostics"] != nil || task.Execution == nil || task.Execution.Native == nil || task.Execution.Native.Version != 4 {
+						if stateCheckpoint["phase"] != "execute" || stateCheckpoint["result"] != nil || stateCheckpoint["errorCode"] != nil || stateCheckpoint["output"] != nil || stateCheckpoint["diagnostics"] != nil || task.Execution == nil || task.Execution.Native == nil || task.Execution.Native.Version != 5 {
 							t.Fatal("executing native intent union", stateCheckpoint, task.Execution)
 						}
 						cp := toolCheckpoint{Arguments: taskCheckpointMap(stateCheckpoint["arguments"]), Started: true}

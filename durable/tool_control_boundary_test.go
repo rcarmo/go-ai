@@ -94,7 +94,7 @@ func TestToolControlsUnavailableOrThrowingCallCannotTerminateRound(t *testing.T)
 						}
 						input := generationObject(record.Input.Value)
 						if input["callId"] == "second-call" {
-							if input["unoffered"] != true || input["kind"] != "model" || record.Version != 4 {
+							if input["unoffered"] != true || input["kind"] != "model" || record.Version != 5 {
 								t.Fatal("unoffered canonical tool input", record)
 							}
 							flagged++
@@ -180,7 +180,7 @@ func TestToolHookOwnsUnavailableCallAndControlsRound(t *testing.T) {
 				t.Fatal("round requests", requests.Load(), wantRequests)
 			}
 			task, found, err := h.Task(bg, hookTask)
-			if err != nil || !found || task.Kind != "pi.tool" || task.Version != 4 || task.Input == nil || task.State.Outcome == nil || task.State.Outcome.Result == nil {
+			if err != nil || !found || task.Kind != "pi.tool" || task.Version != 5 || task.Input == nil || task.State.Outcome == nil || task.State.Outcome.Result == nil {
 				t.Fatal("hook task ownership", task, found, err)
 			}
 			input := generationObject(task.Input.Value)
