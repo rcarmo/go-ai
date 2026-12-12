@@ -51,6 +51,58 @@ func codemodeFindTools(s CodemodeStart, name string) []CodemodeToolDescription {
 	return suffix
 }
 
+// CodemodeNamedNamespaces returns the namespaces explicitly named by a
+// discovery call. A search across the catalogue names no namespace.
+func CodemodeNamedNamespaces(s CodemodeStart, global string, args ...any) []string {
+	var names []string
+	seen := map[string]bool{}
+	byName := func(value any) {
+		name, ok := value.(string)
+		if !ok {
+			return
+		}
+		wanted := codemodeLooseName(name)
+		for _, ns := range s.Namespaces {
+			matches := func(candidate string) bool {
+				candidate = codemodeLooseName(candidate)
+				return wanted == candidate || strings.HasPrefix(wanted, candidate+"__")
+			}
+			if !seen[ns.Name] && (matches(ns.Name) || slices.ContainsFunc(ns.Aliases, matches)) {
+				names = append(names, ns.Name)
+				seen[ns.Name] = true
+			}
+		}
+	}
+	object := func(value any) {
+		if o, ok := codemodeSchemaMap(value); ok {
+			byName(o["namespace"])
+		}
+	}
+	switch global {
+	case "api":
+		for _, arg := range args {
+			if list, ok := arg.([]any); ok {
+				for _, item := range list {
+					byName(item)
+					object(item)
+				}
+			} else {
+				byName(arg)
+				object(arg)
+			}
+		}
+	case "searchTools":
+		if len(args) > 1 {
+			object(args[1])
+		}
+	case "describeTool", "describeNamespace":
+		if len(args) > 0 {
+			byName(args[0])
+		}
+	}
+	return names
+}
+
 // A non-nil selection denotes scoped search, including an unknown namespace.
 func codemodeDiscoverySearch(s CodemodeStart, query string, limit int, scope map[string]bool) []CodemodeToolDescription {
 	docs := make([]SearchDocument, 0, len(s.Tools))
@@ -175,6 +227,9 @@ func (a *codemodeAPIAnswer) header(ns CodemodeNamespace) string {
 	}
 	a.headers[ns.Name] = true
 	name := "// " + codemodeAPIOneLine(ns.Name)
+	if ns.Pending && len(a.namespaceTools(ns.Name)) == 0 {
+		name += " (" + codemodePendingNote + ")"
+	}
 	instructions := codemodeAPIOneLine(ns.Instructions)
 	if instructions == "" {
 		return name
@@ -279,6 +334,7 @@ func (a *codemodeAPIAnswer) search(query, namespace string, within bool, limit i
 	hits := codemodeDiscoverySearch(a.catalog, query, limit, scope)
 	if len(hits) == 0 {
 		a.add("// nothing matches " + codemodeAPIQuote(query) + where)
+		a.unsearched(scope)
 		return
 	}
 	parts := []string{"// best matches for " + codemodeAPIQuote(query) + where}
@@ -300,6 +356,19 @@ func (a *codemodeAPIAnswer) search(query, namespace string, within bool, limit i
 		parts = append(parts, `// full signatures: api("<name>")`)
 	}
 	a.add(joinCodemodeAPILines(parts...))
+	a.unsearched(scope)
+}
+
+func (a *codemodeAPIAnswer) unsearched(scope map[string]bool) {
+	var connecting []string
+	for _, namespace := range a.catalog.Namespaces {
+		if namespace.Pending && (scope == nil || scope[namespace.Name]) && len(a.namespaceTools(namespace.Name)) == 0 {
+			connecting = append(connecting, codemodeAPIOneLine(namespace.Name))
+		}
+	}
+	if len(connecting) != 0 {
+		a.add("// not searched, still connecting: " + strings.Join(connecting, ", ") + "; look again in a later script, or call a tool by name")
+	}
 }
 
 func (a *codemodeAPIAnswer) signature(tool CodemodeToolDescription, detail string) string {

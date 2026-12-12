@@ -279,6 +279,14 @@ func (s *QuickJSSandbox) Start(ctx context.Context, code string, start CodemodeS
 			}, nil
 		}
 	}
+	for _, namespace := range start.Namespaces {
+		if namespace.Pending {
+			opts.PendingNamespaces = append(opts.PendingNamespaces, CodemodeIdentifier(namespace.Name))
+		}
+	}
+	opts.ExecutePending = func(ctx context.Context, name string, args json.RawMessage) (json.RawMessage, error) {
+		return callHost(name, false)(ctx, args)
+	}
 	for _, tool := range start.Tools {
 		opts.Tools = append(opts.Tools, quickjs.Tool{Name: tool.Name, JSName: tool.Identifier, Description: tool.Description, Execute: callHost(tool.Name, false)})
 	}

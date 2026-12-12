@@ -1,4 +1,4 @@
-(function (bridge, toolsJson, globalsJson, storeJson) {
+(function (bridge, toolsJson, globalsJson, storeJson, pendingJson) {
 	"use strict";
 
 	// Freeze every object reachable from the built-in globals, plus the intrinsics that are only
@@ -197,11 +197,11 @@
 				if (typeof property !== "string" || property in object || property in Object.prototype || property === "then" || property === "toJSON") {
 					return Reflect.get(object, property, receiver);
 				}
-				const view = fallback?.(property);
-				if (view !== undefined) return view;
 				const wanted = comparable(property);
 				const exact = names.filter((name) => comparable(name) === wanted);
 				if (exact.length === 1) return Reflect.get(object, exact[0], receiver);
+				const view = fallback?.(property);
+				if (view !== undefined) return view;
 				const close = exact.length > 0 ? exact : names.filter((name) => wanted && (comparable(name).includes(wanted) || wanted.includes(comparable(name))));
 				let message = label + "." + property + " does not exist.";
 				if (close.length > 0) message += " Did you mean " + close.slice(0, 5).map((name) => label + "." + name).join(", ") + "?";
@@ -221,27 +221,57 @@
 
 	// A namespace is a read-only view over existing tool closures. Cache only
 	// prefixes in the captured catalogue, never arbitrary misses from scripts.
+	const segmentsOf = (name) => name.split("__").map(comparable);
+	const startsWith = (segments, start) => start.every((segment, index) => segments[index] === segment);
+	const toolSegments = toolNames.map(segmentsOf);
+	const pendingNamespaces = (parse(pendingJson) ?? []).map((name) => ({name, segments: segmentsOf(name)}));
 	const toolNamespaces = new Map();
 	function namespaceOf(prefix) {
 		if (toolNamespaces.has(prefix)) return toolNamespaces.get(prefix);
 		const path = prefix + "__";
 		const keys = [];
 		const members = () => {};
-		for (const name of toolNames) {
-			if (!name.startsWith(path)) continue;
-			const key = name.slice(path.length);
+		const segments = segmentsOf(prefix);
+		let capturedPrefix = false;
+		toolNames.forEach((name, index) => {
+			if (toolSegments[index].length <= segments.length || !startsWith(toolSegments[index], segments)) return;
+			capturedPrefix ||= name.startsWith(path);
+			const key = name.split("__").slice(segments.length).join("__");
+			if (keys.includes(key)) return;
 			keys.push(key);
 			Object.defineProperty(members, key, { value: tools[name], enumerable: true });
-		}
-		if (keys.length === 0) return undefined;
+		});
+		if (keys.length === 0) return pendingOf(prefix, segments);
 		const label = "tools." + prefix;
 		const called = () => {
 			throw new TypeErrorCtor(label + " is a namespace, not a tool: call one of its tools, " + label + "." + keys[0] + "(args). " +
 				(hasApi ? "await api(" + stringify(prefix) + ") shows them." : "ALL_TOOLS lists every tool."));
 		};
 		const view = guard(Object.freeze(members), label, keys, toolsHint(path), (property) => namespaceOf(path + property), called);
-		toolNamespaces.set(prefix, view);
+		if (capturedPrefix) toolNamespaces.set(prefix, view);
 		return view;
+	}
+	function pendingOf(prefix, segments) {
+		let under;
+		for (const ns of pendingNamespaces) {
+			if (segments.length > ns.segments.length && startsWith(segments, ns.segments) && (!under || ns.segments.length > under.segments.length)) under = ns;
+		}
+		if (!under && !pendingNamespaces.some((ns) => startsWith(ns.segments, segments))) return undefined;
+		const label = "tools." + prefix;
+		const target = under ? caller("call", [under.name, ...prefix.split("__").slice(under.segments.length)].join("__")) : () => {};
+		return new Proxy(target, {
+			get(object, property, receiver) {
+				if (typeof property !== "string" || property === "then" || property === "toJSON") return undefined;
+				if (under && property in object) return Reflect.get(object, property, receiver);
+				const found = namespaceOf(prefix + "__" + property);
+				if (found === undefined) throw new TypeErrorCtor(label + "." + property + " does not exist.");
+				return found;
+			},
+			apply(object, self, args) {
+				if (under) return Reflect.apply(object, self, args);
+				throw new TypeErrorCtor(label + " is a namespace, not a tool: call one of its tools, " + label + ".<tool>(args).");
+			},
+		});
 	}
 	const toolsProxy = guard(tools, "tools", toolNames, toolsHint(""), namespaceOf);
 

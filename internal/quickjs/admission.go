@@ -15,7 +15,7 @@ func validateInputs(code string, opts Options, strictToolAliases bool) error {
 	if !utf8.ValidString(code) || len(code) > int(maxBridgeStringBytes) || opts.MemoryLimitBytes < 0 || opts.StartedAt < 0 {
 		return invalid()
 	}
-	if len(opts.Tools)+len(opts.Globals) > maxBridgeSetupItems || len(opts.Store) > maxBridgeSetupItems {
+	if len(opts.Tools)+len(opts.Globals)+len(opts.PendingNamespaces) > maxBridgeSetupItems || len(opts.Store) > maxBridgeSetupItems {
 		return invalid()
 	}
 	total := 0
@@ -46,6 +46,24 @@ func validateInputs(code string, opts Options, strictToolAliases bool) error {
 				aliases[alias] = tool.Name
 			}
 		}
+	}
+	pending := make(map[string]bool)
+	for _, namespace := range opts.PendingNamespaces {
+		if !add(namespace) || Identifier(namespace) != namespace {
+			return invalid()
+		}
+		parts := strings.Split(namespace, "__")
+		for i, part := range parts {
+			parts[i] = ComparableName(part)
+			if parts[i] == "" {
+				return invalid()
+			}
+		}
+		key := strings.Join(parts, "__")
+		if pending[key] {
+			return invalid()
+		}
+		pending[key] = true
 	}
 	globals := map[string]bool{}
 	namespaces := map[string]bool{}

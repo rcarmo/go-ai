@@ -13,8 +13,13 @@ The [release inventory](README.md) pins the source and archives. The rows below 
 
 AI receipts are under `/persistent/go-ai/evidence/pi-v1100-ai/` and `/persistent/go-ai/evidence/pi-v1100-catalogue/`. The provider-focused shuffled suite ran with network access limited to loopback. Live Anthropic OAuth and provider requests did not run.
 
+## Codemode
+
+`TestV1100PendingNamespaceHostDispatch` began compile-red. It now checks direct and deterministic QuickJS dispatch, the longest declared namespace, segment-wise case and punctuation matching, precedence for a captured tool, unchanged flat enumeration, and refusal outside the declared namespaces. `TestV1100CodemodePendingStart` and `TestV1100CodemodePendingDiscovery` verify the standalone Go worker's serial and parallel delivery, the connecting note, search coverage and named namespaces from a captured start. The QuickJS regression suite and the Durable v1.9.1 compatibility selectors passed.
+
+The QuickJS runtime fingerprint advances with the guest and host change. The existing identity fence still refuses to replay a saved run under different guest semantics. A standalone host can pass pending namespaces; the harness's automatic late binding is a separate slice.
+
 ## Open contracts
 
-- Codemode: pending namespace dispatch and captured discovery, deterministic replay, longest namespace prefix, and tool precedence over a namespace.
 - Durable: selected extension namespace declarations, late tool binding, persisted waiting and restart, `pi.tool` v5 and nested structured results.
 - Schema: fresh Go corpus run against the 254 byte-identical inputs.

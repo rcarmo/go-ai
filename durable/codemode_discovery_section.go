@@ -7,6 +7,7 @@ import (
 )
 
 const codemodeNamespaceLinesBudget = 4096
+const codemodePendingNote = "connecting: its tools are not listed yet; a call to one by name waits for it"
 
 type codemodeSectionEntry struct {
 	name, text string
@@ -66,12 +67,17 @@ func CodemodeDiscoverySection(s CodemodeStart, budget int, inline map[string]boo
 		lines = append(lines, `Namespaces of tools scripts can call; a namespace is not a tool, api("<namespace>") shows its tools:`)
 	}
 	chars := 0
-	for _, n := range ns {
-		chars += codemodeTextUnits(n.Name) + 3
+	heads := make([]string, len(ns))
+	for i, n := range ns {
+		heads[i] = n.Name
+		if n.Pending && len(groups[i+1]) == 0 {
+			heads[i] += " (" + codemodePendingNote + ")"
+		}
+		chars += codemodeTextUnits(heads[i]) + 3
 	}
 	per := (codemodeNamespaceLinesBudget-chars)/max(len(ns), 1) - 2
 	for i, n := range ns {
-		line := "- " + n.Name
+		line := "- " + heads[i]
 		description := codemodeAPIOneLine(n.Description)
 		if description != "" && codemodeTextUnits(description) <= per {
 			line += ": " + description

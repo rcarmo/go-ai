@@ -106,15 +106,20 @@ type Options struct {
 	Deterministic bool
 	// NoDeadline disables the default wall deadline, not parent cancellation
 	// or an explicitly configured interrupt budget.
-	NoDeadline       bool
-	StartedAt        int64
-	Clock            func() int64 // persisted delivery clock, when supplied
-	Seed             uint64
-	Tools            []Tool
-	Globals          []Global
-	Store            map[string]json.RawMessage // values store()d by earlier runs
-	Timeout          time.Duration              // 0: DefaultTimeout
-	MemoryLimitBytes int                        // QuickJS heap limit; 0: none
+	NoDeadline bool
+	StartedAt  int64
+	Clock      func() int64 // persisted delivery clock, when supplied
+	Seed       uint64
+	Tools      []Tool
+	// PendingNamespaces permits calls under these canonical identifiers only.
+	// ExecutePending handles misses; a deterministic PrepareCall can instead
+	// record and replay the pending call through the regular callback protocol.
+	PendingNamespaces []string
+	ExecutePending    func(context.Context, string, json.RawMessage) (json.RawMessage, error)
+	Globals           []Global
+	Store             map[string]json.RawMessage // values store()d by earlier runs
+	Timeout           time.Duration              // 0: DefaultTimeout
+	MemoryLimitBytes  int                        // QuickJS heap limit; 0: none
 }
 
 // OutputItem is one text or image item a script produced.
@@ -229,11 +234,13 @@ type ctxKey struct{}
 
 // vm is one execution: a QuickJS instance and the host state around it.
 type vm struct {
-	mod     api.Module
-	mem     api.Memory
-	fn      map[string]api.Function
-	tools   map[string]Tool
-	globals map[string]Global
+	mod               api.Module
+	mem               api.Memory
+	fn                map[string]api.Function
+	tools             map[string]Tool
+	globals           map[string]Global
+	pendingNamespaces []string
+	executePending    func(context.Context, string, json.RawMessage) (json.RawMessage, error)
 
 	undefined, trueV, falseV uint32
 
@@ -378,6 +385,8 @@ func (e *Engine) execute(ctx context.Context, code string, opts Options, strictT
 		cancelCalls()
 		v.running.Wait()
 	}()
+	v.pendingNamespaces = append([]string(nil), opts.PendingNamespaces...)
+	v.executePending = opts.ExecutePending
 	for _, t := range opts.Tools {
 		v.tools[t.Name] = t
 	}
@@ -963,8 +972,9 @@ func (v *vm) setup(ctx context.Context, opts Options) error {
 		return fmt.Errorf("prelude: %s", exc.Stack)
 	}
 	defer v.free(preludeFn)
+	pendingJSON, _ := json.Marshal(v.pendingNamespaces)
 	var strs []uint32
-	for _, s := range []string{string(toolsJSON), string(globalsJSON), string(storeJSON)} {
+	for _, s := range []string{string(toolsJSON), string(globalsJSON), string(storeJSON), string(pendingJSON)} {
 		h, err := v.newString(ctx, s)
 		if err != nil {
 			return err
@@ -972,7 +982,7 @@ func (v *vm) setup(ctx context.Context, opts Options) error {
 		strs = append(strs, h)
 		defer v.free(h)
 	}
-	obj, err := v.callFn(ctx, preludeFn, v.undefined, bridge, strs[0], strs[1], strs[2])
+	obj, err := v.callFn(ctx, preludeFn, v.undefined, bridge, strs[0], strs[1], strs[2], strs[3])
 	if err != nil {
 		return err
 	}
@@ -1106,11 +1116,16 @@ func (v *vm) startCall(isTool bool, id int, name, argsJSON string, hasArgs bool)
 		return
 	}
 	var exec func(context.Context, json.RawMessage) (json.RawMessage, error)
+	pendingTool := isTool && PendingNamespaceOf(name, v.pendingNamespaces) != ""
 	if isTool {
 		v.pendingIDs[id] = len(v.calls)
 		v.calls = append(v.calls, Call{Name: name, Status: "cancelled"})
 		if t, ok := v.tools[name]; ok {
 			exec = t.Execute
+		} else if pendingTool && v.executePending != nil {
+			exec = func(ctx context.Context, args json.RawMessage) (json.RawMessage, error) {
+				return v.executePending(ctx, name, args)
+			}
 		}
 	} else {
 		v.pendingGlobals[id] = true
@@ -1122,7 +1137,7 @@ func (v *vm) startCall(isTool bool, id int, name, argsJSON string, hasArgs bool)
 	if hasArgs {
 		args = json.RawMessage(argsJSON)
 	}
-	if v.prepareCall != nil {
+	if v.prepareCall != nil && (exec != nil || pendingTool) {
 		wait, err := v.prepareCall(v.callCtx, id, !isTool, name, args)
 		if err != nil || wait == nil {
 			v.done, v.interrupt = true, true

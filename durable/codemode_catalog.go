@@ -15,6 +15,7 @@ type CodemodeNamespace struct {
 	Description  string
 	Instructions string
 	Aliases      []string `json:"aliases,omitempty"`
+	Pending      bool     `json:"pending,omitempty"`
 	Prefix       string
 	Tools        *[]string `json:"tools,omitempty"`
 }
