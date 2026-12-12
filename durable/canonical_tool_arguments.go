@@ -10,8 +10,8 @@ import (
 	"github.com/rcarmo/go-ai/internal/jsonparse"
 )
 
-// A Tool3/Tool4 execute or parked checkpoint is a source tool-argument domain, not arbitrary
-// checkpoint JSON. Qualify it through the surrounding typed task record.
+// The execute and parked checkpoints of known ToolTask versions carry source
+// tool arguments. Qualify the argument subtree through its typed task record.
 func canonicalToolArgumentsRaw(raw []byte, base int, typ reflect.Type) (rangeRawField, bool, error) {
 	if typ != reflect.TypeFor[Task]() && typ != reflect.TypeFor[TaskRecord]() {
 		return rangeRawField{}, false, nil
@@ -53,7 +53,12 @@ func canonicalToolArgumentsRaw(raw []byte, base int, typ reflect.Type) (rangeRaw
 		version, state = field(fields, "version"), field(fields, "state")
 	}
 	var revision uint64
-	if json.Unmarshal(version.raw, &revision) != nil || (revision != 3 && revision != 4) {
+	if json.Unmarshal(version.raw, &revision) != nil {
+		return rangeRawField{}, false, nil
+	}
+	switch revision {
+	case 3, 4, 5:
+	default:
 		return rangeRawField{}, false, nil
 	}
 	fields, err = rangeObject(state.raw, state.start)
@@ -67,14 +72,14 @@ func canonicalToolArgumentsRaw(raw []byte, base int, typ reflect.Type) (rangeRaw
 	}
 	phase := field(fields, "phase")
 	var at string
-	if json.Unmarshal(phase.raw, &at) != nil || (at != "execute" && !(revision == 4 && at == "parked")) {
+	if json.Unmarshal(phase.raw, &at) != nil || (at != "execute" && !(revision >= 4 && at == "parked")) {
 		return rangeRawField{}, false, nil
 	}
 	arguments := field(fields, "arguments")
 	return arguments, len(arguments.raw) > 0, nil
 }
 
-// json.Decoder replaces isolated surrogates. Restore only the qualified Tool3
+// json.Decoder replaces isolated surrogates. Restore only the qualified tool
 // argument subtree from its original bytes, before native validation/freezing.
 func restoreCanonicalToolArguments(raw []byte, target any) error {
 	if !bytes.Contains(raw, []byte(`\ud`)) && !bytes.Contains(raw, []byte(`\uD`)) {

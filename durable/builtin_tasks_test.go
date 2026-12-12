@@ -116,8 +116,8 @@ func TestMainBuiltinCanonicalPublicationsV150(t *testing.T) {
 	if work == nil {
 		t.Error("missing model-tool publication")
 	} else {
-		if got := immutableViewMember(t, work, "version").Number().String(); got != "4" {
-			t.Errorf("tool version=%s, want source4", got)
+		if got := immutableViewMember(t, work, "version").Number().String(); got != "5" {
+			t.Errorf("tool version=%s, want source5", got)
 		}
 		if request != nil {
 			expected := JSON{"kind": "model", "assistant": immutableViewMember(t, request, "id").Number(), "callId": "c1"}
@@ -366,7 +366,7 @@ func TestSourceCanonicalBuiltinDefinitionsAndMigrations(t *testing.T) {
 			version, phase := uint64(3), "prepare"
 			want := JSON{"phase": phase, "attempt": 1}
 			if kind == "pi.tool" {
-				version, phase = 4, "call"
+				version, phase = 5, "call"
 				want = JSON{"phase": phase}
 			}
 			if definition.Version() != version {
