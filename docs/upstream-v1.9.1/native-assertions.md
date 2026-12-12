@@ -50,6 +50,8 @@ Codemode inputs were byte-checked at the pin. Receipts: `pi-v191-codemode/{sourc
 
 Durable receipts: `pi-v191-durable/{input-hooks-baseline,namespace-compile-red,tool-search-baseline,final-focused}.log`. The upstream tests were not run for these slices.
 
+The unchanged `harness-ownership.test.ts:315–336` case also has a [native scale witness](deep-ownership.md#full-host-phase-run). With explicit SQLite limits, `TestSQLiteDeepOwnershipHostPhases` checks one creation commit, the top hold before the leaf gate opens and completed outcomes for every real phase. The default write-limit and reopen witnesses remain separate.
+
 ## Schema
 
 No `src` or `test` changes. The clean v1.9.1 gate on `4b785726` byte-checked 254 inputs and passed all 208 named native witnesses. The corpus driver checked 4,213 vectors: 4,212 matched upstream validity, all 4,213 agreed between `Check` and `Explain`, and there were no unexpected differences. The [verification decision](verification.md) records the expected-failure dispositions and receipts.

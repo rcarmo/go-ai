@@ -22,7 +22,7 @@ Receipts are under `/persistent/go-ai/evidence/pi-v191-integration-4b785726/`: `
 
 - Live provider requests did not run. Google AI Ultra sign-in, plan behaviour and OpenRouter's Mistral Large 2512 overflow response have offline fixtures only. No release or tag was created.
 - The gate covers native Linux Go with SQLite, embedded QuickJS and the native image processor. Windows, Node-specific APIs and worker lifecycle, Chord, JSONL, Cloudflare and Workerd are outside scope.
-- The verified `4b785726` candidate refused the [20,000-deep transaction](../upstream-v1.8.0/native-resource.md) atomically at the default write limit. The [deep-ownership follow-up](deep-ownership.md) uses explicit SQLite limits and has a separate witness and scope.
+- The default store still [refuses the 20,000-link transaction atomically](../upstream-v1.8.0/native-resource.md). The [opt-in SQLite profile](deep-ownership.md) passed both the reopen witness and a separate run of all 20,002 host phases.
 - Native input admission protects built-in control entry kinds. Discovery sorts Go-map fields, and the ranker checks the pinned Unicode vectors without claiming dictionary-wide equivalence to `Intl.Segmenter`. The optional file-search capability has an interface and no index implementation in Durable.
 - The register covers the changed release contracts and selected affected tests. The run did not re-establish every historical upstream assertion or run the upstream JavaScript suite afresh.
 
