@@ -9,7 +9,7 @@
 
 A Go port of [`@earendil-works/pi-ai`](https://www.npmjs.com/package/@earendil-works/pi-ai) with the same broad shape: model discovery, streaming events, tool calls, OAuth helpers, and multi-provider request plumbing.
 
-The current parity target is official upstream **pi v1.10.0** for AI, Durable, Codemode and Schema on Linux (`CGO_ENABLED=0`). The [v1.10.0 inventory](docs/upstream-v1.10.0/README.md) records the release delta. [pi v1.9.1](docs/upstream-v1.9.1/verification.md) remains the last verified offline baseline.
+The [offline gate](docs/upstream-v1.10.0/verification.md) passed for official upstream **pi v1.10.0** across AI, Durable, Codemode and Schema on Linux (`CGO_ENABLED=0`). The [v1.10.0 inventory](docs/upstream-v1.10.0/README.md) records the release delta. Live-provider and release checks are separate.
 
 ## Documentation
 
@@ -153,7 +153,7 @@ The generated catalog also includes provider metadata for OpenRouter, xAI, Groq,
 
 * This is a Go library, so JavaScript-only surfaces such as a Workers `env.AI.fetch` binding are adapted as Go interfaces and helpers rather than copied as runtime globals.
 * Provider SDK behaviour is not always byte-for-byte identical. Where Go uses its own HTTP transport or an official Go SDK, the request/stream semantics are tested against deterministic fixtures and recorded in the release ledger.
-* Live-provider smoke tests that require credentials stay out of the local gate. The repository favours deterministic wire, parser, replay, catalog, OAuth, and validation tests, with current verification limits recorded in the [v1.9.1 inventory](docs/upstream-v1.9.1/README.md).
+* Live-provider smoke tests that require credentials stay out of the local gate. The repository favours deterministic wire, parser, replay, catalog, OAuth, and validation tests, with current limits recorded in the [v1.10.0 verification](docs/upstream-v1.10.0/verification.md#boundaries).
 * `CompactContext` is deliberately simple tail truncation. If you need semantic summaries or specialised transcript retention, add that in your agent layer.
 * The native Durable port uses SQLite. Consult the [v1.9.1 baseline](docs/upstream-v1.9.1/README.md), the [v1.10.0 inventory](docs/upstream-v1.10.0/README.md) and Durable documentation before upgrading; earlier journal formats have no compatibility guarantee.
 

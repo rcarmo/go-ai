@@ -1,6 +1,6 @@
 # pi v1.10.0 native parity target
 
-The active target is official pi v1.10.0, `23b38e60d3506a7fefc2b31db65e680f4d7a8350`. Its ancestor v1.9.1 is `85d8aa1104042064da11f68c1f77cbd931dbb769`. The [verified Linux Go baseline](../upstream-v1.9.1/verification.md) is v1.9.1, including the [full deep-ownership run](../upstream-v1.9.1/deep-ownership.md#full-host-phase-run). The v1.10.0 runtime delta and acceptance tests are still open.
+The [Linux Go offline gate](verification.md) passed for official pi v1.10.0, `23b38e60d3506a7fefc2b31db65e680f4d7a8350`. Its ancestor v1.9.1 is `85d8aa1104042064da11f68c1f77cbd931dbb769`; the earlier port has a separate [full deep-ownership receipt](../upstream-v1.9.1/deep-ownership.md#full-host-phase-run).
 
 ## Release inputs
 
@@ -17,12 +17,12 @@ All four published archives matched npm's SHA-512 integrity values and their int
 
 The [48 changed paths](changed-paths.tsv) include source, tests, fixtures, package metadata and documentation. These are path counts, not assertion totals.
 
-| Package | Changed paths | Changed `src` | Changed `test` | Byte-identical `src` / `test` | Native work to verify |
+| Package | Changed paths | Changed `src` | Changed `test` | Byte-identical `src` / `test` | Native verification |
 | --- | ---: | ---: | ---: | ---: | --- |
 | AI | 18 | 5 | 7 | 223 / 210 | Anthropic Claude Code tool-name option, wire and replay contracts; GPT-6.3 Astra, Qwen thinking toggles and release identity. |
 | Codemode | 16 | 11 | 3 | 9 / 7 | Pending namespace lookup and dispatch, longest matching namespace, segment-wise aliases and tool precedence, and discovery in live and deterministic execution. |
 | Durable | 12 | 6 | 2 | 107 / 184 | Extension and pending namespaces, scoped late tool binding, `pi.tool` v5 recovery, timeout and error behaviour, and nested structured results. |
-| Schema | 2 | 0 | 0 | 43 / 211 | Recheck the 254 identical inputs and rerun the Go corpus. |
+| Schema | 2 | 0 | 0 | 43 / 211 | Byte checks on all 254 inputs and a fresh Go corpus run. |
 
 Matching bytes let the audit reuse source evidence. Each affected native behaviour still needs a Go witness. The scope remains Linux Go with SQLite, embedded QuickJS and the native image processor. Live provider checks require approved credentials. Node-specific APIs, worker lifecycle, Windows and alternative Durable engines stay outside this scope.
 
