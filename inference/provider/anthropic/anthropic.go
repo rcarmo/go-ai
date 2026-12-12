@@ -203,16 +203,33 @@ func hasAnthropicBetaHeader(headers ...map[string]string) bool {
 	return false
 }
 
-func init() {
-	goai.RegisterApi(&goai.ApiProvider{
-		Api:          goai.ApiAnthropicMessages,
-		Stream:       streamAnthropic,
-		StreamSimple: streamAnthropicSimple,
-	})
+func init() { goai.RegisterApi(NewAPI(Settings{})) }
+
+// Settings supplies defaults for both Anthropic Messages stream modes.
+type Settings struct {
+	ClaudeCodeToolNames *bool
 }
 
-func streamAnthropicSimple(ctx context.Context, model *goai.Model, convCtx *goai.Context, opts *goai.StreamOptions) <-chan goai.Event {
-	return streamAnthropic(ctx, model, convCtx, opts)
+// NewAPI creates an Anthropic Messages adapter. A request's explicit setting
+// takes precedence; neither the request nor the settings are mutated.
+func NewAPI(settings Settings) *goai.ApiProvider {
+	var defaultNames *bool
+	if settings.ClaudeCodeToolNames != nil {
+		value := *settings.ClaudeCodeToolNames
+		defaultNames = &value
+	}
+	stream := func(ctx context.Context, model *goai.Model, convCtx *goai.Context, opts *goai.StreamOptions) <-chan goai.Event {
+		if defaultNames != nil && (opts == nil || opts.ClaudeCodeToolNames == nil) {
+			var owned goai.StreamOptions
+			if opts != nil {
+				owned = *opts
+			}
+			owned.ClaudeCodeToolNames = defaultNames
+			opts = &owned
+		}
+		return streamAnthropic(ctx, model, convCtx, opts)
+	}
+	return &goai.ApiProvider{Api: goai.ApiAnthropicMessages, Stream: stream, StreamSimple: stream}
 }
 
 func usesClaudeCodeToolNames(model *goai.Model) bool {
@@ -716,20 +733,7 @@ func buildRequest(model *goai.Model, convCtx *goai.Context, opts *goai.StreamOpt
 		}
 	}
 
-	// System prompt with cache control
-	if convCtx.SystemPrompt != "" {
-		cc := resolveCacheControl(model, opts)
-		sysBlock := struct {
-			Type         string        `json:"type"`
-			Text         string        `json:"text"`
-			CacheControl *cacheControl `json:"cache_control,omitempty"`
-		}{
-			Type:         "text",
-			Text:         goai.SanitizeSurrogates(convCtx.SystemPrompt),
-			CacheControl: cc,
-		}
-		req.System, _ = json.Marshal([]interface{}{sysBlock})
-	}
+	initialSystemText := convCtx.SystemPrompt
 
 	// Temperature: gate on supportsTemperature and not-thinking (upstream parity)
 	thinkingEnabled := anthropicThinkingRequested(opts)
@@ -788,10 +792,21 @@ func buildRequest(model *goai.Model, convCtx *goai.Context, opts *goai.StreamOpt
 		text := goai.RenderSystemMessageText(initial)
 		if len(initial.ToolsAdded) > 0 || text != "" {
 			if text != "" {
-				req.System, _ = json.Marshal([]anthropicContentBlock{{Type: "text", Text: goai.SanitizeSurrogates(text), CacheControl: resolveCacheControl(model, opts)}})
+				initialSystemText = text
 			}
 			conversationMessages = conversationMessages[1:]
 		}
+	}
+	systemCache := resolveCacheControl(model, opts)
+	var system []anthropicContentBlock
+	if anthropicOAuthToken(model, opts) {
+		system = append(system, anthropicContentBlock{Type: "text", Text: "You are Claude Code, Anthropic's official CLI for Claude.", CacheControl: systemCache})
+	}
+	if initialSystemText != "" {
+		system = append(system, anthropicContentBlock{Type: "text", Text: goai.SanitizeSurrogates(initialSystemText), CacheControl: systemCache})
+	}
+	if len(system) > 0 {
+		req.System, _ = json.Marshal(system)
 	}
 	// Convert messages with cross-provider normalization
 	transformed := goai.TransformMessages(conversationMessages, model)
@@ -1544,6 +1559,13 @@ func convertInlineTool(tool goai.Tool, compat anthropicCompat, oauth bool, model
 func anthropicOAuthNames(model *goai.Model, opts *goai.StreamOptions) bool {
 	if model.Provider != goai.ProviderAnthropic {
 		return usesClaudeCodeToolNames(model)
+	}
+	return (opts == nil || opts.ClaudeCodeToolNames == nil || *opts.ClaudeCodeToolNames) && anthropicOAuthToken(model, opts)
+}
+
+func anthropicOAuthToken(model *goai.Model, opts *goai.StreamOptions) bool {
+	if model.Provider != goai.ProviderAnthropic {
+		return false
 	}
 	env := goai.ProviderEnvFromOptions(opts)
 	token := goai.GetProviderEnvValue("ANTHROPIC_AUTH_TOKEN", env)

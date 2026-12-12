@@ -45,6 +45,7 @@ func TestV101SingleFieldCompatibilityMetadataRetained(t *testing.T) {
 			"gpt-6.1-sol",
 			"gpt-6.2-astra",
 			"gpt-6.2-sol",
+			"gpt-6.3-astra",
 			"grok-4.5",
 			"grok-4.6",
 			"grok-4.7",

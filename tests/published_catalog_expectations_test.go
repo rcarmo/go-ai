@@ -3,11 +3,11 @@ package goai_test
 // Sizes of the pinned published catalog. Update them together after the
 // full-record regeneration check, regardless of when a live lookup test began.
 const (
-	publishedChatModels    = 1703
+	publishedChatModels    = 1693
 	publishedChatProviders = 43
 	publishedChatAPIs      = 11
 
-	publishedImageModels    = 89
+	publishedImageModels    = 88
 	publishedImageProviders = 2
 	publishedImageAPIs      = 3
 

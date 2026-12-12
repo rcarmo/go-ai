@@ -616,6 +616,10 @@ type StreamOptions struct {
 	RequestMetadata map[string]string `json:"requestMetadata,omitempty"`
 	Project         string            `json:"project,omitempty"`
 	Location        string            `json:"location,omitempty"`
+	// ClaudeCodeToolNames disables Anthropic OAuth tool-name mapping when false.
+	// Nil preserves the provider default. Non-OAuth naming is unaffected.
+	ClaudeCodeToolNames *bool `json:"claudeCodeToolNames,omitempty"`
+
 	// GoogleThinkingLevel sets the raw Google Interactions thinking level.
 	GoogleThinkingLevel string           `json:"thinkingLevel,omitempty"`
 	TextVerbosity       string           `json:"textVerbosity,omitempty"`

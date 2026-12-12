@@ -269,7 +269,7 @@ func TestSourceV160SupportsXHigh(t *testing.T) {
 		{goai.ProviderXAI, "grok-4.6", "low medium high xhigh", "", ""},
 		{goai.ProviderAmazonBedrock, "global.anthropic.claude-fable-5", "", "xhigh max", "off"},
 	}
-	for _, id := range []string{"gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6.2-astra", "gpt-6.2-sol"} {
+	for _, id := range []string{"gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-astra"} {
 		fixtures = append(fixtures, fixture{goai.ProviderOpenAICodex, id, "", "xhigh", ""})
 	}
 	for _, id := range []string{"gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-6-sol", "gpt-6-luna", "gpt-6.1-terra"} {
@@ -294,7 +294,7 @@ func TestSourceV160SupportsXHigh(t *testing.T) {
 			}
 		})
 	}
-	for _, id := range []string{"gpt-6.1-sol", "gpt-6.2-astra", "gpt-6.2-sol"} {
+	for _, id := range []string{"gpt-6.1-sol", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-astra"} {
 		t.Run("off-unsupported/"+id, func(t *testing.T) {
 			for _, provider := range []goai.Provider{goai.ProviderOpenAI, goai.ProviderAzureOpenAI, goai.ProviderOpenAICodex} {
 				model := requireModelForThinking(t, provider, id)
@@ -321,10 +321,14 @@ func TestSourceV160SupportsXHigh(t *testing.T) {
 			}
 		}
 	})
-	for _, id := range []string{"gpt-6-astra", "gpt-6-luna", "gpt-6-sol", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6.2-astra", "gpt-6.2-sol"} {
+	for _, id := range []string{"gpt-6-astra", "gpt-6-luna", "gpt-6-sol", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-astra"} {
 		t.Run("azure-context/"+id, func(t *testing.T) {
-			if model := requireModelForThinking(t, goai.ProviderAzureOpenAI, id); model.ContextWindow != 1_050_000 {
-				t.Errorf("Azure contextWindow = %d; want 1050000", model.ContextWindow)
+			want := 1_050_000
+			if id == "gpt-6.3-astra" {
+				want = 272_000 // exact Azure row in the v1.10.0 archive
+			}
+			if model := requireModelForThinking(t, goai.ProviderAzureOpenAI, id); model.ContextWindow != want {
+				t.Errorf("Azure contextWindow = %d; want %d", model.ContextWindow, want)
 			}
 		})
 	}
@@ -409,6 +413,7 @@ func assertSourceV160ThinkingMetadata(t *testing.T) {
 		{"gpt-6.1-terra", goai.ModelCost{Input: 1, Output: 5, CacheRead: 0.05, CacheWrite: 1.25}, 500_000},
 		{"gpt-6.2-astra", goai.ModelCost{Input: 8, Output: 40, CacheRead: 0.4, CacheWrite: 10}, 272_000},
 		{"gpt-6.2-sol", goai.ModelCost{Input: 2, Output: 10, CacheRead: 0.1, CacheWrite: 2.5}, 500_000},
+		{"gpt-6.3-astra", goai.ModelCost{Input: 8, Output: 40, CacheRead: 0.4, CacheWrite: 10}, 272_000},
 	} {
 		t.Run("openai-codex-metadata/"+tc.id, func(t *testing.T) {
 			for _, provider := range []goai.Provider{goai.ProviderOpenAI, goai.ProviderOpenAICodex} {

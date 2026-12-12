@@ -26,7 +26,6 @@ func TestQwenTokenPlanIndividualRequestFields(t *testing.T) {
 			wantEffort:    "high",
 			wantHasEffort: true,
 			wantThinkingLevels: map[goai.ModelThinkingLevel]*string{
-				goai.ThinkingOff: nil,
 				goai.ModelThinkingLevel(goai.ThinkingMinimal): nil,
 				goai.ModelThinkingLevel(goai.ThinkingLow):     nil,
 				goai.ModelThinkingLevel(goai.ThinkingMedium):  nil,
@@ -42,7 +41,6 @@ func TestQwenTokenPlanIndividualRequestFields(t *testing.T) {
 			wantEffort:    "xhigh",
 			wantHasEffort: true,
 			wantThinkingLevels: map[goai.ModelThinkingLevel]*string{
-				goai.ThinkingOff: nil,
 				goai.ModelThinkingLevel(goai.ThinkingMinimal): nil,
 				goai.ModelThinkingLevel(goai.ThinkingLow):     strPtrTest("low"),
 				goai.ModelThinkingLevel(goai.ThinkingMedium):  strPtrTest("medium"),
@@ -63,7 +61,7 @@ func TestQwenTokenPlanIndividualRequestFields(t *testing.T) {
 			if model == nil {
 				t.Fatalf("missing qwen-token-plan-individual/%s", tc.modelID)
 			}
-			// Published v1.6.1 qwen-token-plan-individual.json; absence of the
+			// Published v1.10.0 qwen-token-plan-individual.json; absence of the
 			// Flash map is distinct from the explicit nulls on the other models.
 			if model.Api != goai.ApiOpenAICompletions || model.BaseURL != "https://token-plan.maas.qwencloudapi.com/compatible-mode/v1" {
 				t.Fatalf("unexpected Individual metadata: api=%q baseURL=%q", model.Api, model.BaseURL)
@@ -71,6 +69,9 @@ func TestQwenTokenPlanIndividualRequestFields(t *testing.T) {
 			strict, store := true, false
 			wantCompat := &goai.OpenAICompletionsCompat{ThinkingFormat: "qwen", SupportsStrictMode: &strict,
 				SupportsStore: &store, SupportsReasoningEffort: &tc.wantHasEffort}
+			if tc.modelID == "qwen3.6-flash" {
+				wantCompat.ThinkingTokenBudgetField = "thinking_budget"
+			}
 			if !reflect.DeepEqual(model.CompletionsCompat, wantCompat) {
 				t.Fatalf("qwen compat=%#v, want %#v", model.CompletionsCompat, wantCompat)
 			}

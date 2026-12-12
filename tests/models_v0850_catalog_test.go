@@ -54,8 +54,8 @@ func TestV0850CatalogHeadlineDeltas(t *testing.T) {
 func TestV0851ImageCatalogAddsMAIImageModels(t *testing.T) {
 	goaiimages.ClearImageModels()
 	goaiimages.RegisterBuiltinImageModels()
-	if got := len(goaiimages.ListImageModels(goaiimages.ImagesProviderOpenRouter)); got != 78 {
-		t.Fatalf("image model count=%d, want 78", got)
+	if got := len(goaiimages.ListImageModels(goaiimages.ImagesProviderOpenRouter)); got != 77 {
+		t.Fatalf("image model count=%d, want 77", got)
 	}
 	for _, id := range []string{"microsoft/mai-image-2.6", "microsoft/mai-image-2.6-flash", "openai/gpt-image-2.5-flare", "openai/gpt-image-2.5-sunburst"} {
 		if model := goaiimages.GetImageModel(goaiimages.ImagesProviderOpenRouter, id); model == nil {
