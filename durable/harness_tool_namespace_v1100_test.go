@@ -2,6 +2,7 @@ package durable
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -187,6 +188,71 @@ func TestV1100DurablePendingNamespaceExpires(t *testing.T) {
 	result := v160ToolResult(t, ctx, c, "membership")
 	if result.IsError || !strings.Contains(v160ToolResultText(result), "Tool blender__render is not available: blender is still connecting after a minute") {
 		t.Fatalf("expiry result=%q error=%v", v160ToolResultText(result), result.IsError)
+	}
+}
+
+// The child has published its sleep and returned its invocation permit, but
+// the registry and clock have not yet woken it. Rechecking the parent's bound
+// wait in this interval must neither reject nor reserve a second permit.
+func TestV1100PendingNamespaceBoundWaitWhileAsleep(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		alter   func(*Task)
+		allowed bool
+	}{
+		{name: "owned-pending-call", allowed: true},
+		{name: "other-owner", alter: func(task *Task) { task.Owner = 0 }},
+		{name: "no-namespace", alter: func(task *Task) {
+			delete(task.Execution.Native.Input.Value.(JSON), "namespace")
+		}},
+		{name: "outside-namespace", alter: func(task *Task) {
+			task.Execution.Native.Input.Value.(JSON)["namespace"] = "other"
+		}},
+		{name: "wrong-parent", alter: func(task *Task) {
+			task.Execution.Native.Input.Value.(JSON)["parent"] = 1
+		}},
+		{name: "unconfirmed-deadline", alter: func(task *Task) { task.Execution.Native.Memos = nil }},
+		{name: "mismatched-deadline", alter: func(task *Task) {
+			task.Execution.Native.Memos[pendingToolUntilMemo].Value = 15
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const owner, child ID = 2, 3
+			clock, until := int64(10), int64(60_010)
+			registry := NewRegistry()
+			h := &Harness{session: &Session{limits: DefaultLimits(), now: func() int64 { return clock }}, options: Options{Registry: registry}}
+			scheduler := newTaskScheduler(h)
+			scheduler.gatePublication = map[ID]uint64{child: registry.publication.Load()}
+			task := Task{ID: child, Owner: owner, Kind: "pi.tool", Status: "sleeping", Execution: &TaskExecution{
+				Tag: nativeTaskTag, Native: &NativeTaskExecution{
+					Version: 5,
+					Input: &TaskValue{Present: true, Value: JSON{
+						"kind": "nested", "parent": int(owner), "namespace": "blender", "call": JSON{"name": "blender__render"},
+					}},
+					Memos: map[string]*TaskValue{pendingToolUntilMemo: {Present: true, Value: int(until)}},
+					State: TaskState{Status: "sleeping", Checkpoint: JSON{"phase": "call"}, Until: &until},
+				},
+			}}
+			if tc.alter != nil {
+				tc.alter(&task)
+			}
+			state := Snapshot{Tasks: map[ID]Task{owner: {ID: owner, Status: "running"}, child: task}}
+			wait := &taskWait{target: child, binding: &TaskRuntime{taskID: owner}}
+			err := scheduler.admitBoundWait(state, wait, child)
+			var yield *InvocationWaitRequiresYield
+			if tc.allowed && err != nil || !tc.allowed && !errors.As(err, &yield) {
+				t.Fatalf("allow=%v, got %v", tc.allowed, err)
+			}
+			if len(wait.claims) != 0 || len(scheduler.tickets) != 0 {
+				t.Fatal("an idle child consumed an invocation claim")
+			}
+			if tc.allowed {
+				clock = until
+				if err := scheduler.admitBoundWait(state, wait, child); err != nil || len(wait.claims) != 1 || !wait.claims[child] {
+					t.Fatalf("deadline did not claim a runnable child: claims=%v err=%v", wait.claims, err)
+				}
+			}
+		})
 	}
 }
 

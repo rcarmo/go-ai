@@ -10,6 +10,43 @@ import (
 	"github.com/rcarmo/go-ai/internal/quickjs"
 )
 
+const pendingToolUntilMemo = "pi.tool.pendingUntil"
+
+func pendingToolDeadline(value any) (int64, bool) {
+	deadline, valid := exactNumber(value)
+	if !valid || !deadline.IsInt() || !deadline.Num().IsInt64() {
+		return 0, false
+	}
+	return deadline.Num().Int64(), true
+}
+
+// A v5 namespace sleeper is a confirmed pre-execution wait. In particular,
+// an ordinary tool-gate sleeper or an imported timer without the deadline
+// memo cannot keep a bound invocation waiting on an idle tool.
+func pendingNamespaceGateSleep(task Task) bool {
+	if !parkedAtToolGate(task) {
+		return false
+	}
+	native := task.Execution.Native
+	if native.Version != 5 || native.Input == nil || !native.Input.Present || native.State.Until == nil || len(native.State.Signals) != 0 {
+		return false
+	}
+	input := taskCheckpointMap(native.Input.Value)
+	namespace, _ := input["namespace"].(string)
+	name, _ := taskCheckpointMap(input["call"])["name"].(string)
+	parent, valid := exactNumber(input["parent"])
+	if input["kind"] != "nested" || !validToolName(namespace) || !validToolName(name) || !toolUnderNamespace(name, namespace) ||
+		!valid || !parent.IsInt() || !parent.Num().IsUint64() || ID(parent.Num().Uint64()) != task.Owner {
+		return false
+	}
+	memo := native.Memos[pendingToolUntilMemo]
+	if memo == nil || !memo.Present {
+		return false
+	}
+	deadline, valid := pendingToolDeadline(memo.Value)
+	return valid && deadline == *native.State.Until
+}
+
 func toolUnderNamespace(name, namespace string) bool {
 	suffix, ok := strings.CutPrefix(name, namespace+"__")
 	return ok && suffix != ""
@@ -61,15 +98,14 @@ func (r *TaskRuntime) waitForPendingTool(ctx context.Context, agent agentState, 
 		if err != nil {
 			return "", err
 		}
-		memo, err := r.MemoCandidate(ctx, "pi.tool.pendingUntil", now+60_000)
+		memo, err := r.MemoCandidate(ctx, pendingToolUntilMemo, now+60_000)
 		if err != nil {
 			return "", err
 		}
-		deadline, valid := exactNumber(memo)
-		if !valid || !deadline.IsInt() || !deadline.Num().IsInt64() {
+		until, valid := pendingToolDeadline(memo)
+		if !valid {
 			return "", reject("invalid pending tool deadline")
 		}
-		until := deadline.Num().Int64()
 		if now >= until {
 			return message + ": " + input.Namespace + " is still connecting after a minute", nil
 		}
