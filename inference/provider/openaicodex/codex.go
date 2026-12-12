@@ -1458,6 +1458,21 @@ func processCodexSSEWithOptions(ctx context.Context, body io.Reader, model *goai
 func processCodexSSEWithOutput(ctx context.Context, body io.Reader, model *goai.Model, opts *goai.StreamOptions, send func(goai.Event), toolView codexToolView, output *codexStreamOutput) {
 	terminalResponseSeen := false
 	partial := output.partial
+	abort := func() bool {
+		err := ctx.Err()
+		if err == nil {
+			return false
+		}
+		partial.StopReason = goai.StopReasonAborted
+		partial.ErrorMessage = err.Error()
+		send(&goai.ErrorEvent{Reason: goai.StopReasonAborted, Error: partial, Err: err})
+		return true
+	}
+	// HTTP headers can arrive concurrently with caller cancellation, including
+	// on SSE fallback. An already cancelled response must not start a stream.
+	if abort() {
+		return
+	}
 	send(&goai.StartEvent{Partial: partial})
 
 	type activeItem struct {
@@ -1527,15 +1542,6 @@ func processCodexSSEWithOutput(ctx context.Context, body io.Reader, model *goai.
 	parseCtx, cancelParser := context.WithCancel(ctx)
 	defer cancelParser()
 	events := sse.ParseContext(parseCtx, body)
-	abort := func() bool {
-		if ctx.Err() == nil {
-			return false
-		}
-		partial.StopReason = goai.StopReasonAborted
-		partial.ErrorMessage = ctx.Err().Error()
-		send(&goai.ErrorEvent{Reason: goai.StopReasonAborted, Error: partial, Err: ctx.Err()})
-		return true
-	}
 eventsLoop:
 	for evt := range events {
 		if abort() {

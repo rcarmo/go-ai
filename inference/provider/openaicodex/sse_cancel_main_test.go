@@ -20,6 +20,35 @@ type cancelAtEOF struct {
 func (r *cancelAtEOF) Read([]byte) (int, error) { r.cancel(); return 0, io.EOF }
 func (r *cancelAtEOF) Close() error             { r.closed = true; return nil }
 
+// A successful HTTP response can win the transport race even though the
+// caller cancels before SSE events are admitted, as with idle fallback.
+func TestCodexSSECancellationBeforeStartMain(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	body := &codexTerminalBodyV160{reader: strings.NewReader(""), closed: make(chan struct{})}
+	model := codexGrammarModel()
+	model.BaseURL = "https://codex.invalid"
+	opts := &goai.StreamOptions{
+		HTTPTransport: codexTerminalTransportV160(func(req *http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: http.StatusOK, Body: body, Request: req}, nil
+		}),
+		OnResponse: func(int, map[string]string, *goai.Model) { cancel() },
+	}
+	var events []goai.Event
+	streamViaSSE(ctx, model, &goai.Context{}, opts, payloadJWT, func(event goai.Event) { events = append(events, event) }, nil)
+	if len(events) != 1 {
+		t.Fatalf("got %d events; want only an abort: %v", len(events), events)
+	}
+	failure, ok := events[0].(*goai.ErrorEvent)
+	if !ok || failure.Reason != goai.StopReasonAborted || !errors.Is(failure.Err, context.Canceled) ||
+		failure.Error == nil || failure.Error.StopReason != goai.StopReasonAborted {
+		t.Fatalf("want abort with cancelled partial message, got %+v", events[0])
+	}
+	if body.closes.Load() != 1 || body.eof.Load() {
+		t.Fatal("cancelled response must close without parsing the body")
+	}
+}
+
 func TestCodexSSECancellationAtEOFMain(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
