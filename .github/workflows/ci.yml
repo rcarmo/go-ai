@@ -52,6 +52,9 @@ jobs:
       - name: Build
         run: make build
 
+      - name: Full unsharded Go suite
+        run: make test TEST_FLAGS='-count=1 -shuffle=42 -timeout=90m'
+
       - name: Check (vet, staticcheck, deterministic tests)
         run: make check
 

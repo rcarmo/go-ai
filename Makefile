@@ -141,6 +141,11 @@ test: ## Run ordinary pure-Go tests; focus with PACKAGES and TEST_FLAGS
 	  export TMPDIR="$$scratch" TMP="$$scratch" TEMP="$$scratch" GOTMPDIR="$$scratch"; \
 	  "$$@"' -- "$(GO)" test $(PACKAGES) $(TEST_FLAGS)
 
+.PHONY: test-profile-shards-self-test
+
+test-profile-shards-self-test: ## Verify that profiled shards partition an exact test inventory
+	GO=$(GO) bash scripts/test-python-profile.sh scripts/test-profile-shards.py
+
 test-profile: ## Run acceptance tests with CPU/heap profiles and allocation analysis
 	$(PROFILE_TEST) $(PACKAGES) -- $(TEST_FLAGS)
 
@@ -171,7 +176,7 @@ fuzz: ## Run profiled fuzz targets (default 30s each; focus with FUZZ_TARGET/PAC
 	  $(PROFILE_TEST) ./tests -- -run '^$$' -fuzz FuzzOverflowDetection -fuzztime $(or $(FUZZTIME),30s) $(TEST_FLAGS); \
 	fi
 
-check: project-tmp-self-test test-deterministic vet staticcheck check-logging check-v0850-inventory check-v0850-catalog-delta check-v0851-inventory check-v0851-catalog-delta check-v0870-inventory check-v0870-catalog-delta check-v0871-inventory check-v0871-catalog-delta check-model-regeneration check-model-regeneration-self-test sbom-check sbom-self-test publisher-self-test vuln-check vuln-self-test license-check ## Run deterministic tests + vet + staticcheck + logging + model/SBOM/publisher/security gates
+check: project-tmp-self-test test-profile-shards-self-test test-deterministic vet staticcheck check-logging check-v0850-inventory check-v0850-catalog-delta check-v0851-inventory check-v0851-catalog-delta check-v0870-inventory check-v0870-catalog-delta check-v0871-inventory check-v0871-catalog-delta check-model-regeneration check-model-regeneration-self-test sbom-check sbom-self-test publisher-self-test vuln-check vuln-self-test license-check ## Run deterministic tests + vet + staticcheck + logging + model/SBOM/publisher/security gates
 
 check-v0850-inventory: ## Validate committed v0.85.0 release inventories and negative self-test
 	GO=$(GO) bash scripts/test-python-profile.sh scripts/validate-v0850-inventory.py
@@ -231,7 +236,7 @@ test-race: ## Fail explicitly: Go's race detector requires CGO
 	@echo "test-race is unavailable under the pure-Go policy (CGO_ENABLED=0): Go's race detector requires CGO. No exception is authorised; ordinary/profiled tests do not provide race-detector coverage." >&2
 	@exit 2
 
-test-repro-fast: project-tmp-self-test ## Pure-Go reproducible local gate with acceptance profiling
+test-repro-fast: project-tmp-self-test test-profile-shards-self-test ## Pure-Go reproducible local gate with acceptance profiling
 	$(MAKE) test-profile
 	TMPDIR=$(GO_TMPDIR) $(GO) vet ./...
 	TMPDIR=$(GO_TMPDIR) $(GO) build ./...

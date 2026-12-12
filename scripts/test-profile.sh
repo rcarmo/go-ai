@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Run each package separately: Go cannot write distinct CPU profiles for ./...
-# in one invocation. Analyse passing/failing runs, save compact conclusions,
-# then immediately dispose raw profiles, binaries, logs and scratch.
+# Profile each package or Durable shard separately. Analyse passing/failing
+# runs, save compact conclusions, then dispose raw profiles and scratch.
 set -u
 set -o pipefail
 GO=${GO:-go}
-source "$(dirname "${BASH_SOURCE[0]}")/project-env.sh" || exit 2
+scripts=$(dirname "${BASH_SOURCE[0]}")
+source "$scripts/project-env.sh" || exit 2
 patterns=()
 flags=()
 allow_empty=0
@@ -14,7 +14,14 @@ while (($#)); do
   patterns+=("$1"); shift
 done
 ((${#patterns[@]})) || patterns=(./...)
+shard_durable=1
 for flag in "${flags[@]}"; do
+  # Only whole-suite invocations use the inventory. Preserve focused selectors,
+  # benchmarks, fuzz runs and alternate build configurations as supplied.
+  case "$flag" in
+    -count=*|-shuffle=*|-cover|-coverpkg=*|-covermode=*|-v|-json) ;;
+    *) shard_durable=0 ;;
+  esac
   case "$flag" in -bench|-bench=*|-fuzz|-fuzz=*) allow_empty=1 ;; esac
   case "$flag" in
     -cpuprofile*|-memprofile*|-memprofilerate*|-o|-o=*|-outputdir*|-coverprofile*)
@@ -52,15 +59,38 @@ if ! "$GO" list -f '{{.ImportPath}}|{{if or .TestGoFiles .XTestGoFiles}}tests{{e
   printf 'Build/list failed; profiles unavailable.\n' >> "$summary"
   exit 1
 fi
+# The ordinary full suite still runs Durable in one process. Its profiled
+# workload is too large for the unchanged six-minute per-process timeout.
+while IFS='|' read -r package kind; do
+  [[ -n $package ]] || continue
+  if [[ $package == github.com/rcarmo/go-ai/durable && $kind == tests && $shard_durable == 1 ]]; then
+    if ! "$GO" test "$package" -list '^(Test|Example|Fuzz)' > "$run/durable-list.txt" ||
+       ! python3 "$scripts/profile-shards.py" < "$run/durable-list.txt" > "$run/durable-shards.tsv"; then
+      echo 'Failed to enumerate Durable profile shards' | tee -a "$summary" >&2
+      exit 1
+    fi
+    digest=$(sha256sum < "$run/durable-shards.tsv")
+    printf 'Durable profile plan SHA-256: %s\n' "${digest%% *}" | tee -a "$summary" >&2
+    while IFS=$'\t' read -r shard count selector; do
+      printf '%s\t%s\t%s\t%s\t%s\n' "$package" "$kind" "$shard" "$count" "$selector"
+    done < "$run/durable-shards.tsv"
+  else
+    printf '%s\t%s\tfull\t0\n' "$package" "$kind"
+  fi
+done < "$run/packages.txt" > "$run/jobs.tsv"
 printf 'package\ttest_status\tanalysis_status\n' > "$run/status.tsv"
 if [[ -n ${COVERAGE_FILE:-} ]]; then : > "$run/coverage.out"; fi
 failed=0
 fuzz_mode=0
 for flag in "${flags[@]}"; do case "$flag" in -fuzz|-fuzz=*) fuzz_mode=1;; esac; done
-while IFS='|' read -r package kind; do
-  [[ -n $package ]] || continue
+while IFS=$'\t' read -r package kind shard count selector; do
+  label="$package"
   # Full import path avoids collisions between root/provider package names.
   out="$run/$package"
+  if [[ $shard != full ]]; then
+    label="$package (shard $shard, $count cases)"
+    out="$out/shard-${shard%/*}"
+  fi
   mkdir -p "$out"
   # Complete profiled durable race runs took 735–753s on Go 1.27.1;
   # the former 12m package alarm interrupted progressing tests. Allow 14m
@@ -69,6 +99,7 @@ while IFS='|' read -r package kind; do
   package_timeout=6m
   for flag in "${flags[@]}"; do case "$flag" in -race) package_timeout=14m;; esac; done
   args=(test "$package" -count=1 -timeout="$package_timeout" "${flags[@]}" "-o=$out/test.bin")
+  if [[ $shard != full ]]; then args+=("-run=$selector"); fi
   if ((fuzz_mode == 0)); then args+=("-cpuprofile=$out/cpu.pprof" "-memprofile=$out/heap.pprof"); fi
   if [[ -n ${COVERAGE_FILE:-} ]]; then args+=("-coverprofile=$out/coverage.out"); fi
   printf '%q ' "$GO" "${args[@]}" > "$out/command.txt"; printf '\n' >> "$out/command.txt"
@@ -117,7 +148,7 @@ while IFS='|' read -r package kind; do
       analysis=1
     fi
     {
-      printf 'Package: %s\nTest exit: %s\nAnalysis exit: %s\n\n' "$package" "$status" "$analysis"
+      printf 'Package: %s\nTest exit: %s\nAnalysis exit: %s\n\n' "$label" "$status" "$analysis"
       for report in alloc_space alloc_objects cpu; do
         printf '%s\n' "=== $report ==="; head -22 "$out/$report.txt"; printf '\n'
       done
@@ -134,9 +165,9 @@ while IFS='|' read -r package kind; do
       tail -n +2 "$out/coverage.out" >> "$run/coverage.out"
     fi
   fi
-  printf '%s\t%s\t%s\n' "$package" "$status" "$analysis" >> "$run/status.tsv"
+  printf '%s\t%s\t%s\n' "$label" "$status" "$analysis" >> "$run/status.tsv"
   {
-    printf '\nPackage: %s; test=%s analysis=%s\n' "$package" "$status" "$analysis"
+    printf '\nPackage: %s; test=%s analysis=%s\n' "$label" "$status" "$analysis"
     grep -E '^ok[[:space:]]|^--- FAIL|^FAIL|^#|no tests to run|build failed' "$out/test.log" | head -12 || true
     if [[ $kind == tests ]]; then
       for metric in cpu alloc_space alloc_objects; do
@@ -148,7 +179,7 @@ while IFS='|' read -r package kind; do
   } >> "$summary"
   rm -rf -- "$out" # Per-package analysis finished: no raw capture retention.
   ((status == 0 && analysis == 0)) || failed=1
-done < "$run/packages.txt"
+done < "$run/jobs.tsv"
 if [[ -n ${COVERAGE_FILE:-} ]]; then
   if [[ ! -s $run/coverage.out ]]; then printf 'mode: set\n' > "$run/coverage.out"; fi
   cp "$run/coverage.out" "$COVERAGE_FILE" || failed=1
