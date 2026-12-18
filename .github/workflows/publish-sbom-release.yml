@@ -22,6 +22,15 @@ on:
         options:
           - upstream
           - native
+      native_draft_id:
+        description: Existing owner-created native draft to finish (leave empty to create a release)
+        required: false
+        type: string
+        default: ''
+
+concurrency:
+  group: publish-sbom-${{ inputs.release_tag }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -38,8 +47,13 @@ jobs:
           UPSTREAM_VERSION: ${{ inputs.upstream_version }}
           RUNTIME_REF: ${{ inputs.runtime_ref }}
           RELEASE_MODE: ${{ inputs.release_mode || 'upstream' }}
+          NATIVE_DRAFT_ID: ${{ inputs.native_draft_id }}
         run: |
           set -euo pipefail
+          if [[ -n "$NATIVE_DRAFT_ID" ]] && { [[ "$RELEASE_MODE" != native ]] || [[ ! "$NATIVE_DRAFT_ID" =~ ^[1-9][0-9]*$ ]]; }; then
+            echo 'native_draft_id must be a positive ID and can only be used in native mode' >&2
+            exit 1
+          fi
           if [[ ! "$RUNTIME_REF" =~ ^[0-9a-fA-F]{40}$ ]]; then
             echo "runtime_ref must be a full 40-character commit SHA" >&2
             exit 1
@@ -141,12 +155,12 @@ jobs:
           cache: false
           cache-dependency-path: runtime/go.sum
 
-      - name: Generate SBOM from runtime and run security/license gates
+      - name: Build runtime, generate SBOM and run security/licence gates
         shell: bash
         working-directory: runtime
         run: |
           set -euo pipefail
-          make sbom vuln-check license-check PROJECT_TMP_ROOT=${{ runner.temp }}/go-ai GO_TMPDIR=${{ runner.temp }}/go-ai/build/tmp
+          make build sbom vuln-check license-check PROJECT_TMP_ROOT=${{ runner.temp }}/go-ai GO_TMPDIR=${{ runner.temp }}/go-ai/build/tmp
 
       - name: Normalize and validate SBOM with workflow tooling
         shell: bash
@@ -216,7 +230,41 @@ jobs:
           cp runtime/artifacts/sbom.cdx.json "$release_dir/sbom.cdx.json"
           (cd "$release_dir" && sha256sum sbom.cdx.json > sbom.cdx.json.sha256 && sha256sum -c sbom.cdx.json.sha256)
 
+      - name: Verify native draft assets for staging
+        if: inputs.native_draft_id != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          release_dir="$PROJECT_TMP_ROOT/build/release"
+          python3 tooling/scripts/validate-sbom.py "$release_dir/sbom.cdx.json" "$release_dir/sbom.cdx.json.sha256" \
+            --expected-revision "$sbom_root_version" --expected-vcs-revision "$runtime_full_ref" --require-guests
+
+      - name: Stage verified native draft assets
+        if: inputs.native_draft_id != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: go-ai-native-release-${{ inputs.release_tag }}
+          path: |
+            ${{ runner.temp }}/go-ai/build/release/sbom.cdx.json
+            ${{ runner.temp }}/go-ai/build/release/sbom.cdx.json.sha256
+          if-no-files-found: error
+
+      - name: Finish owner-created native draft
+        if: inputs.native_draft_id != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          NATIVE_DRAFT_ID: ${{ inputs.native_draft_id }}
+        run: |
+          set -euo pipefail
+          python3 tooling/scripts/test-publish-native-draft.py
+          python3 tooling/scripts/publish-native-draft.py \
+            --repo "$GITHUB_REPOSITORY" --draft-id "$NATIVE_DRAFT_ID" \
+            --tag "$RELEASE_TAG" --runtime-ref "$runtime_full_ref" --assets "$PROJECT_TMP_ROOT/build/release"
+
       - name: Create or update SBOM release
+        if: inputs.native_draft_id == ''
         shell: bash
         working-directory: runtime
         env:

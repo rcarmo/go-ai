@@ -120,8 +120,9 @@ sbom-self-test: ## Run negative SBOM normalizer and validator self-tests
 	GO=$(GO) bash scripts/test-python-profile.sh scripts/test-normalize-sbom.py
 	GO=$(GO) bash scripts/test-python-profile.sh scripts/test-validate-sbom.py
 
-publisher-self-test: ## Run native publisher tag policy simulations
+publisher-self-test: ## Run native publisher tag and draft policy simulations
 	GO=$(GO) bash scripts/test-python-profile.sh scripts/test-verify-native-release-tag.py
+	GO=$(GO) bash scripts/test-python-profile.sh scripts/test-publish-native-draft.py
 
 ci-artifacts: sbom-check sbom-self-test publisher-self-test vuln-check vuln-self-test license-check ## Generate and validate release CI security artifacts
 

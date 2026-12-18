@@ -13,6 +13,8 @@ The active Linux Go target is official pi v1.10.0, `23b38e60d3506a7fefc2b31db65e
 5. Use approved credentials and record separate receipts for any live provider claims. Document any unrun live checks and platform exclusions in the release decision.
 6. With explicit release-preparation approval, dispatch `ci.yml` for the candidate ref with `release_preparation=true`. Record the hosted run ID, tested SHA, job results and artifact checksums. A local pass or a normal push does not dispatch hosted CI. Tagging, publishing a release and dispatching `publish-sbom-release.yml` require separate publication authority.
 
+For an existing owner-created native draft, dispatch `publish-sbom-release.yml` in `native` mode with its numeric `native_draft_id`. CI verifies the annotated tag, stages the versioned SBOM and checksum as an Actions artifact, and publishes the draft only after downloading and comparing both attached files. Existing assets must match the generated files; CI never replaces them. If GitHub denies the release operation, retain the draft and the verified CI artifact.
+
 ## Historical v1.9.1 evidence
 
 The previous Linux Go port targeted official pi v1.9.1, `85d8aa1104042064da11f68c1f77cbd931dbb769`, for AI, Codemode, Durable and Schema. The [artifact and source inventory](docs/upstream-v1.9.1/README.md) records all four npm archive checksums, changed paths and the 1,896-record catalogue. The [assertion register](docs/upstream-v1.9.1/native-assertions.md) identifies the changed contracts, native witnesses and source-only evidence.
